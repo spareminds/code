@@ -9,7 +9,7 @@ import { EFFORT } from '../shared/config.mjs';
 
 // code_mode_host stays on: Codex routes MCP tools through it. With shell_tool and unified_exec off it
 // has no command tool, and its JavaScript runtime has no filesystem, network or process access.
-export const DISABLED = ['shell_tool', 'unified_exec', 'code_mode', 'apps', 'browser_use', 'browser_use_external', 'in_app_browser', 'multi_agent', 'image_generation', 'goals', 'hooks', 'plugins', 'remote_plugin'];
+export const DISABLED = ['shell_tool', 'unified_exec', 'code_mode', 'apps', 'browser_use', 'browser_use_external', 'in_app_browser', 'multi_agent', 'image_generation', 'goals', 'hooks', 'plugins', 'remote_plugin', 'computer_use', 'in_app_local_automation', 'skill_search', 'skill_mcp_dependency_install', 'tool_suggest', 'multi_agent_v2', 'memories'];
 
 // Codex keeps a view_image tool that can read any image on disk. On macOS the session runs inside a
 // sandbox profile that blocks reading and writing the owner's home folder except what Codex needs.
@@ -70,7 +70,7 @@ export function cleanupCodexHome(dir) {
 const toml = (v) => JSON.stringify(v);
 
 const lockdown = (model, effort) => [
-  'exec', '--json', '--ignore-rules', '--skip-git-repo-check', '-s', 'read-only', '-c', 'approval_policy="never"',
+  'exec', '--json', '--ignore-rules', '--skip-git-repo-check', '-s', 'read-only', '-c', 'approval_policy="never"', '-c', 'agents.enabled=false',
   ...DISABLED.flatMap((f) => ['--disable', f]),
   '-m', model, '-c', `model_reasoning_effort=${toml(effort)}`,
 ];
