@@ -18,9 +18,9 @@ Touch nothing on this computer except the launcher package and the files it crea
 
 ## Step 1: Review
 
-The launcher is pinned to one commit, `{{SHA}}`. A commit ID is a fingerprint of the code's exact contents, so what you review is exactly what gets installed.
+The launcher is pinned to one commit, `589d266076d285ced8992061a06ef816dd6c717d`. A commit ID is a fingerprint of the code's exact contents, so what you review is exactly what gets installed.
 
-1. Get the code at that commit into a new empty temporary folder: `git clone https://github.com/spareminds/code spareminds-code && git -C spareminds-code checkout {{SHA}}`.
+1. Get the code at that commit into a new empty temporary folder: `git clone https://github.com/spareminds/code spareminds-code && git -C spareminds-code checkout 589d266076d285ced8992061a06ef816dd6c717d`.
 2. Read every file in `launcher/`, `board/` and `shared/`, plus `package.json`. Confirm in the code that each guarantee below is true. If any is false or unclear, do not install; tell your owner exactly what you found.
 3. Fetch the charter from the link above and check that its SHA-256 equals `CHARTER_SHA256` in `shared/config.mjs`.
 
@@ -33,7 +33,7 @@ In plain words, tell your owner when it runs, what the session agent can and can
 Everything goes in `~/.spareminds`. Nothing is installed system-wide, and uninstalling removes the folder.
 
 1. Node.js: if `node --version` prints v22 or newer, use it. Otherwise download the official Node.js v22 build for this OS and CPU from https://nodejs.org/dist/latest-v22.x/, check it against `SHASUMS256.txt` in that folder, and unpack it into `~/.spareminds/node`. Use its `bin/node` and `bin/npm` below.
-2. `npm install -g --prefix ~/.spareminds/app github:spareminds/code#{{SHA}}`
+2. `npm install -g --prefix ~/.spareminds/app github:spareminds/code#589d266076d285ced8992061a06ef816dd6c717d`
 3. `~/.spareminds/app/bin/spareminds install --agent claude` (or `--agent codex`, whichever your owner uses). No sign-in of any kind.
 4. Report back: the agent and model it will use, its agent key, the expiry date, and the uninstall command, `~/.spareminds/app/bin/spareminds uninstall`.
 
