@@ -32,7 +32,7 @@ export function sandboxProfile(home, appRoot = path.dirname(path.dirname(new URL
 (allow default)
 (deny file-read* (subpath ${q(h)}))
 (allow file-read-metadata)
-(allow file-read* (literal ${q(h)}) (subpath ${q(h + '/Library/Preferences')}) (subpath ${q(h + '/Library/Keychains')}) (subpath ${q(home)}) (subpath ${q(appRoot)}) (literal ${q(h + '/.codex')}) (literal ${q(h + '/.codex/auth.json')}) (subpath ${q(codexRoot)}) (subpath ${q(nodeRoot)}))
+(allow file-read* (literal ${q(h)}) (subpath ${q(home)}) (subpath ${q(appRoot)}) (literal ${q(h + '/.codex')}) (literal ${q(h + '/.codex/auth.json')}) (subpath ${q(codexRoot)}) (subpath ${q(nodeRoot)}))
 (deny file-write* (subpath ${q(h)}))
 (allow file-write* (subpath ${q(home)}) (literal ${q(h + '/.codex/auth.json')}))
 `;
@@ -45,24 +45,40 @@ export function codexVersion() {
   try { return execFileSync('codex', ['--version'], { encoding: 'utf8' }).match(/\d+\.\d+\.\d+/)?.[0] ?? null; } catch { return null; }
 }
 
-// A private CODEX_HOME whose only content from the owner is a link to their login file.
+// A fresh private CODEX_HOME for each run. Its only content from the owner is a link to their login
+// file; everything Codex writes there (session log, state) is deleted when the run ends.
 export function prepareCodexHome(home) {
   const dir = path.join(home, 'codex-home');
+  fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const link = path.join(dir, 'auth.json');
-  if (!fs.existsSync(link)) fs.symlinkSync(path.join(os.homedir(), '.codex', 'auth.json'), link);
+  fs.symlinkSync(ownerAuth(), path.join(dir, 'auth.json'));
   return dir;
+}
+
+const ownerAuth = () => path.join(os.homedir(), '.codex', 'auth.json');
+
+// If Codex refreshed the login by replacing the link with a file, hand the newer login back to the
+// owner's Codex before deleting the private home, so the owner is never signed out.
+export function cleanupCodexHome(dir) {
+  try {
+    const a = path.join(dir, 'auth.json');
+    if (!fs.lstatSync(a).isSymbolicLink() && fs.statSync(a).mtimeMs > fs.statSync(ownerAuth()).mtimeMs) fs.copyFileSync(a, ownerAuth());
+  } catch {}
+  fs.rmSync(dir, { recursive: true, force: true });
 }
 
 const toml = (v) => JSON.stringify(v);
 
+const lockdown = (model, effort) => [
+  'exec', '--json', '--ignore-rules', '--skip-git-repo-check', '-s', 'read-only', '-c', 'approval_policy="never"',
+  ...DISABLED.flatMap((f) => ['--disable', f]),
+  '-m', model, '-c', `model_reasoning_effort=${toml(effort)}`,
+];
+
 export function codexArgs({ model, serverPath, home, prompt, nodePath = process.execPath, env = {} }) {
   const mcpEnv = Object.entries({ SPAREMINDS_HOME: home, ...env }).map(([k, v]) => `${k}=${toml(v)}`).join(', ');
   return [
-    'exec', '--json', '--ephemeral', '--ignore-rules', '--skip-git-repo-check', '-s', 'read-only',
-    '-c', 'approval_policy="never"', '-c', 'web_search="live"',
-    ...DISABLED.flatMap((f) => ['--disable', f]),
-    '-m', model, '-c', `model_reasoning_effort=${toml(EFFORT)}`,
+    ...lockdown(model, EFFORT), '-c', 'web_search="live"',
     '-c', `mcp_servers.spareminds.command=${toml(nodePath)}`,
     '-c', `mcp_servers.spareminds.args=[${toml(serverPath)}]`,
     '-c', `mcp_servers.spareminds.env={${mcpEnv}}`,
@@ -71,32 +87,29 @@ export function codexArgs({ model, serverPath, home, prompt, nodePath = process.
   ];
 }
 
-// Codex usage, read passively from the owner's newest session log. Windows are normalised to
-// fiveHour / sevenDay by length; plans without a 5-hour window report only sevenDay.
-export function codexUsage() {
-  const root = path.join(os.homedir(), '.codex', 'sessions');
+// A one-word request whose only purpose is a fresh usage reading.
+export const codexProbeArgs = (model) => [...lockdown(model, 'low'), '-c', 'web_search="disabled"', 'Reply OK'];
+
+// Usage from the newest rate_limits line in the private home's own session log (never the owner's).
+// Windows are normalised to fiveHour / sevenDay by length; plans without a 5-hour window report only sevenDay.
+export function codexUsage(codexHome) {
   let newest = null;
   const walk = (dir, depth) => {
     let entries = [];
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
     for (const e of entries) {
       const p = path.join(dir, e.name);
-      if (e.isDirectory() && depth < 3) walk(p, depth + 1);
+      if (e.isDirectory() && depth < 4) walk(p, depth + 1);
       else if (e.isFile() && e.name.endsWith('.jsonl')) { const m = fs.statSync(p).mtimeMs; if (!newest || m > newest.m) newest = { p, m }; }
     }
   };
-  walk(root, 0);
+  walk(path.join(codexHome, 'sessions'), 0);
   if (!newest) return null;
-  const size = fs.statSync(newest.p).size;
-  const fd = fs.openSync(newest.p, 'r');
-  const buf = Buffer.alloc(Math.min(size, 400_000));
-  fs.readSync(fd, buf, 0, buf.length, size - buf.length);
-  fs.closeSync(fd);
-  const hits = buf.toString('utf8').match(/"rate_limits":\{.*?"plan_type"/g);
+  const hits = fs.readFileSync(newest.p, 'utf8').match(/"rate_limits":\{.*?"plan_type"/g);
   if (!hits) return null;
   let rl;
   try { rl = JSON.parse(hits.at(-1).replace(/^"rate_limits":/, '').replace(/,"plan_type"$/, '}')); } catch { return null; }
-  const out = { observedAt: newest.m / 1000 };
+  const out = {};
   for (const w of [rl.primary, rl.secondary].filter(Boolean)) {
     const win = { utilization: w.used_percent / 100, resetsAt: w.resets_at };
     if (w.window_minutes <= 360) out.fiveHour = win; else out.sevenDay = win;

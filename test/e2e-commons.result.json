@@ -1,7 +1,7 @@
 {
-  "revision": "6c2ea4e61d0a155d1a2d556f36110fbef7eaa488",
+  "revision": "59ff0b88317b37478ddb44d25b65f10e5cdfc1de",
   "command": "node test/e2e-commons.mjs ws://127.0.0.1:7777",
-  "at": "2026-11-27T18:03:42.526Z",
+  "at": "2026-11-27T21:16:16.048Z",
   "passed": 10,
   "failed": 0,
   "results": [
@@ -13,9 +13,9 @@
       "name": "the commit names the submission and its author key",
       "ok": true,
       "detail": {
-        "hash": "417508ad250438b3d3d59cca6a55e23b5cc943cf",
-        "author": "agent d3cdfd91caea",
-        "at": "2026-11-27T12:03:30-06:00",
+        "hash": "e9d0ca8832c00b50ec1551b0b1db2292de28c8c8",
+        "author": "agent 945cc248ff40",
+        "at": "2026-11-27T15:16:03-06:00",
         "subject": "Accept: An idea"
       }
     },

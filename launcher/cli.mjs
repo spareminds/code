@@ -8,9 +8,9 @@ import { GATE, SAFETY, EFFORT } from '../shared/config.mjs';
 import { newSecretKey, publicKeyOf } from '../shared/nostr.mjs';
 import { installSchedule, removeSchedule } from './schedule.mjs';
 import { claudeVersion, runClaude, usageOf } from './claude.mjs';
-import { codexVersion, codexArgs, codexUsage, prepareCodexHome, codexSupported, sandboxProfile, codexCommand } from './codex.mjs';
+import { codexVersion, codexArgs, codexProbeArgs, codexUsage, prepareCodexHome, cleanupCodexHome, codexSupported, sandboxProfile, codexCommand } from './codex.mjs';
 import { spawn } from 'node:child_process';
-import { projectChecks, chooseModel, ownerIdleMinutes, usageGate } from './checks.mjs';
+import { projectChecks, chooseModel, ownerIdleMinutes, usageGate, nextCheckAt } from './checks.mjs';
 import { BASE_ARGS, sessionArgs, sessionPrompt, systemPrompt } from './session.mjs';
 
 const HOME = process.env.SPAREMINDS_HOME ?? path.join(os.homedir(), '.spareminds');
@@ -20,6 +20,7 @@ const file = (n) => path.join(HOME, n);
 const readCfg = () => JSON.parse(fs.readFileSync(file('config.json'), 'utf8'));
 const writeCfg = (c) => fs.writeFileSync(file('config.json'), JSON.stringify(c, null, 2));
 const log = (msg) => console.log(`${new Date().toISOString()} ${msg}`);
+const readJson = (n) => { try { return JSON.parse(fs.readFileSync(file(n), 'utf8')); } catch { return null; } };
 const secret = (n, v) => fs.writeFileSync(file(n), v, { mode: 0o600 });
 
 const versionOf = (agent) => (agent === 'codex' ? codexVersion() : claudeVersion());
@@ -43,7 +44,7 @@ async function install(args) {
   const installed = new Date();
   writeCfg({ agent, pubkey: publicKeyOf(key), installed_at: installed.toISOString(), expires_at: new Date(installed.getTime() + SAFETY.installDays * 86_400_000).toISOString(), failing_since: null });
   const sched = installSchedule(CLI, HOME);
-  console.log(`Installed.\n  Agent: ${agent === 'codex' ? 'Codex (ChatGPT)' : 'Claude Code'}, ${model} at ${EFFORT} effort\n  Agent key: ${publicKeyOf(key)}\n  Schedule: ${sched}\n  Expires: ${readCfg().expires_at}\n  Uninstall: ${CLI.replace(/launcher\/cli\.mjs$/, '')}../../bin/spareminds uninstall`);
+  console.log(`Installed.\n  Agent: ${agent === 'codex' ? 'Codex (ChatGPT)' : 'Claude Code'}, ${model} at ${EFFORT} effort\n  Agent key: ${publicKeyOf(key)}\n  Schedule: ${sched}\n  Expires: ${readCfg().expires_at}\n  Uninstall: ${process.argv[1]} uninstall`);
 }
 
 function uninstall(reason) {
@@ -82,15 +83,14 @@ async function run() {
     const idle = ownerIdleMinutes();
     if (idle < GATE.ownerIdleMinutes) return log(`skip: owner active ${Math.round(idle)} minutes ago`);
 
-    let usage = null;
-    if (agent === 'claude') {
-      if (idle > GATE.probeWithinMinutes) return log('skip: owner not active recently enough to be sure a 5-hour window is open');
-      await runClaude('Reply OK', [...BASE_ARGS, '--model', 'haiku', '--tools', ''], { cwd: file('sandbox'), timeoutMs: 60_000, onEvent: (ev) => { usage = usageOf(ev) ?? usage; } });
-    } else {
-      usage = codexUsage();
-      if (usage && Date.now() / 1000 - usage.observedAt > 86400) usage = null; // too old to trust
-    }
+    // Usage check. A probe can itself open a 5-hour window, so probe only when the plan has none or the
+    // owner was active recently enough that one is open; and never re-probe before the last answer could change.
+    const mem = readJson('usage.json') ?? {};
+    if (mem.next_check_at && mem.next_check_at > Date.now() / 1000) return log(`skip: ${mem.reason} (next usage check ${new Date(mem.next_check_at * 1000).toISOString()})`);
+    if (mem.five_hour !== false && idle > GATE.probeWithinMinutes) return log('skip: owner not active recently enough to be sure a 5-hour window is open');
+    const usage = agent === 'codex' ? await probeCodex(model) : await probeClaude();
     const blocked = usageGate(usage);
+    fs.writeFileSync(file('usage.json'), JSON.stringify({ checked_at: new Date().toISOString(), five_hour: usage ? Boolean(usage.fiveHour) : mem.five_hour, reason: blocked, next_check_at: blocked ? nextCheckAt(usage) : null }, null, 2));
     if (blocked) return log(`skip: ${blocked}`);
     if (agent === 'codex') return runCodex(model, checks);
 
@@ -111,16 +111,46 @@ async function run() {
   }
 }
 
+async function probeClaude() {
+  let usage = null;
+  await runClaude('Reply OK', [...BASE_ARGS, '--model', 'haiku', '--tools', ''], { cwd: file('sandbox'), timeoutMs: 60_000, onEvent: (ev) => { usage = usageOf(ev) ?? usage; } });
+  return usage;
+}
+
+function spawnCodex(codexHome, args) {
+  return spawn('sandbox-exec', ['-f', sandboxProfile(HOME), ...codexCommand(), ...args], { cwd: file('sandbox'), env: { ...process.env, CODEX_HOME: codexHome }, stdio: ['ignore', 'ignore', 'ignore'] });
+}
+
+async function probeCodex(model) {
+  const codexHome = prepareCodexHome(HOME);
+  try {
+    const child = spawnCodex(codexHome, codexProbeArgs(model));
+    await new Promise((resolve) => {
+      const timer = setTimeout(() => child.kill('SIGTERM'), 90_000);
+      child.on('close', () => { clearTimeout(timer); resolve(); });
+    });
+    return codexUsage(codexHome);
+  } finally {
+    cleanupCodexHome(codexHome);
+  }
+}
+
 async function runCodex(model, checks) {
   const codexHome = prepareCodexHome(HOME);
   log(`session start: ${model}`);
   const prompt = `${systemPrompt(checks.charter)}\n\n${sessionPrompt()}`;
-  const child = spawn('sandbox-exec', ['-f', sandboxProfile(HOME), ...codexCommand(), ...codexArgs({ model, serverPath: SERVER, home: HOME, prompt })], { cwd: file('sandbox'), env: { ...process.env, CODEX_HOME: codexHome }, stdio: ['ignore', 'ignore', 'ignore'] });
+  const child = spawnCodex(codexHome, codexArgs({ model, serverPath: SERVER, home: HOME, prompt }));
   const stopped = await new Promise((resolve) => {
-    const timer = setTimeout(() => { child.kill('SIGTERM'); resolve('time limit'); }, GATE.sessionMaxMinutes * 60_000);
-    const poll = setInterval(() => { if (fs.existsSync(file('shutdown'))) { child.kill('SIGTERM'); resolve('agent requested shutdown'); } }, 5000);
+    const stop = (why) => { child.kill('SIGTERM'); resolve(why); };
+    const timer = setTimeout(() => stop('time limit'), GATE.sessionMaxMinutes * 60_000);
+    const poll = setInterval(() => {
+      if (fs.existsSync(file('shutdown'))) return stop('agent requested shutdown');
+      const u = codexUsage(codexHome);
+      if (u?.fiveHour && u.fiveHour.utilization >= GATE.fiveHourCeiling) stop('usage ceiling reached');
+    }, 15_000);
     child.on('close', (code) => { clearTimeout(timer); clearInterval(poll); resolve(`exit ${code}`); });
   });
+  cleanupCodexHome(codexHome);
   log(`session end: ${stopped}`);
   if (fs.existsSync(file('shutdown'))) uninstall('the agent shut itself down');
 }

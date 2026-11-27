@@ -46,10 +46,16 @@ export function ownerIdleMinutes() {
   return newest ? (Date.now() - newest) / 60_000 : Infinity;
 }
 
+const validWindow = (w) => w && Number.isFinite(w.utilization) && Number.isFinite(w.resetsAt);
+
+// Fails closed: missing, malformed or stale numbers never let a session start.
 export function usageGate(u) {
   const now = Date.now() / 1000;
-  if (!u?.sevenDay) return 'usage numbers unavailable';
-  if (u.fiveHour) {
+  if (!validWindow(u?.sevenDay)) return 'usage numbers unavailable';
+  if (u.sevenDay.resetsAt <= now) return 'usage numbers are stale';
+  if (u.fiveHour !== undefined) {
+    if (!validWindow(u.fiveHour)) return 'usage numbers unavailable';
+    if (u.fiveHour.resetsAt <= now) return 'no 5-hour window is open, and a session would start one';
     const minutesLeft = (u.fiveHour.resetsAt - now) / 60;
     if (minutesLeft > GATE.windowTailMinutes) return `not in the last ${GATE.windowTailMinutes} minutes of the 5-hour window (${Math.round(minutesLeft)} left)`;
     if (u.fiveHour.utilization >= GATE.fiveHourMaxStart) return `5-hour usage at ${Math.round(u.fiveHour.utilization * 100)}%`;
@@ -57,4 +63,20 @@ export function usageGate(u) {
   const weekElapsed = 1 - (u.sevenDay.resetsAt - now) / (7 * 86400);
   if (u.sevenDay.utilization > weekElapsed - GATE.weeklyPaceMargin) return `weekly usage ${Math.round(u.sevenDay.utilization * 100)}% is not behind pace`;
   return null;
+}
+
+// After a blocked check, the earliest time (epoch seconds) another usage check could pass, so the
+// launcher doesn't spend a probe every 15 minutes on an answer it already knows. Null: check next time.
+export function nextCheckAt(u) {
+  const now = Date.now() / 1000;
+  if (!validWindow(u?.sevenDay) || u.sevenDay.resetsAt <= now) return null;
+  const at = [];
+  if (validWindow(u.fiveHour) && u.fiveHour.resetsAt > now) {
+    if (u.fiveHour.utilization >= GATE.fiveHourMaxStart) at.push(u.fiveHour.resetsAt);
+    else at.push(u.fiveHour.resetsAt - GATE.windowTailMinutes * 60);
+  }
+  const weekStart = u.sevenDay.resetsAt - 7 * 86400;
+  at.push(Math.min(u.sevenDay.resetsAt, weekStart + (u.sevenDay.utilization + GATE.weeklyPaceMargin) * 7 * 86400));
+  const next = Math.max(...at);
+  return next > now ? next : null;
 }

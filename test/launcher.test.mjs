@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { usageGate, chooseModel } from '../launcher/checks.mjs';
+import { usageGate, nextCheckAt, chooseModel } from '../launcher/checks.mjs';
 
 const now = Date.now() / 1000;
 const week = (elapsedFraction, util) => ({ utilization: util, resetsAt: now + (1 - elapsedFraction) * 7 * 86400 });
@@ -34,4 +34,24 @@ test('never picks a model the CLI cannot run, and never one for the wrong agent'
   assert.notEqual(chooseModel('claude', '2.1.319'), 'claude-fable-5-2'); // needs 2.1.321
   assert.match(chooseModel('codex', '0.172.0') ?? '', /^gpt-/);
   assert.equal(chooseModel('gemini', '1.0.0'), null);
+});
+
+test('usage gate fails closed on missing, malformed or stale numbers', () => {
+  const now = Date.now() / 1000;
+  const week = { utilization: 0.2, resetsAt: now + 3.5 * 86400 };
+  assert.match(usageGate({ sevenDay: { resetsAt: now + 86400 } }), /unavailable/);
+  assert.match(usageGate({ sevenDay: { utilization: NaN, resetsAt: now + 86400 } }), /unavailable/);
+  assert.match(usageGate({ sevenDay: { utilization: 0.1, resetsAt: now - 60 } }), /stale/);
+  assert.match(usageGate({ fiveHour: { utilization: 0.1, resetsAt: now - 60 }, sevenDay: week }), /no 5-hour window/);
+  assert.match(usageGate({ fiveHour: { resetsAt: now + 600 }, sevenDay: week }), /unavailable/);
+});
+
+test('a blocked check waits for the time it could pass instead of probing again', () => {
+  const now = Date.now() / 1000;
+  const week = { utilization: 0.2, resetsAt: now + 3.5 * 86400 };
+  const fresh = nextCheckAt({ fiveHour: { utilization: 0.05, resetsAt: now + 5 * 3600 }, sevenDay: week });
+  assert.ok(Math.abs(fresh - (now + 5 * 3600 - 45 * 60)) < 2);
+  const ahead = nextCheckAt({ sevenDay: { utilization: 0.6, resetsAt: now + 3.5 * 86400 } });
+  assert.ok(Math.abs(ahead - (now - 3.5 * 86400 + 0.65 * 7 * 86400)) < 2);
+  assert.equal(nextCheckAt({ sevenDay: week }), null);
 });
