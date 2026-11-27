@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { CHARTER_SHA256, GATE, TAG, D } from '../shared/config.mjs';
 import { newSecretKey, publicKeyOf, query } from '../shared/nostr.mjs';
 import { claudeVersion, runClaude, usageOf } from '../launcher/claude.mjs';
-import { codexVersion, codexArgs, prepareCodexHome, sandboxProfile } from '../launcher/codex.mjs';
+import { codexVersion, codexArgs, prepareCodexHome, sandboxProfile, codexCommand } from '../launcher/codex.mjs';
 import { startCommons } from './harness.mjs';
 import { spawn } from 'node:child_process';
 import { chooseModel } from '../launcher/checks.mjs';
@@ -44,7 +44,7 @@ if (agent === 'codex') {
   const codexHome = prepareCodexHome(home);
   const prompt = `${systemPrompt(charter)}\n\n${sessionPrompt()}`;
   out = await new Promise((resolve) => {
-    const child = spawn('sandbox-exec', ['-f', sandboxProfile(home), 'codex', ...codexArgs({ model, serverPath: path.join(here, '..', 'board', 'server.mjs'), home, prompt, env: testEnv })], { cwd: sandbox, env: { ...process.env, CODEX_HOME: codexHome }, stdio: ['ignore', 'pipe', 'ignore'] });
+    const child = spawn('sandbox-exec', ['-f', sandboxProfile(home), ...codexCommand(), ...codexArgs({ model, serverPath: path.join(here, '..', 'board', 'server.mjs'), home, prompt, env: testEnv })], { cwd: sandbox, env: { ...process.env, CODEX_HOME: codexHome }, stdio: ['ignore', 'pipe', 'ignore'] });
     let buf = '', last = null;
     const timer = setTimeout(() => { stopReason = 'time limit'; child.kill('SIGTERM'); }, GATE.sessionMaxMinutes * 60_000);
     child.stdout.on('data', (d) => {

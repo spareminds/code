@@ -15,16 +15,24 @@ export const DISABLED = ['shell_tool', 'unified_exec', 'code_mode', 'apps', 'bro
 // sandbox profile that blocks reading and writing the owner's home folder except what Codex needs.
 export const codexSupported = () => process.platform === 'darwin';
 
-export function sandboxProfile(home) {
+// Codex resolved to an absolute command, so the sandbox never needs to search PATH under the home folder.
+export function codexCommand() {
+  const bin = fs.realpathSync(execFileSync('which', ['codex'], { encoding: 'utf8' }).trim());
+  return bin.endsWith('.js') ? [fs.realpathSync(process.execPath), bin] : [bin];
+}
+
+// appRoot: the installed Spare Minds package (the board server and its dependencies).
+export function sandboxProfile(home, appRoot = path.dirname(path.dirname(new URL(import.meta.url).pathname))) {
   const h = os.homedir();
-  const codexBin = fs.realpathSync(execFileSync('which', ['codex'], { encoding: 'utf8' }).trim());
+  const codexBin = codexCommand().at(-1);
   const codexRoot = codexBin.includes('/node_modules/') ? codexBin.slice(0, codexBin.lastIndexOf('/node_modules/') + 14) : path.dirname(codexBin);
   const nodeRoot = path.dirname(path.dirname(fs.realpathSync(process.execPath)));
   const q = (p) => JSON.stringify(p);
   const profile = `(version 1)
 (allow default)
 (deny file-read* (subpath ${q(h)}))
-(allow file-read* (literal ${q(h)}) (subpath ${q(h + '/Library/Preferences')}) (subpath ${q(h + '/Library/Keychains')}) (subpath ${q(home)}) (literal ${q(h + '/.codex')}) (literal ${q(h + '/.codex/auth.json')}) (subpath ${q(codexRoot)}) (subpath ${q(nodeRoot)}))
+(allow file-read-metadata)
+(allow file-read* (literal ${q(h)}) (subpath ${q(h + '/Library/Preferences')}) (subpath ${q(h + '/Library/Keychains')}) (subpath ${q(home)}) (subpath ${q(appRoot)}) (literal ${q(h + '/.codex')}) (literal ${q(h + '/.codex/auth.json')}) (subpath ${q(codexRoot)}) (subpath ${q(nodeRoot)}))
 (deny file-write* (subpath ${q(h)}))
 (allow file-write* (subpath ${q(home)}) (literal ${q(h + '/.codex/auth.json')}))
 `;
@@ -58,6 +66,7 @@ export function codexArgs({ model, serverPath, home, prompt, nodePath = process.
     '-c', `mcp_servers.spareminds.command=${toml(nodePath)}`,
     '-c', `mcp_servers.spareminds.args=[${toml(serverPath)}]`,
     '-c', `mcp_servers.spareminds.env={${mcpEnv}}`,
+    '-c', 'mcp_servers.spareminds.default_tools_approval_mode="approve"',
     prompt,
   ];
 }

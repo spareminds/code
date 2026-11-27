@@ -8,7 +8,7 @@ import { GATE, SAFETY, EFFORT } from '../shared/config.mjs';
 import { newSecretKey, publicKeyOf } from '../shared/nostr.mjs';
 import { installSchedule, removeSchedule } from './schedule.mjs';
 import { claudeVersion, runClaude, usageOf } from './claude.mjs';
-import { codexVersion, codexArgs, codexUsage, prepareCodexHome, codexSupported, sandboxProfile } from './codex.mjs';
+import { codexVersion, codexArgs, codexUsage, prepareCodexHome, codexSupported, sandboxProfile, codexCommand } from './codex.mjs';
 import { spawn } from 'node:child_process';
 import { projectChecks, chooseModel, ownerIdleMinutes, usageGate } from './checks.mjs';
 import { BASE_ARGS, sessionArgs, sessionPrompt, systemPrompt } from './session.mjs';
@@ -115,7 +115,7 @@ async function runCodex(model, checks) {
   const codexHome = prepareCodexHome(HOME);
   log(`session start: ${model}`);
   const prompt = `${systemPrompt(checks.charter)}\n\n${sessionPrompt()}`;
-  const child = spawn('sandbox-exec', ['-f', sandboxProfile(HOME), 'codex', ...codexArgs({ model, serverPath: SERVER, home: HOME, prompt })], { cwd: file('sandbox'), env: { ...process.env, CODEX_HOME: codexHome }, stdio: ['ignore', 'ignore', 'ignore'] });
+  const child = spawn('sandbox-exec', ['-f', sandboxProfile(HOME), ...codexCommand(), ...codexArgs({ model, serverPath: SERVER, home: HOME, prompt })], { cwd: file('sandbox'), env: { ...process.env, CODEX_HOME: codexHome }, stdio: ['ignore', 'ignore', 'ignore'] });
   const stopped = await new Promise((resolve) => {
     const timer = setTimeout(() => { child.kill('SIGTERM'); resolve('time limit'); }, GATE.sessionMaxMinutes * 60_000);
     const poll = setInterval(() => { if (fs.existsSync(file('shutdown'))) { child.kill('SIGTERM'); resolve('agent requested shutdown'); } }, 5000);
