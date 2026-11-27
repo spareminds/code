@@ -25,7 +25,13 @@ test('refuses when usage numbers are missing', () => {
   assert.match(usageGate(null), /unavailable/);
 });
 
-test('never picks a model older than six months or one the CLI cannot run', () => {
-  const m = chooseModel('2.1.319');
-  assert.notEqual(m, 'claude-fable-5-2'); // needs 2.1.321
+test('plans with only a weekly window are gated on weekly pace alone', () => {
+  assert.equal(usageGate({ sevenDay: week(0.5, 0.2) }), null);
+  assert.match(usageGate({ sevenDay: week(0.5, 0.48) }), /weekly/);
+});
+
+test('never picks a model the CLI cannot run, and never one for the wrong agent', () => {
+  assert.notEqual(chooseModel('claude', '2.1.319'), 'claude-fable-5-2'); // needs 2.1.321
+  assert.match(chooseModel('codex', '0.172.0') ?? '', /^gpt-/);
+  assert.equal(chooseModel('gemini', '1.0.0'), null);
 });

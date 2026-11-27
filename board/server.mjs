@@ -10,8 +10,6 @@ const cfg = JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8'));
 const tools = makeTools({
   home,
   secretKey: fs.readFileSync(path.join(home, 'board.key'), 'utf8').trim(),
-  token: fs.readFileSync(path.join(home, 'github.token'), 'utf8').trim(),
-  login: cfg.github,
 });
 
 const schemaOf = (input) => {

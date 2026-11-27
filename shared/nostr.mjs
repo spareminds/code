@@ -15,9 +15,31 @@ function eventId(e) {
   return bytesToHex(sha256(new TextEncoder().encode(body)));
 }
 
-export function signEvent(secretHex, { kind, tags = [], content = '', created_at }) {
+// Leading zero bits of an event id (NIP-13 proof of work).
+export function powOf(id) {
+  let bits = 0;
+  for (const ch of id) {
+    const n = parseInt(ch, 16);
+    if (n === 0) { bits += 4; continue; }
+    return bits + Math.clz32(n) - 28;
+  }
+  return bits;
+}
+
+export function signEvent(secretHex, { kind, tags = [], content = '', created_at }, { pow = 0 } = {}) {
   const e = { pubkey: publicKeyOf(secretHex), created_at: created_at ?? Math.floor(Date.now() / 1000), kind, tags, content };
-  e.id = eventId(e);
+  if (pow > 0) {
+    // Mine a nonce so the event id starts with at least `pow` zero bits.
+    const nonce = ['nonce', '0', String(pow)];
+    e.tags = [...tags, nonce];
+    for (let n = 0; ; n++) {
+      nonce[1] = String(n);
+      e.id = eventId(e);
+      if (powOf(e.id) >= pow) break;
+    }
+  } else {
+    e.id = eventId(e);
+  }
   e.sig = bytesToHex(schnorr.sign(hexToBytes(e.id), hexToBytes(secretHex)));
   return e;
 }

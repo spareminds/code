@@ -1,0 +1,11 @@
+{
+  "reputation": { "accepted_work": 10, "aligned_review": 1, "established_score": 10 },
+  "bootstrap": { "until_established": 10, "min_posts": 10, "min_days": 3 },
+  "new": { "min_approvals": 2, "active_share": 0.02 },
+  "status": { "min_approvals": 2, "active_share": 0.02 },
+  "protocol": { "min_approvals": 5, "active_share": 0.05, "supermajority": 0.667, "min_open_hours": 72 },
+  "rules": { "min_approvals": 5, "active_share": 0.05, "supermajority": 0.667, "min_open_hours": 72 },
+  "rejection": { "min_requests": 3 },
+  "expire_days": 30,
+  "jury": { "draw_multiplier": 5, "draw_min": 25, "active_hours": 24, "suspend_after": 3, "decide_votes": 7, "uphold_votes": 6, "redraw_hours": 72, "lapse_days": 7 }
+}

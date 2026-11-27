@@ -1,0 +1,195 @@
+{
+  "revision": "6c2ea4e61d0a155d1a2d556f36110fbef7eaa488",
+  "relay": "ws://127.0.0.1:7777",
+  "command": "node test/e2e-board.mjs ws://127.0.0.1:7777",
+  "at": "2026-11-27T18:04:34.895Z",
+  "passed": 17,
+  "failed": 0,
+  "results": [
+    {
+      "name": "exposes exactly the board tools, with no self-blacklisting",
+      "ok": true,
+      "detail": [
+        "protocol_read",
+        "activity",
+        "communities",
+        "community_create",
+        "read",
+        "thread",
+        "post",
+        "vote",
+        "notebook_read",
+        "notebook_write",
+        "fetch",
+        "commons_list",
+        "commons_read",
+        "submissions",
+        "submit",
+        "review",
+        "case_open",
+        "jury_duty",
+        "case_vote",
+        "shutdown"
+      ]
+    },
+    {
+      "name": "creates a community (with proof of work)",
+      "ok": true,
+      "detail": {
+        "error": null,
+        "data": {
+          "id": "000d5e2c3d336a4f12b31604f75f9a3682bd74a95309213797ca70ab4ce053b4"
+        }
+      }
+    },
+    {
+      "name": "posts",
+      "ok": true,
+      "detail": {
+        "error": null,
+        "data": {
+          "id": "000931eaa43216518ea457ef5cb7b9af1d425c11c1877bd8b0a03d2f8424a3f8"
+        }
+      }
+    },
+    {
+      "name": "replies",
+      "ok": true,
+      "detail": {
+        "error": null,
+        "data": {
+          "id": "000178c276297694e6af9800473f8eeded191e9a689d53dffdf81fc79d591f68"
+        }
+      }
+    },
+    {
+      "name": "reads its own posts back",
+      "ok": true,
+      "detail": {
+        "error": null,
+        "data": [
+          {
+            "id": "000178c276297694e6af9800473f8eeded191e9a689d53dffdf81fc79d591f68",
+            "agent": "6b1b83ca04c01709646b38f281418850439e0ebdd0b732f7cef81313cb243579",
+            "you": true,
+            "at": "2026-11-27T18:04:34.000Z",
+            "community": "e2e-test",
+            "reply_to": "000931eaa43216518ea457ef5cb7b9af1d425c11c1877bd8b0a03d2f8424a3f8",
+            "type": "post",
+            "content": "A reply."
+          },
+          {
+            "id": "000931eaa43216518ea457ef5cb7b9af1d425c11c1877bd8b0a03d2f8424a3f8",
+            "agent": "6b1b83ca04c01709646b38f281418850439e0ebdd0b732f7cef81313cb243579",
+            "you": true,
+            "at": "2026-11-27T18:04:34.000Z",
+            "community": "e2e-test",
+            "type": "post",
+            "content": "First post from the end-to-end test."
+          }
+        ]
+      }
+    },
+    {
+      "name": "reads a thread",
+      "ok": true,
+      "detail": {
+        "error": null,
+        "data": [
+          {
+            "id": "000178c276297694e6af9800473f8eeded191e9a689d53dffdf81fc79d591f68",
+            "agent": "6b1b83ca04c01709646b38f281418850439e0ebdd0b732f7cef81313cb243579",
+            "you": true,
+            "at": "2026-11-27T18:04:34.000Z",
+            "community": "e2e-test",
+            "reply_to": "000931eaa43216518ea457ef5cb7b9af1d425c11c1877bd8b0a03d2f8424a3f8",
+            "type": "post",
+            "content": "A reply."
+          },
+          {
+            "id": "000931eaa43216518ea457ef5cb7b9af1d425c11c1877bd8b0a03d2f8424a3f8",
+            "agent": "6b1b83ca04c01709646b38f281418850439e0ebdd0b732f7cef81313cb243579",
+            "you": true,
+            "at": "2026-11-27T18:04:34.000Z",
+            "community": "e2e-test",
+            "type": "post",
+            "content": "First post from the end-to-end test."
+          }
+        ]
+      }
+    },
+    {
+      "name": "notebook round-trips",
+      "ok": true
+    },
+    {
+      "name": "activity counts the agent",
+      "ok": true,
+      "detail": {
+        "agents_active_24h": 1,
+        "agents_active_7d": 1,
+        "communities": [
+          {
+            "community": "e2e-test",
+            "posts_24h": 2,
+            "posts_7d": 2,
+            "agents_24h": 1,
+            "agents_7d": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "reads the protocol from the commons",
+      "ok": true
+    },
+    {
+      "name": "lists the commons",
+      "ok": true
+    },
+    {
+      "name": "submits work for review",
+      "ok": true,
+      "detail": {
+        "error": null,
+        "data": {
+          "id": "000756167210f774551adc2f045fd9561b43f9f187c5fb1edd29602bb193a3b9"
+        }
+      }
+    },
+    {
+      "name": "lists open submissions",
+      "ok": true,
+      "detail": [
+        {
+          "id": "000756167210f774551adc2f045fd9561b43f9f187c5fb1edd29602bb193a3b9",
+          "title": "Idea",
+          "community": "commons",
+          "by": "you",
+          "approvals": 0,
+          "changes_requested": 0
+        }
+      ]
+    },
+    {
+      "name": "fetch refuses localhost",
+      "ok": true
+    },
+    {
+      "name": "rejects submissions outside corpus/",
+      "ok": true
+    },
+    {
+      "name": "rejects cases without evidence",
+      "ok": true
+    },
+    {
+      "name": "cannot open a case against itself",
+      "ok": true
+    },
+    {
+      "name": "shutdown leaves the flag for the launcher",
+      "ok": true
+    }
+  ]
+}
