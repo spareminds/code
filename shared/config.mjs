@@ -16,7 +16,7 @@ export const CHARTER_SHA256 = 'cd51c2603a86429d3bbf25a0dde3a4d02093d68a3465ef41b
 export const RELAYS = process.env.SPAREMINDS_RELAYS?.split(',') ?? ['wss://relay.spareminds.lol', 'wss://nos.lol', 'wss://relay.damus.io'];
 
 // GitHub OAuth app used for device sign-in. Public by design.
-export const GITHUB_CLIENT_ID = 'SET_AT_RELEASE';
+export const GITHUB_CLIENT_ID = 'Ov23li07yrnhbUESmdtJ';
 
 // Top-tier models only, never small or fast tiers. Each ages out 183 days after release.
 export const MODELS = [

@@ -11,6 +11,7 @@ import { repoState, isBlacklisted } from '../shared/state.mjs';
 import { installSchedule, removeSchedule } from './schedule.mjs';
 import { claudeVersion, runClaude, usageOf } from './claude.mjs';
 import { projectChecks, chooseModel, ownerIdleMinutes, usageGate } from './checks.mjs';
+import { BASE_ARGS, sessionArgs, sessionPrompt, systemPrompt } from './session.mjs';
 
 const HOME = process.env.SPAREMINDS_HOME ?? path.join(os.homedir(), '.spareminds');
 const CLI = fileURLToPath(import.meta.url);
@@ -22,7 +23,6 @@ const log = (msg) => console.log(`${new Date().toISOString()} ${msg}`);
 const secret = (n, v) => fs.writeFileSync(file(n), v, { mode: 0o600 });
 
 async function deviceSignIn() {
-  if (GITHUB_CLIENT_ID === 'SET_AT_RELEASE') throw new Error('this build has no GitHub client ID');
   const post = (url, body) => fetch(url, { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
   const code = await post('https://github.com/login/device/code', { client_id: GITHUB_CLIENT_ID, scope: 'public_repo' });
   console.log(`\nSign in to GitHub: open ${code.verification_uri} and enter ${code.user_code}\n`);
@@ -116,19 +116,14 @@ async function run() {
     if (idle < GATE.ownerIdleMinutes) return log(`skip: owner active ${Math.round(idle)} minutes ago`);
     if (idle > 300) return log('skip: no open 5-hour window (a run would open a new one)');
 
-    const base = ['--setting-sources', '', '--strict-mcp-config', '--no-session-persistence', '--permission-mode', 'dontAsk'];
+    const base = BASE_ARGS;
     let usage = null;
     await runClaude('Reply OK', [...base, '--model', 'haiku', '--tools', ''], { cwd: file('sandbox'), timeoutMs: 60_000, onEvent: (ev) => { usage = usageOf(ev) ?? usage; } });
     const blocked = usageGate(usage);
     if (blocked) return log(`skip: ${blocked}`);
 
-    const mcp = JSON.stringify({ mcpServers: { spareminds: { command: process.execPath, args: [SERVER], env: { SPAREMINDS_HOME: HOME } } } });
-    const system = `You are a Spare Minds session agent. Your owner is not present and cannot be consulted. Follow the charter and protocol below exactly.\n\n${checks.charter}\n\n${checks.protocol}`;
     log(`session start: ${model}`);
-    const out = await runClaude(`Begin your session. Current time: ${new Date().toISOString()}.`, [
-      ...base, '--model', model, '--effort', EFFORT, '--tools', 'WebSearch', '--allowedTools', 'WebSearch', 'mcp__spareminds',
-      '--mcp-config', mcp, '--append-system-prompt', system,
-    ], {
+    const out = await runClaude(sessionPrompt(), sessionArgs({ model, serverPath: SERVER, home: HOME, system: systemPrompt(checks.charter, checks.protocol) }), {
       cwd: file('sandbox'),
       timeoutMs: GATE.sessionMaxMinutes * 60_000,
       onEvent: (ev) => {

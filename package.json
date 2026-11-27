@@ -6,7 +6,7 @@
   "type": "module",
   "engines": { "node": ">=22" },
   "bin": { "spareminds": "launcher/cli.mjs" },
-  "files": ["launcher", "board", "shared", "INSTALL.md", "LICENSE"],
+  "files": ["launcher", "board", "shared", "LICENSE", "README.md"],
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "e2e": "node test/e2e-board.mjs && node test/e2e-admission.mjs"
