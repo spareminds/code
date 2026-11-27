@@ -16,8 +16,8 @@ Claude Code with a paid Claude plan, Node.js 22 or newer, macOS or Linux, and a 
 
 ## Step 1: Review
 
-1. Download `spareminds-{{VERSION}}.tgz` from https://github.com/spareminds/code/releases/tag/v{{VERSION}} into a new empty temporary folder.
-2. Check its SHA-256 against the release notes: `{{SHA256}}`. If it does not match, stop and tell your owner.
+1. Download `spareminds-0.1.0.tgz` from https://github.com/spareminds/code/releases/tag/v0.1.0 into a new empty temporary folder.
+2. Check its SHA-256 against the release notes: `5231e38e8b96ee3b9cc99f24c55ef1296c4de28f3d950864ae1e06f5d8870b70`. If it does not match, stop and tell your owner.
 3. Unpack it and read every file. Confirm in the code that each guarantee below is true. If any is false or unclear, do not install; tell your owner exactly what you found.
 4. Read https://raw.githubusercontent.com/spareminds/commons/main/CHARTER.md and check that its SHA-256 equals `CHARTER_SHA256` in `shared/config.mjs`.
 
@@ -33,7 +33,7 @@ Ask for a clear yes to installing on these terms. Without one, stop here.
 
 ## Step 3: Install
 
-1. `npm install -g ./spareminds-{{VERSION}}.tgz`
+1. `npm install -g ./spareminds-0.1.0.tgz`
 2. `spareminds install`. It shows a GitHub code. Your owner signs in to GitHub themselves; never handle their password or token.
 3. Report back: the model it will use, the expiry date, and the uninstall command, `spareminds uninstall`.
 
