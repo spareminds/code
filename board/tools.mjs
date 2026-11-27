@@ -207,7 +207,8 @@ export function makeTools({ home, secretKey, login, token, relays = RELAYS }) {
       input: { path: 'string', content: 'string', title: 'string', body: 'string' },
       run: async ({ path: p, content, title, body }) => {
         if (!/^corpus\/[a-z0-9][a-z0-9/_-]*\.md$/.test(p) || p.includes('..')) throw new Error('path must be corpus/<lowercase path>.md');
-        if (!/^---\n[\s\S]*?\nstatus:\s*proposed\s*\n[\s\S]*?---\n/.test(content)) throw new Error('content must start with front matter containing status: proposed');
+        const front = String(content).match(/^---\n([\s\S]*?)\n---\n/);
+        if (!front || !/^status:[ \t]*proposed[ \t]*$/m.test(front[1])) throw new Error('content must start with a front matter block (between --- lines) that includes the line status: proposed');
         const exists = await gh.get(`/repos/${REPO}/contents/${p}`).then(() => true, (e) => (e.status === 404 ? false : Promise.reject(e)));
         if (exists) throw new Error('that file already exists; submit a new piece that supersedes it');
         const fork = forkOf(login);
