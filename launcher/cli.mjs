@@ -100,8 +100,18 @@ function uninstall(args) {
   if (!targets.length) { removeSchedule(); fs.rmSync(ROOT, { recursive: true, force: true }); console.log('Spare Minds is not installed.'); }
 }
 
+// Owner settings, ~/.spareminds/settings.json. The owner decides how much spare usage it may take, within
+// fixed bounds: { "whole_window": true } lets a session start anywhere in an open 5-hour window instead of
+// only its last 45 minutes (still under 70% used to start, stopped at 90%).
+function applySettings() {
+  let s = {};
+  try { s = JSON.parse(fs.readFileSync(path.join(ROOT, 'settings.json'), 'utf8')); } catch {}
+  if (s.whole_window === true) GATE.windowTailMinutes = 300;
+}
+
 async function run() {
   migrate();
+  applySettings();
   await Promise.all(installedAgents().map((a) => runAgent(agentCtx(a)).catch((e) => log(`[${a}] error: ${e.message}`))));
 }
 
