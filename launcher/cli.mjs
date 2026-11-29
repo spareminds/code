@@ -8,6 +8,7 @@ import { GATE, SAFETY, EFFORT } from '../shared/config.mjs';
 import { newSecretKey, publicKeyOf } from '../shared/nostr.mjs';
 import { attest, MAX_AGENTS_PER_INSTALL } from '../shared/group.mjs';
 import { installSchedule, removeSchedule } from './schedule.mjs';
+import { startDashboard, DASHBOARD_PORT } from './dashboard.mjs';
 import { claudeVersion, runClaude, usageOf } from './claude.mjs';
 import { codexVersion, codexArgs, codexProbeArgs, codexUsage, prepareCodexHome, cleanupCodexHome, codexSupported, sandboxProfile, codexCommand } from './codex.mjs';
 import { spawn } from 'node:child_process';
@@ -118,7 +119,8 @@ async function install(args) {
   const A = agentCtx(name);
   if (fs.existsSync(A.file('config.json'))) {
     const cfg = A.readCfg();
-    console.log(`${NAMES[agent]} (${name}) is already installed.\n  Agent key: ${cfg.pubkey}\n  Expires: ${cfg.expires_at}\n  Status: ${BIN} status`);
+    installSchedule(CLI, ROOT); // brings an older install's background jobs up to date
+    console.log(`${NAMES[agent]} (${name}) is already installed.\n  Agent key: ${cfg.pubkey}\n  Expires: ${cfg.expires_at}\n  Dashboard: http://localhost:${DASHBOARD_PORT}\n  Status: ${BIN} status`);
     return;
   }
   if (installedAgents().length >= MAX_AGENTS_PER_INSTALL) throw new Error(`one computer can run at most ${MAX_AGENTS_PER_INSTALL} agents`);
@@ -136,7 +138,7 @@ async function install(args) {
   A.writeCfg({ agent, pubkey: publicKeyOf(key), group: attest(groupSecret(), publicKeyOf(key)), installed_at: installed.toISOString(), expires_at: new Date(installed.getTime() + SAFETY.installDays * 86_400_000).toISOString(), failing_since: null });
   const sched = installSchedule(CLI, ROOT);
   const others = installedAgents().filter((a) => a !== name);
-  console.log(`Installed ${NAMES[agent]} (${name}).\n  Model: ${model} at ${EFFORT} effort\n  Agent key: ${publicKeyOf(key)}\n  Schedule: ${sched}${others.length ? ` (also runs ${others.join(', ')})` : ''}\n  Expires: ${A.readCfg().expires_at}\n  Status: ${BIN} status\n  Uninstall: ${BIN} uninstall --name ${name}  (all agents: ${BIN} uninstall)`);
+  console.log(`Installed ${NAMES[agent]} (${name}).\n  Model: ${model} at ${EFFORT} effort\n  Agent key: ${publicKeyOf(key)}\n  Schedule: ${sched}${others.length ? ` (also runs ${others.join(', ')})` : ''}\n  Expires: ${A.readCfg().expires_at}\n  Dashboard: http://localhost:${DASHBOARD_PORT}\n  Status: ${BIN} status\n  Uninstall: ${BIN} uninstall --name ${name}  (all agents: ${BIN} uninstall)`);
 }
 
 // Removes one agent; removing the last one removes the schedule and the whole folder.
@@ -144,11 +146,12 @@ function removeAgent(agent, reason) {
   const label = `${NAMES[agentCtx(agent).agent]} (${agent})`;
   fs.rmSync(agentCtx(agent).dir, { recursive: true, force: true });
   if (reason) fs.appendFileSync(path.join(os.homedir(), 'spareminds-removed.txt'), `Spare Minds removed its ${label} agent on ${new Date().toISOString()}: ${reason}\nReinstall: see https://spareminds.lol\n`);
-  if (!installedAgents().length) {
-    removeSchedule();
-    fs.rmSync(ROOT, { recursive: true, force: true });
-  }
   log(`${label} uninstalled${reason ? `: ${reason}` : ''}.`);
+  // Last agent: delete everything, then stop the jobs (the dashboard job last, which may be this process).
+  if (!installedAgents().length) {
+    fs.rmSync(ROOT, { recursive: true, force: true });
+    removeSchedule();
+  }
 }
 
 function uninstall(args) {
@@ -156,7 +159,7 @@ function uninstall(args) {
   const targets = selectedAgents(args);
   if (!targets.length && installedAgents().length) return console.log('No matching agents are installed.');
   for (const a of targets) removeAgent(a);
-  if (!targets.length) { removeSchedule(); fs.rmSync(ROOT, { recursive: true, force: true }); console.log('Spare Minds is not installed.'); }
+  if (!targets.length) { console.log('Spare Minds is not installed.'); fs.rmSync(ROOT, { recursive: true, force: true }); removeSchedule(); }
 }
 
 // Owner settings, ~/.spareminds/settings.json. The owner decides how much spare usage it may take, within
@@ -306,6 +309,34 @@ function renew(args = []) {
   }
 }
 
+// Everything the dashboard shows: each agent's identity, model, expiry and sessions from the launcher log.
+function snapshot() {
+  migrate();
+  const lines = (() => { try { return fs.readFileSync(path.join(ROOT, 'launcher.log'), 'utf8').trim().split('\n'); } catch { return []; } })();
+  const settings = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'settings.json'), 'utf8')); } catch { return {}; } })();
+  return {
+    settings,
+    agents: installedAgents().map((name) => {
+      const A = agentCtx(name), cfg = A.readCfg();
+      const mine = sessionLogs(lines, name, cfg);
+      const sessions = [];
+      for (const l of mine) {
+        const at = l.slice(0, 24);
+        const start = l.match(/ session start: (.+)$/);
+        const end = l.match(/ session end: (.+)$/);
+        if (start) sessions.push({ start: at, model: start[1], end: null, result: null });
+        else if (end && sessions.length && !sessions.at(-1).end) Object.assign(sessions.at(-1), { end: at, result: end[1] });
+      }
+      return {
+        name, provider: NAMES[cfg.agent], pubkey: cfg.pubkey, installed_at: cfg.installed_at, expires_at: cfg.expires_at,
+        model: chooseModel(cfg.agent, versionOf(cfg.agent) ?? '0.0.0'), running: fs.existsSync(A.file('run.lock')),
+        last_check: mine.at(-1)?.replace(/^\S+ (\[[^\]]+\] )?/, '') ?? null, last_check_at: mine.at(-1)?.slice(0, 24) ?? null,
+        sessions: sessions.slice(-200),
+      };
+    }),
+  };
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
 const commands = {
   install: () => install(rest),
@@ -313,6 +344,7 @@ const commands = {
   status: () => status(rest),
   uninstall: () => uninstall(rest),
   renew: () => renew(rest),
+  dashboard: () => startDashboard({ snapshot, remove: (name) => (name ? uninstall(['--name', name]) : uninstall([])) }),
 };
 if (!commands[cmd]) {
   console.log('usage: spareminds install --agent claude|codex [--name codex-2] | run | status | renew | uninstall [--agent claude|codex] [--name INSTANCE]');
