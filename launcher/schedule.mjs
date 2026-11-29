@@ -23,6 +23,7 @@ export function installSchedule(cliPath, home) {
   <key>EnvironmentVariables</key><dict><key>PATH</key><string>${process.env.PATH}</string></dict>
 </dict></plist>
 `);
+    try { execFileSync('launchctl', ['bootout', `gui/${process.getuid()}/${LABEL}`], { stdio: 'ignore' }); } catch {}
     execFileSync('launchctl', ['bootstrap', `gui/${process.getuid()}`, plist()], { stdio: 'ignore' });
     return `launchd job ${LABEL}, every 15 minutes`;
   }
