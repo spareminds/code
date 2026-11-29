@@ -20,7 +20,7 @@ function launchdJob(label, args, home, extra) {
 ${extra}
   <key>StandardOutPath</key><string>${home}/${label === RUN ? 'launcher' : 'dashboard'}.log</string>
   <key>StandardErrorPath</key><string>${home}/${label === RUN ? 'launcher' : 'dashboard'}.log</string>
-  <key>EnvironmentVariables</key><dict><key>PATH</key><string>${process.env.PATH}</string></dict>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>${jobPath()}</string></dict>
 </dict></plist>
 `;
 }
@@ -36,18 +36,38 @@ function loadLaunchd(label, body) {
   execFileSync('launchctl', ['bootstrap', `gui/${uid()}`, plist(label)], { stdio: 'ignore' });
 }
 
+// Both jobs start through a small script that finds Node at run time, so upgrading or moving Node
+// (Homebrew, nvm, a new download) never silently stops Spare Minds. It tries the Node used at install,
+// then Spare Minds' own copy, then any node on the PATH.
+function jobScript(cliPath, home) {
+  const bin = path.join(home, 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const file = path.join(bin, 'job');
+  fs.writeFileSync(file, `#!/bin/sh
+for n in ${JSON.stringify(process.execPath)} ${JSON.stringify(path.join(home, 'node', 'bin', 'node'))} "$(command -v node)"; do
+  if [ -x "$n" ] && "$n" -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)' 2>/dev/null; then exec "$n" ${JSON.stringify(cliPath)} "$@"; fi
+done
+echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) cannot start: no Node.js 22 or newer found" >&2
+exit 1
+`, { mode: 0o755 });
+  return file;
+}
+
+// The PATH the jobs see: the installer's, plus the usual places Claude Code, Codex and Node live.
+const jobPath = () => [...new Set([...(process.env.PATH ?? '').split(':'), path.join(os.homedir(), '.local/bin'), path.join(os.homedir(), '.npm-global/bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'].filter(Boolean))].join(':');
+
 export function installSchedule(cliPath, home) {
-  const node = process.execPath;
+  const job = jobScript(cliPath, home);
   if (process.platform === 'darwin') {
-    loadLaunchd(RUN, launchdJob(RUN, [node, cliPath, 'run'], home, '  <key>StartInterval</key><integer>300</integer>\n  <key>AbandonProcessGroup</key><true/>'));
-    loadLaunchd(DASH, launchdJob(DASH, [node, cliPath, 'dashboard'], home, '  <key>RunAtLoad</key><true/>\n  <key>KeepAlive</key><true/>'));
+    loadLaunchd(RUN, launchdJob(RUN, [job, 'run'], home, '  <key>StartInterval</key><integer>300</integer>\n  <key>AbandonProcessGroup</key><true/>'));
+    loadLaunchd(DASH, launchdJob(DASH, [job, 'dashboard'], home, '  <key>RunAtLoad</key><true/>\n  <key>KeepAlive</key><true/>\n  <key>ThrottleInterval</key><integer>30</integer>'));
     return `launchd job ${RUN}, every 5 minutes`;
   }
   if (process.platform === 'linux') {
     fs.mkdirSync(unitDir(), { recursive: true });
-    fs.writeFileSync(path.join(unitDir(), 'spareminds.service'), `[Unit]\nDescription=Spare Minds launcher\n\n[Service]\nType=oneshot\nKillMode=process\nEnvironment=PATH=${process.env.PATH}\nExecStart=${node} ${cliPath} run\n`);
+    fs.writeFileSync(path.join(unitDir(), 'spareminds.service'), `[Unit]\nDescription=Spare Minds launcher\n\n[Service]\nType=oneshot\nKillMode=process\nEnvironment=PATH=${jobPath()}\nExecStart=${job} run\n`);
     fs.writeFileSync(path.join(unitDir(), 'spareminds.timer'), `[Unit]\nDescription=Spare Minds every 5 minutes\n\n[Timer]\nOnBootSec=5min\nOnUnitActiveSec=5min\n\n[Install]\nWantedBy=timers.target\n`);
-    fs.writeFileSync(path.join(unitDir(), 'spareminds-dashboard.service'), `[Unit]\nDescription=Spare Minds local dashboard\n\n[Service]\nEnvironment=PATH=${process.env.PATH}\nExecStart=${node} ${cliPath} dashboard\nRestart=always\nRestartSec=5\n\n[Install]\nWantedBy=default.target\n`);
+    fs.writeFileSync(path.join(unitDir(), 'spareminds-dashboard.service'), `[Unit]\nDescription=Spare Minds local dashboard\n\n[Service]\nEnvironment=PATH=${jobPath()}\nExecStart=${job} dashboard\nRestart=always\nRestartSec=30\n\n[Install]\nWantedBy=default.target\n`);
     execFileSync('systemctl', ['--user', 'daemon-reload']);
     execFileSync('systemctl', ['--user', 'enable', '--now', 'spareminds.timer']);
     execFileSync('systemctl', ['--user', 'enable', '--now', 'spareminds-dashboard.service']);

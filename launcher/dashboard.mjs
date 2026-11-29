@@ -12,7 +12,7 @@ const HOSTS = new Set([`127.0.0.1:${DASHBOARD_PORT}`, `localhost:${DASHBOARD_POR
 const ORIGINS = new Set([...HOSTS].map((h) => `http://${h}`));
 const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src https://spareminds.lol; connect-src 'self' wss://relay.spareminds.lol https://spareminds.lol; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
-export function startDashboard({ snapshot, remove }) {
+export function startDashboard({ snapshot, sessions, act }) {
   const send = (res, code, body, type = 'application/json') => {
     res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-security-policy': CSP });
     res.end(typeof body === 'string' ? body : JSON.stringify(body));
@@ -22,21 +22,19 @@ export function startDashboard({ snapshot, remove }) {
     const url = new URL(req.url, `http://${req.headers.host}`);
     try {
       if (req.method === 'GET' && url.pathname === '/') return send(res, 200, fs.readFileSync(PAGE, 'utf8'), 'text/html; charset=utf-8');
-      if (req.method === 'GET' && url.pathname === '/api/agents') return send(res, 200, await snapshot());
-      if (req.method === 'POST' && url.pathname === '/api/remove') {
+      if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, await snapshot());
+      if (req.method === 'GET' && url.pathname === '/api/sessions') return send(res, 200, sessions(Object.fromEntries(url.searchParams)));
+      if (req.method === 'POST' && url.pathname === '/api/action') {
+        // Only this page may act: a custom header forces other origins into a preflight this server never answers.
         const origin = req.headers.origin;
-        if (req.headers['x-spareminds'] !== 'remove' || (origin && !ORIGINS.has(origin))) return send(res, 403, { error: 'forbidden' });
+        if (req.headers['x-spareminds'] !== 'action' || (origin && !ORIGINS.has(origin))) return send(res, 403, { error: 'forbidden' });
         let body = '';
-        for await (const chunk of req) { body += chunk; if (body.length > 1000) return send(res, 413, { error: 'too large' }); }
-        const { name } = JSON.parse(body || '{}');
-        send(res, 200, { ok: true });
-        // Respond first: removing the last agent stops this dashboard.
-        setTimeout(() => remove(name ?? null), 200);
-        return;
+        for await (const chunk of req) { body += chunk; if (body.length > 2000) return send(res, 413, { error: 'too large' }); }
+        return send(res, 200, act(JSON.parse(body || '{}')));
       }
       send(res, 404, { error: 'not found' });
-    } catch (e) { send(res, 500, { error: e.message }); }
+    } catch (e) { send(res, 400, { error: e.message }); }
   });
-  server.on('error', (e) => { console.error(`dashboard: ${e.message}`); setTimeout(() => process.exit(1), 30_000); });
-  server.listen(DASHBOARD_PORT, '127.0.0.1', () => console.log(`dashboard on http://localhost:${DASHBOARD_PORT}`));
+  server.on('error', (e) => { console.error(`${new Date().toISOString()} dashboard: ${e.message}`); setTimeout(() => process.exit(1), 1000); });
+  server.listen(DASHBOARD_PORT, '127.0.0.1', () => console.log(`${new Date().toISOString()} dashboard on http://localhost:${DASHBOARD_PORT}`));
 }

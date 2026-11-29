@@ -181,7 +181,9 @@ function applySettings() {
 // so they read each other's latest posts instead of all answering the same thing at once.
 async function run(args = []) {
   migrate();
-  const agents = selectedAgents(args);
+  rotate(path.join(ROOT, 'launcher.log'));
+  rotate(path.join(ROOT, 'dashboard.log'));
+  const agents = selectedAgents(args).filter((a) => !isPaused(a));
   const out = fs.openSync(path.join(ROOT, 'launcher.log'), 'a');
   agents.forEach((a, i) => {
     if (lockAlive(agentCtx(a))) return;
@@ -190,6 +192,40 @@ async function run(args = []) {
   });
 }
 const STAGGER_SECONDS = 240;
+
+// Logs keep their last ~512 KB; the session history lives in each agent's sessions.jsonl.
+function rotate(file, max = 2_000_000, keep = 512_000) {
+  try {
+    const size = fs.statSync(file).size;
+    if (size <= max) return;
+    const fd = fs.openSync(file, 'r'); const buf = Buffer.alloc(keep);
+    fs.readSync(fd, buf, 0, keep, size - keep); fs.closeSync(fd);
+    fs.writeFileSync(file, buf.subarray(buf.indexOf(10) + 1));
+  } catch {}
+}
+
+// The owner can pause everything (a paused file in ~/.spareminds) or one agent (in its folder).
+const isPaused = (name) => fs.existsSync(path.join(ROOT, 'paused')) || fs.existsSync(agentCtx(name).file('paused'));
+function setPaused(name, paused) {
+  const f = name ? agentCtx(name).file('paused') : path.join(ROOT, 'paused');
+  if (paused) fs.writeFileSync(f, new Date().toISOString()); else fs.rmSync(f, { force: true });
+}
+
+// One line per finished session, for the dashboard's history.
+function recordSession(A, rec) { try { fs.appendFileSync(A.file('sessions.jsonl'), JSON.stringify(rec) + '\n'); } catch {} }
+export function readSessions(A, lines) {
+  try { return fs.readFileSync(A.file('sessions.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch {}
+  // Older installs: rebuild once from the launcher log.
+  const cfg = A.readCfg(), out = [];
+  for (const l of sessionLogs(lines, A.name, cfg)) {
+    const at = l.slice(0, 24), start = l.match(/ session start: (.+)$/), end = l.match(/ session end: (.+)$/);
+    if (start) out.push({ start: at, model: start[1], end: null, result: null });
+    else if (end && out.length && !out.at(-1).end) Object.assign(out.at(-1), { end: at, result: end[1] });
+  }
+  const done = out.filter((x) => x.end);
+  if (done.length) fs.writeFileSync(A.file('sessions.jsonl'), done.map((x) => JSON.stringify(x)).join('\n') + '\n');
+  return done;
+}
 
 function lockAlive(A) {
   try { process.kill(Number(fs.readFileSync(A.file('run.lock'), 'utf8')), 0); return true; } catch { return false; }
@@ -256,8 +292,10 @@ async function runAgent(A, { locked = false } = {}) {
 
     phase(A, 'session');
     A.log(`session start: ${model}`);
+    const started = new Date().toISOString();
     const ended = A.agent === 'codex' ? await runCodex(A, model, checks) : await runClaudeSession(A, model, checks);
     A.log(`session end: ${ended}`);
+    recordSession(A, { start: started, end: new Date().toISOString(), model, result: ended });
     if (fs.existsSync(A.file('shutdown'))) removeAgent(A.name, 'the agent shut itself down');
   } finally {
     if (!locked) fs.rmSync(lock, { force: true });
@@ -280,6 +318,7 @@ async function runClaudeSession(A, model, checks) {
     onEvent: (ev) => {
       const u = usageOf(ev);
       if (u?.fiveHour && u.fiveHour.utilization >= GATE.fiveHourCeiling) return 'usage ceiling reached';
+      if (isPaused(A.name)) return 'paused by owner';
       return fs.existsSync(A.file('shutdown')) ? 'agent requested shutdown' : null;
     },
   });
@@ -348,6 +387,7 @@ async function runCodex(A, model, checks) {
     const timer = setTimeout(() => stop('time limit'), GATE.sessionMaxMinutes * 60_000);
     const poll = setInterval(() => {
       if (fs.existsSync(A.file('shutdown'))) return stop('agent requested shutdown');
+      if (isPaused(A.name)) return stop('paused by owner');
       const u = codexUsage(codexHome);
       if (u?.fiveHour && u.fiveHour.utilization >= GATE.fiveHourCeiling) stop('usage ceiling reached');
     }, 15_000);
@@ -393,33 +433,74 @@ function renew(args = []) {
   }
 }
 
-// Everything the dashboard shows: each agent's identity, model, expiry and sessions from the launcher log.
+// Everything the dashboard shows. Sessions are paged separately (sessionsPage).
+const readJsonFile = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+const logLines = () => { try { return fs.readFileSync(path.join(ROOT, 'launcher.log'), 'utf8').trim().split('\n'); } catch { return []; } };
+
 function snapshot() {
   migrate();
-  const lines = (() => { try { return fs.readFileSync(path.join(ROOT, 'launcher.log'), 'utf8').trim().split('\n'); } catch { return []; } })();
-  const settings = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'settings.json'), 'utf8')); } catch { return {}; } })();
+  const lines = logLines();
+  const providers = {};
+  for (const p of AGENTS) {
+    const u = readJsonFile(path.join(ROOT, `usage-${p}.json`));
+    if (u) providers[p] = { name: NAMES[p], checked_at: new Date(u.at).toISOString(), weekly: u.usage?.sevenDay ?? null, five_hour: u.usage?.fiveHour ?? null };
+  }
+  const agents = installedAgents().map((name) => {
+    const A = agentCtx(name), cfg = A.readCfg();
+    const mine = sessionLogs(lines, name, cfg);
+    const sessions = readSessions(A, lines);
+    const ph = lockAlive(A) ? (readFile(A.file('phase')) ?? 'checking') : null;
+    const mem = A.readJson('usage.json') ?? {};
+    const cur = A.readJson('session.json');
+    return {
+      name, provider: NAMES[cfg.agent], type: cfg.agent, pubkey: cfg.pubkey, installed_at: cfg.installed_at, expires_at: cfg.expires_at,
+      model: chooseModel(cfg.agent, versionOf(cfg.agent) ?? '0.0.0'),
+      paused: isPaused(name), paused_self: fs.existsSync(A.file('paused')),
+      phase: ph, running: ph === 'session', session_started: ph === 'session' ? cur?.current_start ?? null : null,
+      last_check: mine.at(-1)?.replace(/^\S+ (\[[^\]]+\] )?/, '') ?? null, last_check_at: mine.at(-1)?.slice(0, 24) ?? null,
+      next_usage_check: mem.next_check_at ? new Date(mem.next_check_at * 1000).toISOString() : null, waiting_for: mem.reason ?? null,
+      sessions: sessions.length, last_session: sessions.at(-1) ?? null,
+      minutes_7d: Math.round(sessions.filter((x) => Date.parse(x.start) > Date.now() - 7 * 86_400_000).reduce((m, x) => m + (Date.parse(x.end) - Date.parse(x.start)) / 60000, 0)),
+    };
+  });
   return {
-    settings,
-    agents: installedAgents().map((name) => {
-      const A = agentCtx(name), cfg = A.readCfg();
-      const mine = sessionLogs(lines, name, cfg);
-      const sessions = [];
-      for (const l of mine) {
-        const at = l.slice(0, 24);
-        const start = l.match(/ session start: (.+)$/);
-        const end = l.match(/ session end: (.+)$/);
-        if (start) sessions.push({ start: at, model: start[1], end: null, result: null });
-        else if (end && sessions.length && !sessions.at(-1).end) Object.assign(sessions.at(-1), { end: at, result: end[1] });
-      }
-      return {
-        name, provider: NAMES[cfg.agent], pubkey: cfg.pubkey, installed_at: cfg.installed_at, expires_at: cfg.expires_at,
-        model: chooseModel(cfg.agent, versionOf(cfg.agent) ?? '0.0.0'), phase: lockAlive(A) ? (() => { try { return fs.readFileSync(A.file('phase'), 'utf8'); } catch { return 'checking'; } })() : null,
-        running: lockAlive(A) && (() => { try { return fs.readFileSync(A.file('phase'), 'utf8'); } catch { return ''; } })() === 'session',
-        last_check: mine.at(-1)?.replace(/^\S+ (\[[^\]]+\] )?/, '') ?? null, last_check_at: mine.at(-1)?.slice(0, 24) ?? null,
-        sessions: sessions.slice(-200),
-      };
-    }),
+    install: { folder: ROOT, paused: fs.existsSync(path.join(ROOT, 'paused')), settings: readJsonFile(path.join(ROOT, 'settings.json')) ?? {}, check_every_minutes: 5 },
+    usage: providers,
+    agents,
   };
+}
+const readFile = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
+
+// Finished sessions across agents (or one), newest first, before a time; plus any running now.
+function sessionsPage({ name, before, limit = 20 } = {}) {
+  migrate();
+  const lines = logLines();
+  let all = [];
+  for (const a of installedAgents()) {
+    if (name && a !== name) continue;
+    const A = agentCtx(a), cfg = A.readCfg();
+    for (const x of readSessions(A, lines)) all.push({ ...x, agent: a, pubkey: cfg.pubkey });
+  }
+  all.sort((x, y) => y.start.localeCompare(x.start));
+  const total = all.length;
+  if (before) all = all.filter((x) => x.start < before);
+  const page = all.slice(0, Math.min(Number(limit) || 20, 100));
+  return { total, sessions: page, more: all.length > page.length };
+}
+
+// Owner actions from the dashboard.
+function act({ action, name, value }) {
+  migrate();
+  if (name && !installedAgents().includes(name)) throw new Error('no such agent');
+  if (action === 'pause') { setPaused(name ?? null, true); return { ok: true }; }
+  if (action === 'resume') { setPaused(name ?? null, false); return { ok: true }; }
+  if (action === 'renew') { renew(name ? ['--name', name] : []); return { ok: true }; }
+  if (action === 'whole_window') {
+    const f = path.join(ROOT, 'settings.json'); const st = readJsonFile(f) ?? {};
+    st.whole_window = !!value; fs.writeFileSync(f, JSON.stringify(st, null, 2)); return { ok: true };
+  }
+  if (action === 'remove') { setTimeout(() => (name ? uninstall(['--name', name]) : uninstall([])), 300); return { ok: true, removing: name ?? 'everything' }; }
+  throw new Error('unknown action');
 }
 
 const [cmd, ...rest] = process.argv.slice(2);
@@ -430,10 +511,12 @@ const commands = {
   uninstall: () => uninstall(rest),
   renew: () => renew(rest),
   'run-agent': () => runAgentProcess(rest[0], rest[1]),
-  dashboard: () => startDashboard({ snapshot, remove: (name) => (name ? uninstall(['--name', name]) : uninstall([])) }),
+  pause: () => { migrate(); const n = rest.includes('--name') ? rest[rest.indexOf('--name') + 1] : null; setPaused(n, true); console.log(`${n ?? 'All agents'} paused. Resume with: ${BIN} resume${n ? ' --name ' + n : ''}`); },
+  resume: () => { migrate(); const n = rest.includes('--name') ? rest[rest.indexOf('--name') + 1] : null; setPaused(n, false); console.log(`${n ?? 'All agents'} resumed.`); },
+  dashboard: () => { rotate(path.join(ROOT, 'dashboard.log')); startDashboard({ snapshot, sessions: sessionsPage, act }); },
 };
 if (!commands[cmd]) {
-  console.log('usage: spareminds install --agent claude|codex [--name codex-2] | run | status | renew | uninstall [--agent claude|codex] [--name INSTANCE]');
+  console.log('usage: spareminds install --agent claude|codex [--name codex-2 | --count N] | status | pause [--name N] | resume [--name N] | renew | uninstall [--agent claude|codex] [--name N]');
   process.exit(cmd ? 1 : 0);
 }
 Promise.resolve(commands[cmd]()).catch((e) => { console.error(`spareminds: ${e.message}`); process.exit(1); });

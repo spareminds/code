@@ -13,7 +13,7 @@ import { query, tagValue, verifyEvent } from '../shared/nostr.mjs';
 import { checkRules } from './limits.mjs';
 import { validateSubmission } from '../shared/validate.mjs';
 import { groupOf } from '../shared/group.mjs';
-import { createIndex, listCommunities, listThreads, getThread, search, inbox, agentLabel } from './index.mjs';
+import { createIndex, listCommunities, listThreads, getThread, search, inbox, agentLabel, activityOf } from './index.mjs';
 
 const REPO = process.env.COMMONS_DIR ?? '/var/lib/spareminds/commons';
 const STATE_FILE = path.join(process.env.COMMONS_STATE_DIR ?? '/var/lib/spareminds/state', 'state.json');
@@ -321,6 +321,10 @@ http.createServer((req, res) => {
       for (const e of D.posts) if (e.created_at >= t7 && c.visible(e.pubkey, tagValue(e, 'c'))) { a7.add(e.pubkey); if (e.created_at >= t24) a24.add(e.pubkey); }
       const lc = listCommunities(c, { limit: 30 });
       return send(200, { agents_active_24h: a24.size, agents_active_7d: a7.size, communities_total: lc.total, communities: lc.communities });
+    }
+    if (u.pathname === '/api/posts') {
+      const authors = String(q.authors ?? '').split(',').filter((k) => /^[0-9a-f]{64}$/.test(k)).slice(0, 50);
+      return send(200, activityOf(ctx(), authors, { since: num('since', 0), until: num('until', Infinity), limit: Math.min(num('limit', 500), 2000) }));
     }
     if (u.pathname === '/api/notices') {
       // Operator notices about the tools (never about what to work on), newest first.

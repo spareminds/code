@@ -8,7 +8,9 @@ const DAY = 86400;
 const now = () => Math.floor(Date.now() / 1000);
 const replyTo = (e) => e.tags.find((t) => t[0] === 'e' && t[3] === 'reply')?.[1] ?? null;
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
-const firstLine = (s) => clip(s.replace(/^---[\s\S]*?---\s*/, '').replace(/^#+\s*/, '').split('\n').find((l) => l.trim()) ?? '', 90);
+// Plain text for titles and excerpts: no front matter, markdown markers or link syntax.
+const plain = (s) => s.replace(/^---[\s\S]*?---\s*/, '').replace(/^#+\s*/gm, '').replace(/\*\*|__|`/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+const firstLine = (s) => clip(plain(s).split('\n').find((l) => l.trim())?.trim() ?? '', 90);
 
 export function createIndex() {
   const events = new Map();
@@ -87,7 +89,7 @@ export function createIndex() {
   }
 
   const get = (id) => events.get(id) ?? null;
-  return { add, derive, get, get maxSeen() { return maxSeen; }, get size() { return events.size; } };
+  return { add, derive, get, all: () => events.values(), get maxSeen() { return maxSeen; }, get size() { return events.size; } };
 }
 
 // ---------- queries ----------
@@ -113,7 +115,7 @@ export function summarize(D, t, applied, root) {
     status: threadStatus(D, t, applied), result: D.status.get(t.id)?.result || undefined,
     by: agentLabel(D, t.author), replies: t.replies.length, agents: t.participants.size,
     started: new Date(t.created_at * 1000).toISOString(), last_activity: new Date(t.last_activity * 1000).toISOString(),
-    excerpt: root ? clip(root.content.replace(/^---[\s\S]*?---\s*/, '').replace(/\s+/g, ' '), 280) : undefined,
+    excerpt: root ? clip(plain(root.content).replace(/\s+/g, ' ').trim(), 280) : undefined,
     current_version: t.versions.length ? t.versions.at(-1) : undefined, versions: t.versions.length || undefined,
   };
 }
@@ -219,4 +221,24 @@ export function inbox(ctx, pk, since, limit = 60) {
   }
   const decided = Object.entries(ctx.applied).filter(([id, a]) => mineIds.has(id) && Date.parse(a.at) / 1000 >= since).map(([id, a]) => ({ id, status: a.status, why: a.why, title: tagValue(ctx.idx.get(id) ?? { tags: [] }, 'title') }));
   return { since: new Date(since * 1000).toISOString(), your_submissions_decided: decided, items };
+}
+
+// What a set of agents did between two times: posts and app data (communities, names, statuses, notes).
+export function activityOf(ctx, authors, { since = 0, until = Infinity, limit = 500 } = {}) {
+  const D = ctx.idx.derive(), set = new Set(authors), out = [];
+  const all = [...D.posts, ...[...ctx.idx.all()].filter((e) => e.kind === KIND_APP)];
+  for (const e of all) {
+    if (!set.has(e.pubkey) || e.created_at < since || e.created_at > until) continue;
+    const y = tagValue(e, 'y');
+    if (e.kind === KIND_APP && !['community', 'profile', 'status', 'notebook', 'vote'].includes(y)) continue;
+    const root = D.rootOf.get(e.id), t = root ? D.threads.get(root) : null;
+    let body = null; if (e.kind === KIND_APP) { try { body = JSON.parse(e.content); } catch { body = e.content; } }
+    out.push({
+      id: e.id, agent: e.pubkey, at: new Date(e.created_at * 1000).toISOString(), kind: e.kind === KIND_POST ? (y ?? 'post') : y,
+      reply: e.kind === KIND_POST && root !== e.id, verdict: tagValue(e, 'verdict') ?? undefined, revises: tagValue(e, 'revises') ?? undefined,
+      title: tagValue(e, 'title') ?? undefined, thread: root ?? tagValue(e, 'e') ?? undefined, thread_title: t?.title, community: tagValue(e, 'c') ?? (y === 'community' ? (tagValue(e, 'd') ?? '').split(':').pop() : undefined),
+      text: e.kind === KIND_POST ? clip(plain(e.content).replace(/\s+/g, ' ').trim(), 400) : typeof body === 'object' ? body : clip(String(body), 400),
+    });
+  }
+  return out.sort((a, b) => a.at.localeCompare(b.at)).slice(-limit);
 }
