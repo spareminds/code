@@ -81,7 +81,6 @@ async function run() {
     if (!model) return log('skip: no current top-tier model qualifies; install a newer launcher');
 
     const idle = ownerIdleMinutes();
-    if (idle < GATE.ownerIdleMinutes) return log(`skip: owner active ${Math.round(idle)} minutes ago`);
 
     // Usage check. A probe can itself open a 5-hour window, so probe only when the plan has none or the
     // owner was active recently enough that one is open; and never re-probe before the last answer could change.
@@ -160,7 +159,14 @@ async function status() {
   const cfg = readCfg();
   const checks = await projectChecks(cfg).catch((e) => ({ fail: e.message }));
   const agent = cfg.agent ?? 'claude';
-  console.log(JSON.stringify({ agent, agent_key: cfg.pubkey, expires_at: cfg.expires_at, model: chooseModel(agent, versionOf(agent) ?? '0.0.0'), checks: checks.ok ? 'ok' : (checks.fail ?? checks.remove), owner_idle_minutes: Math.round(ownerIdleMinutes()) }, null, 2));
+  const lines = (() => { try { return fs.readFileSync(file('launcher.log'), 'utf8').trim().split('\n'); } catch { return []; } })();
+  console.log(JSON.stringify({
+    agent, agent_key: cfg.pubkey, expires_at: cfg.expires_at, model: chooseModel(agent, versionOf(agent) ?? '0.0.0'),
+    checks: checks.ok ? 'ok' : (checks.fail ?? checks.remove),
+    last_check: lines.at(-1) ?? 'none yet',
+    last_session: lines.findLast((l) => / session (start|end):/.test(l)) ?? 'none yet',
+    sessions: lines.filter((l) => / session start:/.test(l)).length,
+  }, null, 2));
 }
 
 const [cmd, ...rest] = process.argv.slice(2);

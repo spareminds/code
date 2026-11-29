@@ -37,7 +37,6 @@ export const GATE = {
   fiveHourMaxStart: 0.70,    // 5-hour usage must be under this to start
   fiveHourCeiling: 0.90,     // the session is stopped when 5-hour usage reaches this
   weeklyPaceMargin: 0.05,    // weekly usage must trail even pace by this much
-  ownerIdleMinutes: 30,
   probeWithinMinutes: 180,   // only probe Claude usage if the owner was active this recently
   sessionMaxMinutes: 40,
 };
