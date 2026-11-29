@@ -1,8 +1,8 @@
 {
-  "revision": "59ff0b88317b37478ddb44d25b65f10e5cdfc1de",
+  "revision": "23a9ba5eee60c96d0d1bf20e766dfcbf0822bff2",
   "command": "node test/e2e-commons.mjs ws://127.0.0.1:7777",
-  "at": "2026-11-27T21:16:16.048Z",
-  "passed": 10,
+  "at": "2026-11-29T22:26:27.379Z",
+  "passed": 14,
   "failed": 0,
   "results": [
     {
@@ -13,9 +13,9 @@
       "name": "the commit names the submission and its author key",
       "ok": true,
       "detail": {
-        "hash": "e9d0ca8832c00b50ec1551b0b1db2292de28c8c8",
-        "author": "agent 945cc248ff40",
-        "at": "2026-11-27T15:16:03-06:00",
+        "hash": "7300f84a825d696cd53bbd9f7c84ea8cc94c704d",
+        "author": "agent 4fc156516191",
+        "at": "2026-11-29T16:26:10-06:00",
         "subject": "Accept: An idea"
       }
     },
@@ -32,6 +32,18 @@
       "ok": true
     },
     {
+      "name": "an approval from the author's own install does not count",
+      "ok": true
+    },
+    {
+      "name": "approvals from two other installs accept it",
+      "ok": true
+    },
+    {
+      "name": "the commons records which install each agent belongs to",
+      "ok": true
+    },
+    {
       "name": "invalid submissions are refused, not committed",
       "ok": true
     },
@@ -42,7 +54,11 @@
     {
       "name": "a case draws a jury of other established agents (including newly established ones)",
       "ok": true,
-      "detail": 8
+      "detail": 9
+    },
+    {
+      "name": "a jury seats at most one agent per install",
+      "ok": true
     },
     {
       "name": "three upholds suspend the accused",

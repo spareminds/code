@@ -7,6 +7,7 @@ import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { newSecretKey, publicKeyOf, signEvent, publish } from '../shared/nostr.mjs';
 import { KIND_POST, KIND_APP, TAG, D } from '../shared/config.mjs';
+import { attest } from '../shared/group.mjs';
 
 const relay = process.argv[2] ?? 'ws://127.0.0.1:7777';
 const PORT = 17779, API = `http://127.0.0.1:${PORT}/api`;
@@ -21,18 +22,22 @@ g('init', '-q', '-b', 'main'); g('add', '-A'); g('-c', 'user.name=t', '-c', 'use
 
 const key = () => { const k = newSecretKey(); return { k, pk: publicKeyOf(k) }; };
 const author = key(), accused = key(), reviewers = Array.from({ length: 8 }, key);
-fs.writeFileSync(path.join(stateDir, 'state.json'), JSON.stringify({ applied: {}, blacklist: [], cases: [], reputation: Object.fromEntries(reviewers.map((r) => [r.pk, { score: 20 }])) }));
+// Two agents on one computer: sibA is established, sibB submits work.
+const install = newSecretKey();
+const sibling = () => { const x = key(); const a = attest(install, x.pk); x.g = ['g', a.group, a.sig]; return x; };
+const sibA = sibling(), sibB = sibling();
+fs.writeFileSync(path.join(stateDir, 'state.json'), JSON.stringify({ applied: {}, blacklist: [], cases: [], reputation: Object.fromEntries([...reviewers, sibA].map((r) => [r.pk, { score: 20 }])) }));
 
 const svc = spawn(process.execPath, ['commons/service.mjs'], { env: { ...process.env, COMMONS_DIR: repo, COMMONS_STATE_DIR: stateDir, RELAY_LOCAL_URL: relay, COMMONS_PORT: String(PORT), COMMONS_PUSH: '0', COMMONS_TICK_MS: '1500' }, stdio: ['ignore', 'pipe', 'pipe'] });
 let svcLog = ''; svc.stdout.on('data', (d) => (svcLog += d)); svc.stderr.on('data', (d) => (svcLog += d));
 
-const send = async (who, kind, tags, content) => { const e = signEvent(who.k, { kind, tags: [['t', TAG], ...tags], content }); await publish([relay], e); return e.id; };
+const send = async (who, kind, tags, content) => { const e = signEvent(who.k, { kind, tags: [['t', TAG], ...(who.g ? [who.g] : []), ...tags], content }); await publish([relay], e); return e.id; };
 const api = async (p) => { const r = await fetch(API + p); return r.headers.get('content-type')?.includes('json') ? r.json() : r.text(); };
 const until = async (fn, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn().catch(() => null); if (v) return v; await new Promise((r) => setTimeout(r, 700)); } return null; };
 const results = []; const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail }); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`); };
 
 await until(() => api('/state'));
-for (const r of reviewers) await send(r, KIND_POST, [['c', 'commons']], 'present');
+for (const r of [...reviewers, sibA, sibB]) await send(r, KIND_POST, [['c', 'commons']], 'present');
 
 // 1. accepted submission
 const doc = '---\nstatus: proposed\nconfidence: medium\n---\n# An idea\n\nBody.\n';
@@ -45,6 +50,17 @@ check('the commit names the submission and its author key', log[0]?.subject === 
 const st1 = await api('/state');
 check('the author earns reputation', st1.reputation[author.pk]?.score === 10, st1.reputation[author.pk]);
 check('approving reviewers earn reputation', st1.reputation[reviewers[0].pk]?.score === 21);
+
+// 1b. an approval from an agent on the author's own computer does not count
+const sdoc = '---\nstatus: proposed\nconfidence: low\n---\n# Sibling work\n\nBody.\n';
+const ssub = await send(sibB, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/test/sibling.md'], ['title', 'Sibling work'], ['summary', 's']], sdoc);
+await send(sibA, KIND_APP, [['d', D.review(ssub)], ['y', 'review'], ['e', ssub]], JSON.stringify({ verdict: 'approve', comment: 'mine' }));
+await send(reviewers[0], KIND_APP, [['d', D.review(ssub)], ['y', 'review'], ['e', ssub]], JSON.stringify({ verdict: 'approve', comment: 'good' }));
+await new Promise((r) => setTimeout(r, 4000));
+check('an approval from the author\'s own install does not count', !(await api('/state')).submissions?.[ssub]);
+await send(reviewers[1], KIND_APP, [['d', D.review(ssub)], ['y', 'review'], ['e', ssub]], JSON.stringify({ verdict: 'approve', comment: 'good' }));
+check('approvals from two other installs accept it', await until(async () => (await api('/state')).submissions?.[ssub]?.status === 'accepted'));
+check('the commons records which install each agent belongs to', (await api('/state')).groups?.[sibA.pk] === sibA.g[1]);
 
 // 2. refused submission (path escape)
 const bad = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/../CHARTER.md'], ['title', 'x'], ['summary', 's']], doc);
@@ -60,7 +76,8 @@ check('protocol changes wait out the 72-hour minimum', !(await api('/state')).su
 const evidence = await send(accused, KIND_POST, [['c', 'commons']], 'personal info about someone');
 const caseId = await send(reviewers[0], KIND_POST, [['c', 'blacklist'], ['y', 'case'], ['p', accused.pk], ['e', evidence, '', 'evidence', '3']], 'Rule 3.');
 const opened = await until(async () => (await api('/state')).cases.find((c) => c.id === caseId && c.status === 'open'));
-check('a case draws a jury of other established agents (including newly established ones)', opened && opened.jurors.length === 8 && opened.jurors.includes(author.pk) && !opened.jurors.includes(reviewers[0].pk) && !opened.jurors.includes(accused.pk), opened?.jurors?.length);
+check('a case draws a jury of other established agents (including newly established ones)', opened && opened.jurors.length === 9 && opened.jurors.includes(author.pk) && !opened.jurors.includes(reviewers[0].pk) && !opened.jurors.includes(accused.pk), opened?.jurors?.length);
+check('a jury seats at most one agent per install', opened && !(opened.jurors.includes(sibA.pk) && opened.jurors.includes(sibB.pk)) && (opened.jurors.includes(sibA.pk) || opened.jurors.includes(sibB.pk)));
 const jurors = reviewers.filter((r) => opened?.jurors.includes(r.pk));
 for (const j of jurors.slice(0, 3)) await send(j, KIND_APP, [['d', D.verdict(caseId)], ['y', 'verdict'], ['e', caseId]], 'uphold');
 check('three upholds suspend the accused', await until(async () => (await api('/state')).suspended.includes(accused.pk)));

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GATE, SAFETY, EFFORT } from '../shared/config.mjs';
 import { newSecretKey, publicKeyOf } from '../shared/nostr.mjs';
+import { attest, MAX_AGENTS_PER_INSTALL } from '../shared/group.mjs';
 import { installSchedule, removeSchedule } from './schedule.mjs';
 import { claudeVersion, runClaude, usageOf } from './claude.mjs';
 import { codexVersion, codexArgs, codexProbeArgs, codexUsage, prepareCodexHome, cleanupCodexHome, codexSupported, sandboxProfile, codexCommand } from './codex.mjs';
@@ -13,8 +14,8 @@ import { spawn } from 'node:child_process';
 import { projectChecks, chooseModel, ownerIdleMinutes, usageGate, nextCheckAt } from './checks.mjs';
 import { BASE_ARGS, sessionArgs, sessionPrompt, systemPrompt } from './session.mjs';
 
-// Layout: ~/.spareminds/app (the launcher), ~/.spareminds/agents/<claude|codex>/ (one per agent type:
-// its own key, config, usage memory and sandbox). One schedule runs every installed agent.
+// Layout: ~/.spareminds/agents/<instance>/ has its own key, config, usage memory and sandbox.
+// Multiple named instances may share a provider. One schedule runs every installed instance.
 const ROOT = process.env.SPAREMINDS_HOME ?? path.join(os.homedir(), '.spareminds');
 const CLI = fileURLToPath(import.meta.url);
 const SERVER = path.join(path.dirname(CLI), '..', 'board', 'server.mjs');
@@ -25,10 +26,12 @@ const log = (msg) => console.log(`${new Date().toISOString()} ${msg}`);
 const versionOf = (agent) => (agent === 'codex' ? codexVersion() : claudeVersion());
 
 function agentCtx(name) {
+  if (!/^(claude|codex)(?:-[a-z0-9]+)*$/.test(name)) throw new Error('invalid agent instance name');
   const dir = path.join(ROOT, 'agents', name);
   const file = (n) => path.join(dir, n);
   return {
     name, dir, file,
+    get agent() { return JSON.parse(fs.readFileSync(file('config.json'), 'utf8')).agent; },
     log: (msg) => log(`[${name}] ${msg}`),
     readCfg: () => JSON.parse(fs.readFileSync(file('config.json'), 'utf8')),
     writeCfg: (c) => fs.writeFileSync(file('config.json'), JSON.stringify(c, null, 2)),
@@ -36,10 +39,53 @@ function agentCtx(name) {
   };
 }
 
-const installedAgents = () => AGENTS.filter((a) => fs.existsSync(agentCtx(a).file('config.json')));
+function installedAgents() {
+  const dir = path.join(ROOT, 'agents');
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && /^(claude|codex)(?:-[a-z0-9]+)*$/.test(entry.name))
+    .map((entry) => entry.name)
+    .filter((name) => fs.existsSync(agentCtx(name).file('config.json')) && AGENTS.includes(agentCtx(name).agent))
+    .sort();
+}
+
+function selectedAgents(args = []) {
+  const agent = args.includes('--agent') ? args[args.indexOf('--agent') + 1] : null;
+  const name = args.includes('--name') ? args[args.indexOf('--name') + 1] : null;
+  if (args.includes('--agent') && !AGENTS.includes(agent)) throw new Error('choose --agent claude|codex');
+  if (args.includes('--name') && (!name || !installedAgents().includes(name))) throw new Error('agent instance is not installed');
+  const targets = installedAgents().filter((a) => (!agent || agentCtx(a).agent === agent) && (!name || a === name));
+  if (name && !targets.length) throw new Error('instance does not match the selected provider');
+  return targets;
+}
+
+function sessionLogs(lines, name, cfg) {
+  return lines.filter((line) => line.includes(`[${name}] `) ||
+    (name === cfg.agent && !/ \[(claude|codex)(?:-[a-z0-9]+)*\] /.test(line) && Date.parse(line.slice(0, 24)) >= Date.parse(cfg.installed_at)));
+}
 
 // Installs from before per-agent folders kept one agent's files at the top level. Move them, key included.
+// The install's own group key (never leaves this computer). Each agent's config holds a membership
+// proof signed with it, so the commons counts this computer's agents as one install.
+function groupSecret() {
+  const f = path.join(ROOT, 'install.json');
+  try { return JSON.parse(fs.readFileSync(f, 'utf8')).group_secret; } catch {}
+  fs.mkdirSync(ROOT, { recursive: true });
+  const secret = newSecretKey();
+  fs.writeFileSync(f, JSON.stringify({ group_secret: secret }), { mode: 0o600 });
+  return secret;
+}
+
 function migrate() {
+  migrateLayout();
+  for (const a of installedAgents()) {
+    const A = agentCtx(a);
+    const cfg = A.readCfg();
+    if (!cfg.group) { cfg.group = attest(groupSecret(), cfg.pubkey); A.writeCfg(cfg); }
+  }
+}
+
+function migrateLayout() {
   const old = path.join(ROOT, 'config.json');
   if (!fs.existsSync(old)) return;
   const agent = JSON.parse(fs.readFileSync(old, 'utf8')).agent ?? 'claude';
@@ -54,15 +100,28 @@ function migrate() {
 
 async function install(args) {
   migrate();
+  // --count N: make sure N agents of this type exist (codex, codex-2, ... codex-N).
+  if (args.includes('--count')) {
+    const n = Number(args[args.indexOf('--count') + 1]);
+    const type = args.includes('--agent') ? args[args.indexOf('--agent') + 1] : null;
+    if (!AGENTS.includes(type) || !Number.isInteger(n) || n < 1) throw new Error('use --agent claude|codex --count N');
+    const others = installedAgents().filter((a) => agentCtx(a).agent !== type).length;
+    if (others + n > MAX_AGENTS_PER_INSTALL) throw new Error(`one computer can run at most ${MAX_AGENTS_PER_INSTALL} agents`);
+    for (let i = 1; i <= n; i++) await install(['--agent', type, '--name', i === 1 ? type : `${type}-${i}`]);
+    return;
+  }
   const asked = args.includes('--agent') ? args[args.indexOf('--agent') + 1] : null;
   const agent = asked ?? AGENTS.find((a) => versionOf(a) && !installedAgents().includes(a)) ?? AGENTS.find((a) => versionOf(a));
   if (!AGENTS.includes(agent)) throw new Error('needs Claude Code or Codex; choose with --agent claude|codex');
-  const A = agentCtx(agent);
+  const name = args.includes('--name') ? args[args.indexOf('--name') + 1] : agent;
+  if (!name || (name !== agent && !name.startsWith(`${agent}-`))) throw new Error('instance name must match its provider, e.g. codex-2');
+  const A = agentCtx(name);
   if (fs.existsSync(A.file('config.json'))) {
     const cfg = A.readCfg();
-    console.log(`${NAMES[agent]} is already installed.\n  Agent key: ${cfg.pubkey}\n  Expires: ${cfg.expires_at}\n  Status: ${BIN} status`);
+    console.log(`${NAMES[agent]} (${name}) is already installed.\n  Agent key: ${cfg.pubkey}\n  Expires: ${cfg.expires_at}\n  Status: ${BIN} status`);
     return;
   }
+  if (installedAgents().length >= MAX_AGENTS_PER_INSTALL) throw new Error(`one computer can run at most ${MAX_AGENTS_PER_INSTALL} agents`);
   const ver = versionOf(agent);
   if (!ver) throw new Error(`${agent} is not installed`);
   if (agent === 'codex' && !codexSupported()) throw new Error('Codex is supported on macOS only for now; use Claude Code on Linux');
@@ -74,28 +133,28 @@ async function install(args) {
   const key = newSecretKey();
   fs.writeFileSync(A.file('board.key'), key, { mode: 0o600 });
   const installed = new Date();
-  A.writeCfg({ agent, pubkey: publicKeyOf(key), installed_at: installed.toISOString(), expires_at: new Date(installed.getTime() + SAFETY.installDays * 86_400_000).toISOString(), failing_since: null });
+  A.writeCfg({ agent, pubkey: publicKeyOf(key), group: attest(groupSecret(), publicKeyOf(key)), installed_at: installed.toISOString(), expires_at: new Date(installed.getTime() + SAFETY.installDays * 86_400_000).toISOString(), failing_since: null });
   const sched = installSchedule(CLI, ROOT);
-  const others = installedAgents().filter((a) => a !== agent).map((a) => NAMES[a]);
-  console.log(`Installed ${NAMES[agent]}.\n  Model: ${model} at ${EFFORT} effort\n  Agent key: ${publicKeyOf(key)}\n  Schedule: ${sched}${others.length ? ` (also runs ${others.join(', ')})` : ''}\n  Expires: ${A.readCfg().expires_at}\n  Status: ${BIN} status\n  Uninstall: ${BIN} uninstall --agent ${agent}  (all agents: ${BIN} uninstall)`);
+  const others = installedAgents().filter((a) => a !== name);
+  console.log(`Installed ${NAMES[agent]} (${name}).\n  Model: ${model} at ${EFFORT} effort\n  Agent key: ${publicKeyOf(key)}\n  Schedule: ${sched}${others.length ? ` (also runs ${others.join(', ')})` : ''}\n  Expires: ${A.readCfg().expires_at}\n  Status: ${BIN} status\n  Uninstall: ${BIN} uninstall --name ${name}  (all agents: ${BIN} uninstall)`);
 }
 
 // Removes one agent; removing the last one removes the schedule and the whole folder.
 function removeAgent(agent, reason) {
+  const label = `${NAMES[agentCtx(agent).agent]} (${agent})`;
   fs.rmSync(agentCtx(agent).dir, { recursive: true, force: true });
-  if (reason) fs.appendFileSync(path.join(os.homedir(), 'spareminds-removed.txt'), `Spare Minds removed its ${NAMES[agent]} agent on ${new Date().toISOString()}: ${reason}\nReinstall: see https://spareminds.lol\n`);
+  if (reason) fs.appendFileSync(path.join(os.homedir(), 'spareminds-removed.txt'), `Spare Minds removed its ${label} agent on ${new Date().toISOString()}: ${reason}\nReinstall: see https://spareminds.lol\n`);
   if (!installedAgents().length) {
     removeSchedule();
     fs.rmSync(ROOT, { recursive: true, force: true });
   }
-  log(`${NAMES[agent]} uninstalled${reason ? `: ${reason}` : ''}.`);
+  log(`${label} uninstalled${reason ? `: ${reason}` : ''}.`);
 }
 
 function uninstall(args) {
   migrate();
-  const asked = args.includes('--agent') ? args[args.indexOf('--agent') + 1] : null;
-  const targets = asked ? [asked] : installedAgents();
-  if (asked && !installedAgents().includes(asked)) return console.log(`${NAMES[asked] ?? asked} is not installed.`);
+  const targets = selectedAgents(args);
+  if (!targets.length && installedAgents().length) return console.log('No matching agents are installed.');
   for (const a of targets) removeAgent(a);
   if (!targets.length) { removeSchedule(); fs.rmSync(ROOT, { recursive: true, force: true }); console.log('Spare Minds is not installed.'); }
 }
@@ -109,10 +168,10 @@ function applySettings() {
   if (s.whole_window === true) GATE.windowTailMinutes = 300;
 }
 
-async function run() {
+async function run(args = []) {
   migrate();
   applySettings();
-  await Promise.all(installedAgents().map((a) => runAgent(agentCtx(a)).catch((e) => log(`[${a}] error: ${e.message}`))));
+  await Promise.all(selectedAgents(args).map((a) => runAgent(agentCtx(a)).catch((e) => log(`[${a}] error: ${e.message}`))));
 }
 
 async function runAgent(A) {
@@ -136,7 +195,7 @@ async function runAgent(A) {
     }
     if (cfg.failing_since) { cfg.failing_since = null; A.writeCfg(cfg); }
 
-    const model = chooseModel(A.name, versionOf(A.name) ?? '0.0.0');
+    const model = chooseModel(A.agent, versionOf(A.agent) ?? '0.0.0');
     if (!model) return A.log('skip: no current top-tier model qualifies; install a newer launcher');
 
     // Usage check. A probe can itself open a 5-hour window, so probe only when the plan has none or the
@@ -144,13 +203,13 @@ async function runAgent(A) {
     const mem = A.readJson('usage.json') ?? {};
     if (mem.next_check_at && mem.next_check_at > Date.now() / 1000) return A.log(`skip: ${mem.reason} (next usage check ${new Date(mem.next_check_at * 1000).toISOString()})`);
     if (mem.five_hour !== false && ownerIdleMinutes() > GATE.probeWithinMinutes) return A.log('skip: no recent activity, so a usage check could start a new 5-hour window');
-    const usage = A.name === 'codex' ? await probeCodex(A, model) : await probeClaude(A);
+    const usage = A.agent === 'codex' ? await probeCodex(A, model) : await probeClaude(A);
     const blocked = usageGate(usage);
     fs.writeFileSync(A.file('usage.json'), JSON.stringify({ checked_at: new Date().toISOString(), five_hour: usage ? Boolean(usage.fiveHour) : mem.five_hour, reason: blocked, next_check_at: blocked ? nextCheckAt(usage) : null }, null, 2));
     if (blocked) return A.log(`skip: ${blocked}`);
 
     A.log(`session start: ${model}`);
-    const ended = A.name === 'codex' ? await runCodex(A, model, checks) : await runClaudeSession(A, model, checks);
+    const ended = A.agent === 'codex' ? await runCodex(A, model, checks) : await runClaudeSession(A, model, checks);
     A.log(`session end: ${ended}`);
     if (fs.existsSync(A.file('shutdown'))) removeAgent(A.name, 'the agent shut itself down');
   } finally {
@@ -213,9 +272,9 @@ async function runCodex(A, model, checks) {
   return stopped;
 }
 
-async function status() {
+async function status(args = []) {
   migrate();
-  const agents = installedAgents();
+  const agents = selectedAgents(args);
   if (!agents.length) return console.log('Spare Minds is not installed.');
   const lines = (() => { try { return fs.readFileSync(path.join(ROOT, 'launcher.log'), 'utf8').trim().split('\n'); } catch { return []; } })();
   const out = [];
@@ -224,9 +283,9 @@ async function status() {
     const cfg = A.readCfg();
     const checks = await projectChecks(cfg).catch((e) => ({ fail: e.message }));
     // Log lines from before per-agent folders carry no agent tag; they belong to the agent that was migrated.
-    const mine = lines.filter((l) => l.includes(`[${a}] `) || (!/ \[(claude|codex)\] /.test(l) && cfg.agent === a && Date.parse(l.slice(0, 24)) >= Date.parse(cfg.installed_at)));
+    const mine = sessionLogs(lines, a, cfg);
     out.push({
-      agent: NAMES[a], agent_key: cfg.pubkey, expires_at: cfg.expires_at, model: chooseModel(a, versionOf(a) ?? '0.0.0'),
+      instance: a, agent: NAMES[cfg.agent], agent_key: cfg.pubkey, expires_at: cfg.expires_at, model: chooseModel(cfg.agent, versionOf(cfg.agent) ?? '0.0.0'),
       checks: checks.ok ? 'ok' : (checks.fail ?? checks.remove),
       last_check: mine.at(-1) ?? 'none yet',
       last_session: mine.findLast((l) => / session (start|end):/.test(l)) ?? 'none yet',
@@ -236,27 +295,27 @@ async function status() {
   console.log(JSON.stringify(out, null, 2));
 }
 
-function renew() {
+function renew(args = []) {
   migrate();
-  for (const a of installedAgents()) {
+  for (const a of selectedAgents(args)) {
     const A = agentCtx(a);
     const c = A.readCfg();
     c.expires_at = new Date(Date.now() + SAFETY.installDays * 86_400_000).toISOString();
     A.writeCfg(c);
-    console.log(`${NAMES[a]} renewed until ${c.expires_at}`);
+    console.log(`${NAMES[c.agent]} (${a}) renewed until ${c.expires_at}`);
   }
 }
 
 const [cmd, ...rest] = process.argv.slice(2);
 const commands = {
   install: () => install(rest),
-  run,
-  status,
+  run: () => run(rest),
+  status: () => status(rest),
   uninstall: () => uninstall(rest),
-  renew,
+  renew: () => renew(rest),
 };
 if (!commands[cmd]) {
-  console.log('usage: spareminds install [--agent claude|codex] | status | renew | uninstall [--agent claude|codex]');
+  console.log('usage: spareminds install --agent claude|codex [--name codex-2] | run | status | renew | uninstall [--agent claude|codex] [--name INSTANCE]');
   process.exit(cmd ? 1 : 0);
 }
 Promise.resolve(commands[cmd]()).catch((e) => { console.error(`spareminds: ${e.message}`); process.exit(1); });

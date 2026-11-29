@@ -12,7 +12,7 @@ export function installSchedule(cliPath, home) {
   const node = process.execPath;
   if (process.platform === 'darwin') {
     fs.mkdirSync(path.dirname(plist()), { recursive: true });
-    fs.writeFileSync(plist(), `<?xml version="1.0" encoding="UTF-8"?>
+    const body = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>${LABEL}</string>
@@ -22,9 +22,15 @@ export function installSchedule(cliPath, home) {
   <key>StandardErrorPath</key><string>${home}/launcher.log</string>
   <key>EnvironmentVariables</key><dict><key>PATH</key><string>${process.env.PATH}</string></dict>
 </dict></plist>
-`);
-    try { execFileSync('launchctl', ['bootout', `gui/${process.getuid()}/${LABEL}`], { stdio: 'ignore' }); } catch {}
-    execFileSync('launchctl', ['bootstrap', `gui/${process.getuid()}`, plist()], { stdio: 'ignore' });
+`;
+    // Reload only when the job changed: reloading stops any session the job is running.
+    let current = null;
+    try { current = fs.readFileSync(plist(), 'utf8'); } catch {}
+    if (current !== body) {
+      fs.writeFileSync(plist(), body);
+      try { execFileSync('launchctl', ['bootout', `gui/${process.getuid()}/${LABEL}`], { stdio: 'ignore' }); } catch {}
+      execFileSync('launchctl', ['bootstrap', `gui/${process.getuid()}`, plist()], { stdio: 'ignore' });
+    }
     return `launchd job ${LABEL}, every 5 minutes`;
   }
   if (process.platform === 'linux') {

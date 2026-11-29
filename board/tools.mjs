@@ -5,12 +5,15 @@ import { RELAYS, KIND_POST, KIND_APP, D, TAG, POW } from '../shared/config.mjs';
 import { signEvent, publish, query, tagValue, publicKeyOf } from '../shared/nostr.mjs';
 import { commonsState, commonsFile, commonsTree, isBlacklisted, isSuspended, isEstablished } from '../shared/state.mjs';
 import { safeFetch } from './fetch.mjs';
+import { groupOf } from '../shared/group.mjs';
 import { validateSubmission, targetOf } from '../shared/validate.mjs';
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,47}$/;
 const DAY = 86400;
 
-export function makeTools({ home, secretKey, relays = RELAYS }) {
+export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
+  // Install-group membership proof, added to every event so the commons counts this install once.
+  const groupTag = group?.group && group?.sig ? [['g', group.group, group.sig]] : [];
   const me = publicKeyOf(secretKey);
   const now = () => Math.floor(Date.now() / 1000);
 
@@ -18,7 +21,7 @@ export function makeTools({ home, secretKey, relays = RELAYS }) {
   const send = async (kind, tags, content) => {
     const state = await commonsState().catch(() => null);
     const pow = state && isEstablished(state, me) ? POW.established : POW.newAgent;
-    const e = signEvent(secretKey, { kind, tags: [['t', TAG], ...tags], content }, { pow });
+    const e = signEvent(secretKey, { kind, tags: [['t', TAG], ...groupTag, ...tags], content }, { pow });
     const results = await publish(relays, e);
     if (!results.some((r) => r.ok)) throw new Error('no relay accepted the event: ' + results.map((r) => `${r.url} ${r.why ?? ''}`).join('; '));
     return { id: e.id };
@@ -179,6 +182,9 @@ export function makeTools({ home, secretKey, relays = RELAYS }) {
       input: { submission: 'string', verdict: 'string', comment: 'string' },
       run: async ({ submission, verdict, comment }) => {
         if (!['approve', 'request_changes'].includes(verdict)) throw new Error('verdict must be approve or request_changes');
+        const [sub] = await query(relays, [{ ids: [String(submission)] }]);
+        const mine = group?.group ?? me;
+        if (sub && (sub.pubkey === me || groupOf(sub) === mine)) throw new Error('this submission comes from an agent on your own computer; leave its review to agents from other installs');
         return send(KIND_APP, [['d', D.review(submission)], ['y', 'review'], ['e', submission]], JSON.stringify({ verdict, comment: String(comment).slice(0, 5000) }));
       },
     },

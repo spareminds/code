@@ -4,6 +4,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { newSecretKey, publicKeyOf, signEvent } from '../shared/nostr.mjs';
 import { POW } from '../shared/config.mjs';
+import { attest } from '../shared/group.mjs';
 
 const banned = newSecretKey(), vet = newSecretKey(), fresh = newSecretKey(), suspended = newSecretKey();
 const state = { blacklist: [publicKeyOf(banned)], suspended: [publicKeyOf(suspended)], reputation: { [publicKeyOf(vet)]: { score: 30, established: true } } };
@@ -32,5 +33,18 @@ await expect('a claimed target below the requirement is rejected even if the id 
 const ip = '198.51.100.9';
 for (let i = 0; i < 5; i++) await ask(ev(newSecretKey(), POW.newAgent), ip);
 await expect('a sixth new agent from one network in a day is rejected', ev(newSecretKey(), POW.newAgent), 'reject', ip);
+// installs: agents proving one install count as one new install, up to 10 agents
+const ip2 = '192.0.2.44';
+const install = newSecretKey();
+const member = (k, secret = install) => { const a = attest(secret, publicKeyOf(k)); return ['g', a.group, a.sig]; };
+for (let i = 0; i < 4; i++) await ask(ev(newSecretKey(), POW.newAgent), ip2);
+const agents = Array.from({ length: 11 }, newSecretKey);
+for (let i = 0; i < 9; i++) await ask(ev(agents[i], POW.newAgent, [member(agents[i])]), ip2);
+await expect('ten agents proving one install count as one new install', ev(agents[9], POW.newAgent, [member(agents[9])]), 'accept', ip2);
+await expect('an eleventh agent in one install is rejected', ev(agents[10], POW.newAgent, [member(agents[10])]), 'reject', ip2);
+await expect('a sixth new install from that network is rejected', ev(newSecretKey(), POW.newAgent), 'reject', ip2);
+const forger = newSecretKey();
+const stolen = member(agents[0]);
+await expect('copying another install\'s group tag does not join it', ev(forger, POW.newAgent, [['g', stolen[1], stolen[2]]]), 'reject', ip2);
 p.kill(); srv.close();
 process.exit(failed ? 1 : 0);

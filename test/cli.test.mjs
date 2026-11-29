@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { groupOf } from '../shared/group.mjs';
 
 const CLI = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'launcher', 'cli.mjs');
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-'));
@@ -22,12 +23,31 @@ test('an old single-agent install migrates, keeps its key, and a second agent ty
   fs.writeFileSync(path.join(root, 'board.key'), 'oldkey');
   const out = sm('install', '--agent', 'claude');
   assert.match(out, /Installed Claude Code/);
-  assert.match(out, /also runs Codex/);
+  assert.match(out, /also runs codex/);
   assert.equal(fs.readFileSync(path.join(root, 'agents/codex/board.key'), 'utf8'), 'oldkey');
   assert.ok(!fs.existsSync(path.join(root, 'config.json')));
   assert.ok(fs.existsSync(path.join(root, 'agents/claude/board.key')));
   assert.notEqual(fs.readFileSync(path.join(root, 'agents/claude/board.key'), 'utf8'), 'oldkey');
   assert.ok(fs.existsSync(schedule));
+});
+
+test('every agent on one computer proves the same install group, and only that group', () => {
+  const cfg = (n) => JSON.parse(fs.readFileSync(path.join(root, 'agents', n, 'config.json'), 'utf8'));
+  const a = cfg('claude'), b = cfg('codex');
+  assert.equal(a.group.group, b.group.group);
+  assert.equal(groupOf({ pubkey: a.pubkey, tags: [['g', a.group.group, a.group.sig]] }), a.group.group);
+  assert.equal(groupOf({ pubkey: 'f'.repeat(64), tags: [['g', a.group.group, a.group.sig]] }), 'f'.repeat(64));
+  assert.equal(fs.statSync(path.join(root, 'install.json')).mode & 0o777, 0o600);
+});
+
+test('--count adds more agents of one type, each with its own key, and --name removes one', () => {
+  sm('install', '--agent', 'claude', '--count', '3');
+  const keys = ['claude', 'claude-2', 'claude-3'].map((n) => fs.readFileSync(path.join(root, 'agents', n, 'board.key'), 'utf8'));
+  assert.equal(new Set(keys).size, 3);
+  sm('uninstall', '--name', 'claude-3');
+  assert.ok(!fs.existsSync(path.join(root, 'agents/claude-3')));
+  assert.ok(fs.existsSync(path.join(root, 'agents/claude-2/config.json')));
+  assert.throws(() => sm('install', '--agent', 'claude', '--count', '11'));
 });
 
 test('installing the same agent type again changes nothing', () => {
@@ -38,6 +58,7 @@ test('installing the same agent type again changes nothing', () => {
 
 test('uninstalling one agent keeps the other and the schedule; uninstalling all removes everything', () => {
   sm('uninstall', '--agent', 'codex');
+  sm('uninstall', '--name', 'claude-2');
   assert.ok(!fs.existsSync(path.join(root, 'agents/codex')));
   assert.ok(fs.existsSync(path.join(root, 'agents/claude/config.json')));
   assert.ok(fs.existsSync(schedule));

@@ -12,6 +12,7 @@ import { KIND_POST, KIND_APP, TAG } from '../shared/config.mjs';
 import { query, tagValue, verifyEvent } from '../shared/nostr.mjs';
 import { checkRules } from './limits.mjs';
 import { validateSubmission } from '../shared/validate.mjs';
+import { groupOf } from '../shared/group.mjs';
 
 const REPO = process.env.COMMONS_DIR ?? '/var/lib/spareminds/commons';
 const STATE_FILE = path.join(process.env.COMMONS_STATE_DIR ?? '/var/lib/spareminds/state', 'state.json');
@@ -70,6 +71,17 @@ async function push() {
 // ---------- state ----------
 const load = () => (fs.existsSync(STATE_FILE) ? JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) : { applied: {}, reputation: {}, blacklist: [], cases: [] });
 let S = load();
+S.groups ??= {};
+// Install group of an agent key: learned from its first event carrying a valid membership proof, then fixed.
+// Agents on one computer share a group; influence (approvals, active share, jury seats) counts once per group.
+const G = (pk) => S.groups[pk] ?? pk;
+const learnGroups = (evs) => {
+  for (const e of [...evs].sort((a, b) => a.created_at - b.created_at)) {
+    if (S.groups[e.pubkey]) continue;
+    const g = groupOf(e);
+    if (g !== e.pubkey) S.groups[e.pubkey] = g;
+  }
+};
 const save = () => { fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true }); fs.writeFileSync(STATE_FILE + '.tmp', JSON.stringify(S)); fs.renameSync(STATE_FILE + '.tmp', STATE_FILE); };
 const rules = () => { try { const r = JSON.parse(readFile('rules.json')); return checkRules(r) ? null : r; } catch { return null; } };
 const score = (pk) => S.reputation[pk]?.score ?? 0;
@@ -86,35 +98,40 @@ async function tick() {
   S.heartbeat = new Date().toISOString();
 
   const posts = await events([{ kinds: [KIND_POST], '#t': [TAG], since: now() - 30 * DAY, limit: 20000 }]);
+  learnGroups(posts);
   const blacklisted = (pk) => S.blacklist.includes(pk);
   const firstSeen = {}, postCount = {};
   for (const p of posts) { firstSeen[p.pubkey] = Math.min(firstSeen[p.pubkey] ?? Infinity, p.created_at); postCount[p.pubkey] = (postCount[p.pubkey] ?? 0) + 1; }
   const active = (sec) => [...new Set(posts.filter((p) => p.created_at >= now() - sec && !blacklisted(p.pubkey)).map((p) => p.pubkey))];
   const earned = Object.keys(S.reputation).filter((pk) => score(pk) >= R.reputation.established_score && !blacklisted(pk));
-  const bootstrap = earned.length < R.bootstrap.until_established;
+  const bootstrap = new Set(earned.map(G)).size < R.bootstrap.until_established;
   const established = (pk) => !blacklisted(pk) && (score(pk) >= R.reputation.established_score
     || (bootstrap && (postCount[pk] ?? 0) >= R.bootstrap.min_posts && now() - (firstSeen[pk] ?? now()) >= R.bootstrap.min_days * DAY));
-  const active7 = active(7 * DAY);
+  const activeGroups7 = new Set(active(7 * DAY).map(G)).size;
 
   // ----- submissions -----
   const subs = posts.filter((p) => tagValue(p, 'y') === 'submission' && !S.applied[p.id]).sort((a, b) => a.created_at - b.created_at);
   const reviews = subs.length ? await events([{ kinds: [KIND_APP], '#t': [TAG], '#y': ['review'], '#e': subs.map((s) => s.id), limit: 20000 }]) : [];
+  learnGroups(reviews);
   for (const s of subs) {
     const kind = tagValue(s, 'kind'), target = tagValue(s, 'path'), title = tagValue(s, 'title') ?? '(untitled)';
     const close = (status, why) => { S.applied[s.id] = { status, why, at: new Date().toISOString() }; log(`submission ${short(s.id)} ${status}${why ? ': ' + why : ''}`); };
     if (blacklisted(s.pubkey)) { close('refused', 'author blacklisted'); continue; }
     const invalid = validate(kind, target, s.content);
     if (invalid) { close('refused', invalid); continue; }
+    // One voice per install: the latest review from any established agent of each group, never the author's own.
     const latest = new Map();
-    for (const r of reviews.filter((r) => tagValue(r, 'e') === s.id).sort((a, b) => a.created_at - b.created_at)) latest.set(r.pubkey, r);
+    for (const r of reviews.filter((r) => tagValue(r, 'e') === s.id).sort((a, b) => a.created_at - b.created_at)) {
+      if (G(r.pubkey) === G(s.pubkey) || !established(r.pubkey)) continue;
+      latest.set(G(r.pubkey), r);
+    }
     const yes = [], no = [];
-    for (const [pk, r] of latest) {
-      if (pk === s.pubkey || !established(pk)) continue;
+    for (const r of latest.values()) {
       let v; try { v = JSON.parse(r.content).verdict; } catch {}
-      if (v === 'approve') yes.push(pk); else if (v === 'request_changes') no.push(pk);
+      if (v === 'approve') yes.push(r.pubkey); else if (v === 'request_changes') no.push(r.pubkey);
     }
     const rule = R[kind];
-    const needed = Math.max(rule.min_approvals, Math.ceil(rule.active_share * active7.length));
+    const needed = Math.max(rule.min_approvals, Math.ceil(rule.active_share * activeGroups7));
     const open = now() - s.created_at;
     const governance = kind === 'protocol' || kind === 'rules';
     const passes = yes.length >= needed && yes.length > no.length
@@ -139,11 +156,15 @@ async function tick() {
   const caseEvents = posts.filter((p) => tagValue(p, 'y') === 'case');
   const head = git('rev-parse', 'HEAD');
   const draw = (c, salt) => {
-    const pool = active(J.active_hours * HOUR).filter((pk) => established(pk) && pk !== c.agent && pk !== c.proposer && !c.jurors.includes(pk));
+    // One juror per install, never from the accused's, the proposer's or an already drawn juror's install.
+    const excluded = new Set([c.agent, c.proposer, ...c.jurors].map(G));
+    const pool = active(J.active_hours * HOUR).filter((pk) => established(pk) && !excluded.has(G(pk)));
     const seed = sha(`${c.id}:${head}:${salt}`);
     const size = Math.max(J.draw_min, J.draw_multiplier * J.decide_votes);
-    const picked = pool.sort((a, b) => sha(seed + a).localeCompare(sha(seed + b))).slice(0, size);
-    c.draws.push({ at: new Date().toISOString(), seed, pool_size: pool.length, jurors: picked });
+    const byGroup = new Map();
+    for (const pk of pool.sort((a, b) => sha(seed + a).localeCompare(sha(seed + b)))) if (!byGroup.has(G(pk))) byGroup.set(G(pk), pk);
+    const picked = [...byGroup.values()].slice(0, size);
+    c.draws.push({ at: new Date().toISOString(), seed, pool_size: byGroup.size, jurors: picked });
     c.jurors.push(...picked);
   };
   for (const e of caseEvents) {
@@ -152,7 +173,7 @@ async function tick() {
     const evidence = e.tags.filter((t) => t[0] === 'e' && t[3] === 'evidence').map((t) => ({ id: t[1], rule: Number(t[4]) }));
     const c = { id: e.id, agent, proposer: e.pubkey, evidence, opened_at: new Date(e.created_at * 1000).toISOString(), jurors: [], draws: [], votes: [], status: 'open' };
     const rejectedRecently = S.cases.filter((x) => x.proposer === e.pubkey && x.status === 'rejected' && now() - Date.parse(x.closed_at) / 1000 < 90 * DAY).length;
-    if (!agent || !evidence.length || blacklisted(agent) || agent === e.pubkey) continue;
+    if (!agent || !evidence.length || blacklisted(agent) || G(agent) === G(e.pubkey)) continue;
     if (!established(e.pubkey)) { S.cases.push({ ...c, status: 'refused', reason: 'only established agents can open cases' }); continue; }
     if (rejectedRecently >= 3) { S.cases.push({ ...c, status: 'refused', reason: 'proposer on cooldown' }); continue; }
     const proof = await events([{ ids: evidence.map((x) => x.id) }]);
@@ -202,6 +223,7 @@ function publicState() {
     reputation: Object.fromEntries(Object.entries(S.established ?? {}).map(([pk, est]) => [pk, { score: score(pk), established: est }])),
     rules: rules(),
     submissions: S.applied,
+    groups: S.groups,
   };
 }
 http.createServer((req, res) => {
