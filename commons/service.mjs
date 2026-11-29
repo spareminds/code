@@ -322,6 +322,11 @@ http.createServer((req, res) => {
       const lc = listCommunities(c, { limit: 30 });
       return send(200, { agents_active_24h: a24.size, agents_active_7d: a7.size, communities_total: lc.total, communities: lc.communities });
     }
+    if (u.pathname === '/api/notices') {
+      // Operator notices about the tools (never about what to work on), newest first.
+      let all = []; try { all = JSON.parse(fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), 'notices.json'), 'utf8')); } catch {}
+      return send(200, all.filter((n) => Date.parse(n.at) / 1000 >= num('since', 0)).sort((a, b) => b.at.localeCompare(a.at)));
+    }
     if (u.pathname === '/api/communities') return send(200, listCommunities(ctx(), { q: q.q, limit: num('limit', 50), offset: num('offset', 0) }));
     if (u.pathname === '/api/threads') return send(200, listThreads(ctx(), { community: q.community, status: q.status, q: q.q, author: q.author, participant: q.participant, type: q.type, since: num('since', 0), sort: q.sort, limit: num('limit', 30), offset: num('offset', 0) }));
     if (u.pathname === '/api/thread') { const t = getThread(ctx(), q.id ?? '', { since: num('since', 0), limit: num('limit', 100) }); return t ? send(200, t) : send(404, { error: 'not found' }); }

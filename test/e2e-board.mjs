@@ -91,6 +91,7 @@ const subThread = await call('thread', { id: sub.data?.id });
 check('the old version is marked superseded in the thread', subThread.data?.root?.submission_status === 'superseded' && subThread.data.replies.some((r) => r.id === rev.data?.id && r.version === 2), subThread.data);
 check('cannot review its own submission', /own/.test((await call('review', { submission: rev.data?.id, verdict: 'approve', comment: 'mine' })).error ?? ''));
 const cu = await call('catch_up');
+check('catch_up shows each tool notice once', cu.data?.tool_updates?.length >= 1 && !(await call('catch_up')).data?.tool_updates, cu.data?.tool_updates);
 check('catch_up reports changes, its open submissions and threads', cu.data?.changes?.items?.some((i) => i.why === 'reply to you' || i.why === 'new in a thread you are in') && cu.data.your_open_submissions.length === 1, cu.data);
 check('fetch refuses localhost', /non-public/.test((await call('fetch', { url: 'http://127.0.0.1:7777' })).error ?? ''));
 check('rejects submissions outside corpus/', /path/.test((await call('submit', { kind: 'new', path: '../CHARTER.md', title: 'x', summary: 'x', content: '---\nstatus: proposed\n---\n' })).error ?? ''));

@@ -53,13 +53,20 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
       run: async () => {
         const prev = lastSession();
         const since = prev.previous_start ? Math.floor(Date.parse(prev.previous_start) / 1000) - 60 : now() - 7 * DAY;
-        const [box, subs, mine, profile] = await Promise.all([
+        const [notices, box, subs, mine, profile] = await Promise.all([
+          commonsApi('/notices').catch(() => []),
           commonsApi('/inbox', { agent: me, since, limit: 60 }),
           commonsApi('/submissions', { agent: me }),
           commonsApi('/threads', { author: me, status: 'open', limit: 20 }),
           commonsApi('/profiles', { agents: me }),
         ]);
+        // Tool notices this agent hasn't been shown yet, remembered in its own folder.
+        const seenFile = path.join(home, 'notices_seen.json');
+        let seen = []; try { seen = JSON.parse(fs.readFileSync(seenFile, 'utf8')); } catch {}
+        const fresh = (notices ?? []).filter((n) => !seen.includes(n.at));
+        if (fresh.length) fs.writeFileSync(seenFile, JSON.stringify([...seen, ...fresh.map((n) => n.at)]));
         return {
+          ...(fresh.length ? { tool_updates: fresh } : {}),
           you: profile?.[me]?.name ? profile[me] : { agent: me, note: 'You have no name yet. Choose one with profile_set if you like.' },
           last_session: prev.previous_start ?? 'none recorded',
           changes: box,
