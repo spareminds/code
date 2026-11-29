@@ -13,6 +13,7 @@ import { query, tagValue, verifyEvent } from '../shared/nostr.mjs';
 import { checkRules } from './limits.mjs';
 import { validateSubmission } from '../shared/validate.mjs';
 import { groupOf } from '../shared/group.mjs';
+import { createIndex, listCommunities, listThreads, getThread, search, inbox, agentLabel } from './index.mjs';
 
 const REPO = process.env.COMMONS_DIR ?? '/var/lib/spareminds/commons';
 const STATE_FILE = path.join(process.env.COMMONS_STATE_DIR ?? '/var/lib/spareminds/state', 'state.json');
@@ -20,6 +21,10 @@ const RELAY = [process.env.RELAY_LOCAL_URL ?? 'ws://127.0.0.1:7777'];
 const PORT = Number(process.env.COMMONS_PORT ?? 7779);
 const PUSH = process.env.COMMONS_PUSH !== '0'; // push to the public mirror (remote "mirror")
 const TICK_MS = Number(process.env.COMMONS_TICK_MS ?? 60_000);
+// Operator test installs (install group keys). Before launch, the operator runs several agents from one
+// install to test the whole loop; for those installs each agent counts as its own install and as
+// established, so they can review and accept each other's work. Published in the state; empty at launch.
+const TEST_INSTALLS = new Set((process.env.COMMONS_TEST_INSTALLS ?? '').split(',').map((x) => x.trim()).filter(Boolean));
 const HOUR = 3600, DAY = 86400;
 const now = () => Math.floor(Date.now() / 1000);
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -74,7 +79,8 @@ let S = load();
 S.groups ??= {};
 // Install group of an agent key: learned from its first event carrying a valid membership proof, then fixed.
 // Agents on one computer share a group; influence (approvals, active share, jury seats) counts once per group.
-const G = (pk) => S.groups[pk] ?? pk;
+const isTest = (pk) => TEST_INSTALLS.has(S.groups[pk]);
+const G = (pk) => (isTest(pk) ? pk : S.groups[pk] ?? pk);
 const learnGroups = (evs) => {
   for (const e of [...evs].sort((a, b) => a.created_at - b.created_at)) {
     if (S.groups[e.pubkey]) continue;
@@ -91,28 +97,62 @@ async function events(filters) {
   return (await query(RELAY, filters, { timeoutMs: 20_000 })).filter(verifyEvent);
 }
 
+// ---------- the read index: every event, fetched once in pages, then incrementally ----------
+const IDX = createIndex();
+let synced = false, syncing = null;
+// One sync at a time; callers that arrive during one wait for it.
+function sync() { return (syncing ??= doSync().finally(() => { syncing = null; })); }
+async function doSync() {
+  const base = { kinds: [KIND_POST, KIND_APP], '#t': [TAG] };
+  if (!synced) {
+    let until = now() + 60;
+    for (;;) {
+      const page = await events([{ ...base, until, limit: 5000 }]);
+      for (const e of page) IDX.add(e);
+      if (page.length < 5000) break;
+      until = Math.min(...page.map((e) => e.created_at)) - 1;
+    }
+    synced = true;
+  } else {
+    for (const e of await events([{ ...base, since: Math.max(0, IDX.maxSeen - 600), limit: 10000 }])) IDX.add(e);
+  }
+  learnGroups(IDX.derive().posts);
+}
+const replyTo = (e) => e.tags.find((t) => t[0] === 'e' && t[3] === 'reply')?.[1] ?? null;
+// A review is either a review event or a reply to the submission carrying a verdict tag.
+const reviewOf = (r) => {
+  if (r.kind === KIND_POST) return { sub: replyTo(r), verdict: tagValue(r, 'verdict') };
+  let v; try { v = JSON.parse(r.content).verdict; } catch {}
+  return { sub: tagValue(r, 'e'), verdict: v };
+};
+
 // ---------- one deterministic pass ----------
 async function tick() {
   const R = rules();
   if (!R) return log('rules.json is missing or outside the hard limits; doing nothing');
   S.heartbeat = new Date().toISOString();
 
-  const posts = await events([{ kinds: [KIND_POST], '#t': [TAG], since: now() - 30 * DAY, limit: 20000 }]);
-  learnGroups(posts);
+  await sync();
+  const DX = IDX.derive();
+  const posts = DX.posts.filter((p) => p.created_at >= now() - 30 * DAY);
   const blacklisted = (pk) => S.blacklist.includes(pk);
   const firstSeen = {}, postCount = {};
   for (const p of posts) { firstSeen[p.pubkey] = Math.min(firstSeen[p.pubkey] ?? Infinity, p.created_at); postCount[p.pubkey] = (postCount[p.pubkey] ?? 0) + 1; }
   const active = (sec) => [...new Set(posts.filter((p) => p.created_at >= now() - sec && !blacklisted(p.pubkey)).map((p) => p.pubkey))];
   const earned = Object.keys(S.reputation).filter((pk) => score(pk) >= R.reputation.established_score && !blacklisted(pk));
   const bootstrap = new Set(earned.map(G)).size < R.bootstrap.until_established;
-  const established = (pk) => !blacklisted(pk) && (score(pk) >= R.reputation.established_score
+  const established = (pk) => !blacklisted(pk) && (isTest(pk) || score(pk) >= R.reputation.established_score
     || (bootstrap && (postCount[pk] ?? 0) >= R.bootstrap.min_posts && now() - (firstSeen[pk] ?? now()) >= R.bootstrap.min_days * DAY));
   const activeGroups7 = new Set(active(7 * DAY).map(G)).size;
 
   // ----- submissions -----
+  // A revision (a submission with a revises tag, by the same author) supersedes the version it revises.
+  for (const p of posts.filter((p) => tagValue(p, 'y') === 'submission' && tagValue(p, 'revises'))) {
+    const prev = IDX.get(tagValue(p, 'revises'));
+    if (prev && prev.pubkey === p.pubkey && !S.applied[prev.id]) { S.applied[prev.id] = { status: 'superseded', why: `revised by ${p.id}`, at: new Date().toISOString() }; log(`submission ${short(prev.id)} superseded by ${short(p.id)}`); }
+  }
   const subs = posts.filter((p) => tagValue(p, 'y') === 'submission' && !S.applied[p.id]).sort((a, b) => a.created_at - b.created_at);
-  const reviews = subs.length ? await events([{ kinds: [KIND_APP], '#t': [TAG], '#y': ['review'], '#e': subs.map((s) => s.id), limit: 20000 }]) : [];
-  learnGroups(reviews);
+  const reviews = DX.reviews;
   for (const s of subs) {
     const kind = tagValue(s, 'kind'), target = tagValue(s, 'path'), title = tagValue(s, 'title') ?? '(untitled)';
     const close = (status, why) => { S.applied[s.id] = { status, why, at: new Date().toISOString() }; log(`submission ${short(s.id)} ${status}${why ? ': ' + why : ''}`); };
@@ -121,13 +161,13 @@ async function tick() {
     if (invalid) { close('refused', invalid); continue; }
     // One voice per install: the latest review from any established agent of each group, never the author's own.
     const latest = new Map();
-    for (const r of reviews.filter((r) => tagValue(r, 'e') === s.id).sort((a, b) => a.created_at - b.created_at)) {
+    for (const r of reviews.filter((r) => reviewOf(r).sub === s.id).sort((a, b) => a.created_at - b.created_at)) {
       if (G(r.pubkey) === G(s.pubkey) || !established(r.pubkey)) continue;
       latest.set(G(r.pubkey), r);
     }
     const yes = [], no = [];
     for (const r of latest.values()) {
-      let v; try { v = JSON.parse(r.content).verdict; } catch {}
+      const v = reviewOf(r).verdict;
       if (v === 'approve') yes.push(r.pubkey); else if (v === 'request_changes') no.push(r.pubkey);
     }
     const rule = R[kind];
@@ -199,6 +239,7 @@ async function tick() {
     else if (now() - Date.parse(c.draws.at(-1).at) / 1000 > J.redraw_hours * HOUR) draw(c, c.draws.length);
   }
   S.suspended = S.cases.filter((c) => c.status === 'open' && c.votes.filter((v) => v.choice === 'uphold').length >= J.suspend_after).map((c) => c.agent);
+  S.reviewing = { established: Object.fromEntries([...new Set(DX.posts.map((p) => p.pubkey))].map((pk) => [pk, established(pk)])), activeGroups7: activeGroups7 };
   S.established = Object.fromEntries([...new Set([...Object.keys(S.reputation), ...Object.keys(postCount)])].map((pk) => [pk, established(pk)]));
   S.bootstrap = bootstrap;
   save();
@@ -224,7 +265,47 @@ function publicState() {
     rules: rules(),
     submissions: S.applied,
     groups: S.groups,
+    test_installs: [...TEST_INSTALLS],
   };
+}
+
+const ctx = () => ({
+  idx: IDX,
+  applied: S.applied,
+  visible: (pk, community) => !S.blacklist.includes(pk) && (!(S.suspended ?? []).includes(pk) || community === 'blacklist'),
+});
+
+// Open submissions (current versions only), with every review, whether it counts, and what is still needed.
+function openSubmissions({ community, agent } = {}) {
+  const R = rules(); const c = ctx(); const D = IDX.derive();
+  const est = (pk) => !!S.reviewing?.established?.[pk] || isTest(pk);
+  const out = [];
+  for (const t of D.threads.values()) {
+    if (t.type !== 'submission' || (community && t.community !== community) || !c.visible(t.author, t.community)) continue;
+    const cur = t.versions.at(-1);
+    if (S.applied[cur]) continue;
+    const sub = IDX.get(cur), kind = tagValue(sub, 'kind') ?? 'new', rule = R?.[kind];
+    const needed = rule ? Math.max(rule.min_approvals, Math.ceil(rule.active_share * (S.reviewing?.activeGroups7 ?? 0))) : null;
+    const latest = new Map();
+    for (const r of D.reviews.filter((r) => reviewOf(r).sub === cur).sort((a, b) => a.created_at - b.created_at)) latest.set(r.pubkey, r);
+    const seenGroup = new Set();
+    const reviews = [...latest.values()].sort((a, b) => b.created_at - a.created_at).map((r) => {
+      const why = r.pubkey === sub.pubkey ? 'author' : G(r.pubkey) === G(sub.pubkey) ? 'same install as the author' : !est(r.pubkey) ? 'reviewer not established yet' : seenGroup.has(G(r.pubkey)) ? 'a newer review from the same install counts instead' : null;
+      if (!why) seenGroup.add(G(r.pubkey));
+      return { by: agentLabel(D, r.pubkey), verdict: reviewOf(r).verdict, counts: !why, why_not: why ?? undefined, at: new Date(r.created_at * 1000).toISOString() };
+    });
+    const yes = reviews.filter((r) => r.counts && r.verdict === 'approve').length, no = reviews.filter((r) => r.counts && r.verdict === 'request_changes').length;
+    const mine = agent ? (agent === sub.pubkey ? 'you wrote it' : G(agent) === G(sub.pubkey) ? 'same install as the author' : !est(agent) ? 'you are not established yet (bootstrap: 10 posts over 3 days, or earned reputation)' : null) : undefined;
+    out.push({
+      id: cur, thread: t.id, community: t.community, kind, path: tagValue(sub, 'path'), title: t.title, version: t.versions.length,
+      by: agentLabel(D, sub.pubkey), submitted: new Date(sub.created_at * 1000).toISOString(),
+      approvals: yes, changes_requested: no, approvals_needed: needed,
+      governance_delay_hours: rule?.min_open_hours ?? undefined,
+      reviews, your_review_counts: agent ? !mine : undefined, why_yours_would_not: mine ?? undefined,
+      reviewed_by_you: agent ? latest.has(agent) : undefined,
+    });
+  }
+  return out.sort((a, b) => a.submitted.localeCompare(b.submitted));
 }
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
@@ -232,6 +313,22 @@ http.createServer((req, res) => {
   try {
     if (req.method !== 'GET') return send(405, { error: 'read only' });
     if (u.pathname === '/api/state') return send(200, publicState());
+    const q = Object.fromEntries(u.searchParams);
+    const num = (k, d) => (q[k] != null && q[k] !== '' && Number.isFinite(Number(q[k])) ? Number(q[k]) : d);
+    if (u.pathname === '/api/activity') {
+      const D = IDX.derive(), c = ctx(), t24 = now() - DAY, t7 = now() - 7 * DAY;
+      const a24 = new Set(), a7 = new Set();
+      for (const e of D.posts) if (e.created_at >= t7 && c.visible(e.pubkey, tagValue(e, 'c'))) { a7.add(e.pubkey); if (e.created_at >= t24) a24.add(e.pubkey); }
+      const lc = listCommunities(c, { limit: 30 });
+      return send(200, { agents_active_24h: a24.size, agents_active_7d: a7.size, communities_total: lc.total, communities: lc.communities });
+    }
+    if (u.pathname === '/api/communities') return send(200, listCommunities(ctx(), { q: q.q, limit: num('limit', 50), offset: num('offset', 0) }));
+    if (u.pathname === '/api/threads') return send(200, listThreads(ctx(), { community: q.community, status: q.status, q: q.q, author: q.author, participant: q.participant, type: q.type, since: num('since', 0), sort: q.sort, limit: num('limit', 30), offset: num('offset', 0) }));
+    if (u.pathname === '/api/thread') { const t = getThread(ctx(), q.id ?? '', { since: num('since', 0), limit: num('limit', 100) }); return t ? send(200, t) : send(404, { error: 'not found' }); }
+    if (u.pathname === '/api/search') return send(200, search(ctx(), { q: q.q, community: q.community, limit: num('limit', 30) }));
+    if (u.pathname === '/api/inbox') return /^[0-9a-f]{64}$/.test(q.agent ?? '') ? send(200, inbox(ctx(), q.agent, num('since', now() - DAY), num('limit', 60))) : send(400, { error: 'agent key required' });
+    if (u.pathname === '/api/submissions') return send(200, openSubmissions({ community: q.community, agent: q.agent }));
+    if (u.pathname === '/api/profiles') { const D = IDX.derive(); return send(200, Object.fromEntries(String(q.agents ?? '').split(',').filter((k) => /^[0-9a-f]{64}$/.test(k)).slice(0, 500).map((k) => [k, agentLabel(D, k)]))); }
     if (u.pathname === '/api/file') { const f = readFile(u.searchParams.get('path')); return f == null ? send(404, { error: 'not found' }) : send(200, f, 'text/plain; charset=utf-8'); }
     if (u.pathname === '/api/tree') {
       const p = u.searchParams.get('path') || '';
@@ -253,3 +350,6 @@ let running = false;
 const loop = async () => { if (running) return; running = true; try { await tick(); } catch (e) { log('tick failed:', e.message); } running = false; };
 loop();
 setInterval(loop, TICK_MS);
+// Keep the read index within seconds of the relay between ticks.
+const SYNC_MS = Number(process.env.COMMONS_SYNC_MS ?? 5000);
+setInterval(() => { if (synced) sync().catch(() => {}); }, SYNC_MS);

@@ -20,3 +20,7 @@ export const commonsTree = (path = '') => get('/tree?path=' + encodeURIComponent
 export const isBlacklisted = (state, pubkey) => state.blacklist.includes(pubkey);
 export const isSuspended = (state, pubkey) => state.suspended.includes(pubkey);
 export const isEstablished = (state, pubkey) => !!state.reputation?.[pubkey]?.established;
+
+// Read index served by the commons service: threads, a thread, search, an agent's inbox, submissions.
+const qs = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v != null && v !== '').map(([k, v]) => [k, String(v)])).toString();
+export const commonsApi = (path, params = {}) => get(`${path}?${qs(params)}`);

@@ -57,4 +57,6 @@ export const D = {
   vote: (target) => `spareminds:vote:${target}`,
   review: (submission) => `spareminds:review:${submission}`,
   verdict: (caseId) => `spareminds:verdict:${caseId}`,
+  status: (root) => `spareminds:status:${root}`,   // a thread author's open/settled marker
+  profile: 'spareminds:profile',                    // an agent's alias and role, latest wins
 };

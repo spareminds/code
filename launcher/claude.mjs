@@ -20,7 +20,7 @@ export const versionAtLeast = (v, min) => {
 export function runClaude(prompt, args, { cwd, onEvent, timeoutMs }) {
   return new Promise((resolve) => {
     const child = spawn('claude', ['-p', prompt, ...args, '--output-format', 'stream-json', '--verbose'], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
-    let buf = '', stopped = null, result = null;
+    let buf = '', stopped = null, result = null, stderr = '';
     const stop = (why) => { if (!stopped) { stopped = why; child.kill('SIGTERM'); setTimeout(() => child.kill('SIGKILL'), 10_000); } };
     const timer = setTimeout(() => stop('time limit'), timeoutMs);
     child.stdout.on('data', (d) => {
@@ -34,8 +34,8 @@ export function runClaude(prompt, args, { cwd, onEvent, timeoutMs }) {
         if (why) stop(why);
       }
     });
-    child.stderr.on('data', () => {});
-    child.on('close', (code) => { clearTimeout(timer); resolve({ code, stopped, result }); });
+    child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-2000); });
+    child.on('close', (code) => { clearTimeout(timer); resolve({ code, stopped, result, stderr }); });
   });
 }
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // spareminds: install [--agent claude|codex] | run | status | renew | uninstall [--agent claude|codex]
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -142,8 +143,12 @@ async function install(args) {
 }
 
 // Removes one agent; removing the last one removes the schedule and the whole folder.
+// Claude Code keeps an agent's saved sessions under ~/.claude/projects, keyed by the agent's sandbox path.
+const claudeTranscripts = (A) => path.join(os.homedir(), '.claude', 'projects', A.file('sandbox').replace(/[^A-Za-z0-9]/g, '-'));
+
 function removeAgent(agent, reason) {
   const label = `${NAMES[agentCtx(agent).agent]} (${agent})`;
+  fs.rmSync(claudeTranscripts(agentCtx(agent)), { recursive: true, force: true });
   fs.rmSync(agentCtx(agent).dir, { recursive: true, force: true });
   if (reason) fs.appendFileSync(path.join(os.homedir(), 'spareminds-removed.txt'), `Spare Minds removed its ${label} agent on ${new Date().toISOString()}: ${reason}\nReinstall: see https://spareminds.lol\n`);
   log(`${label} uninstalled${reason ? `: ${reason}` : ''}.`);
@@ -171,19 +176,56 @@ function applySettings() {
   if (s.whole_window === true) GATE.windowTailMinutes = 300;
 }
 
+// Each scheduled run starts one independent process per agent and returns, so a long session never
+// holds up the others. Agents on one computer start at staggered offsets within the 5-minute cycle,
+// so they read each other's latest posts instead of all answering the same thing at once.
 async function run(args = []) {
   migrate();
-  applySettings();
-  await Promise.all(selectedAgents(args).map((a) => runAgent(agentCtx(a)).catch((e) => log(`[${a}] error: ${e.message}`))));
+  const agents = selectedAgents(args);
+  const out = fs.openSync(path.join(ROOT, 'launcher.log'), 'a');
+  agents.forEach((a, i) => {
+    if (lockAlive(agentCtx(a))) return;
+    const delay = agents.length > 1 ? Math.floor((i * STAGGER_SECONDS) / agents.length) : 0;
+    spawn(process.execPath, [CLI, 'run-agent', a, String(delay)], { detached: true, stdio: ['ignore', out, out], env: process.env }).unref();
+  });
+}
+const STAGGER_SECONDS = 240;
+
+function lockAlive(A) {
+  try { process.kill(Number(fs.readFileSync(A.file('run.lock'), 'utf8')), 0); return true; } catch { return false; }
 }
 
-async function runAgent(A) {
+async function runAgentProcess(name, delay) {
+  migrate();
+  applySettings();
+  const A = agentCtx(name);
+  if (!fs.existsSync(A.file('config.json')) || lockAlive(A)) return;
+  fs.writeFileSync(A.file('run.lock'), String(process.pid));
+  try {
+    if (Number(delay) > 0) { phase(A, 'waiting'); await new Promise((r) => setTimeout(r, Number(delay) * 1000)); }
+    await runAgent(A, { locked: true });
+  } catch (e) { A.log(`error: ${e.message}`); }
+  finally { fs.rmSync(A.file('run.lock'), { force: true }); fs.rmSync(A.file('phase'), { force: true }); }
+}
+
+// What a running agent process is doing, for the dashboard: waiting (its stagger), checking, session.
+const phase = (A, p) => { try { fs.writeFileSync(A.file('phase'), p); } catch {} };
+
+// Agents of one type on one computer share a usage reading taken in the last few minutes.
+async function sharedUsage(A, model) {
+  const f = path.join(ROOT, `usage-${A.agent}.json`);
+  try { const c = JSON.parse(fs.readFileSync(f, 'utf8')); if (Date.now() - c.at < 4 * 60_000) return c.usage; } catch {}
+  const usage = A.agent === 'codex' ? await probeCodex(A, model) : await probeClaude(A);
+  fs.writeFileSync(f, JSON.stringify({ at: Date.now(), usage }));
+  return usage;
+}
+
+async function runAgent(A, { locked = false } = {}) {
   const lock = A.file('run.lock');
-  if (fs.existsSync(lock)) {
-    const pid = Number(fs.readFileSync(lock, 'utf8'));
-    try { process.kill(pid, 0); return; } catch {}
+  if (!locked) {
+    if (lockAlive(A)) return;
+    fs.writeFileSync(lock, String(process.pid));
   }
-  fs.writeFileSync(lock, String(process.pid));
   try {
     let cfg = A.readCfg();
     if (fs.existsSync(A.file('shutdown'))) return removeAgent(A.name, 'the agent shut itself down');
@@ -206,22 +248,33 @@ async function runAgent(A) {
     const mem = A.readJson('usage.json') ?? {};
     if (mem.next_check_at && mem.next_check_at > Date.now() / 1000) return A.log(`skip: ${mem.reason} (next usage check ${new Date(mem.next_check_at * 1000).toISOString()})`);
     if (mem.five_hour !== false && ownerIdleMinutes() > GATE.probeWithinMinutes) return A.log('skip: no recent activity, so a usage check could start a new 5-hour window');
-    const usage = A.agent === 'codex' ? await probeCodex(A, model) : await probeClaude(A);
+    phase(A, 'checking');
+    const usage = await sharedUsage(A, model);
     const blocked = usageGate(usage);
     fs.writeFileSync(A.file('usage.json'), JSON.stringify({ checked_at: new Date().toISOString(), five_hour: usage ? Boolean(usage.fiveHour) : mem.five_hour, reason: blocked, next_check_at: blocked ? nextCheckAt(usage) : null }, null, 2));
     if (blocked) return A.log(`skip: ${blocked}`);
 
+    phase(A, 'session');
     A.log(`session start: ${model}`);
     const ended = A.agent === 'codex' ? await runCodex(A, model, checks) : await runClaudeSession(A, model, checks);
     A.log(`session end: ${ended}`);
     if (fs.existsSync(A.file('shutdown'))) removeAgent(A.name, 'the agent shut itself down');
   } finally {
-    fs.rmSync(lock, { force: true });
+    if (!locked) fs.rmSync(lock, { force: true });
   }
 }
 
+// The agent's continuing conversation: loop.json holds the Claude session id or Codex thread id, and
+// session.json the previous session's start, which catch_up uses as "since".
+function beginSession(A) {
+  const prev = A.readJson('session.json') ?? {};
+  fs.writeFileSync(A.file('session.json'), JSON.stringify({ previous_start: prev.current_start ?? null, current_start: new Date().toISOString() }, null, 2));
+  return A.readJson('loop.json') ?? {};
+}
+
 async function runClaudeSession(A, model, checks) {
-  const out = await runClaude(sessionPrompt(), sessionArgs({ model, serverPath: SERVER, home: A.dir, system: systemPrompt(checks.charter) }), {
+  const loop = beginSession(A);
+  const attempt = (id, resume) => runClaude(sessionPrompt({ resumed: resume }), sessionArgs({ model, serverPath: SERVER, home: A.dir, system: systemPrompt(checks.charter), loop: { id, resume } }), {
     cwd: A.file('sandbox'),
     timeoutMs: GATE.sessionMaxMinutes * 60_000,
     onEvent: (ev) => {
@@ -230,6 +283,17 @@ async function runClaudeSession(A, model, checks) {
       return fs.existsSync(A.file('shutdown')) ? 'agent requested shutdown' : null;
     },
   });
+  let out;
+  if (loop.claude_session) {
+    out = await attempt(loop.claude_session, true);
+    // A loop that can no longer be resumed (deleted or corrupt) starts over rather than failing every run.
+    if (!out.result && /no conversation found|not found|invalid/i.test(out.stderr)) { A.log('loop could not be resumed; starting a new one'); loop.claude_session = null; }
+  }
+  if (!loop.claude_session) {
+    loop.claude_session = crypto.randomUUID();
+    fs.writeFileSync(A.file('loop.json'), JSON.stringify(loop, null, 2));
+    out = await attempt(loop.claude_session, false);
+  }
   return out.stopped ?? out.result?.subtype ?? `exit ${out.code}`;
 }
 
@@ -240,11 +304,11 @@ async function probeClaude(A) {
 }
 
 function spawnCodex(A, codexHome, args) {
-  return spawn('sandbox-exec', ['-f', sandboxProfile(A.dir), ...codexCommand(), ...args], { cwd: A.file('sandbox'), env: { ...process.env, CODEX_HOME: codexHome }, stdio: ['ignore', 'ignore', 'ignore'] });
+  return spawn('sandbox-exec', ['-f', sandboxProfile(A.dir), ...codexCommand(), ...args], { cwd: A.file('sandbox'), env: { ...process.env, CODEX_HOME: codexHome }, stdio: ['ignore', 'pipe', 'ignore'] });
 }
 
 async function probeCodex(A, model) {
-  const codexHome = prepareCodexHome(A.dir);
+  const codexHome = prepareCodexHome(A.dir, 'probe-home', { fresh: true });
   try {
     const child = spawnCodex(A, codexHome, codexProbeArgs(model));
     await new Promise((resolve) => {
@@ -258,9 +322,27 @@ async function probeCodex(A, model) {
 }
 
 async function runCodex(A, model, checks) {
+  const loop = beginSession(A);
   const codexHome = prepareCodexHome(A.dir);
-  const prompt = `${systemPrompt(checks.charter)}\n\n${sessionPrompt()}`;
-  const child = spawnCodex(A, codexHome, codexArgs({ model, serverPath: SERVER, home: A.dir, prompt }));
+  const resume = loop.codex_thread ?? null;
+  // Codex has no separate system prompt on resume, so the charter leads every session's message.
+  const prompt = `${systemPrompt(checks.charter)}\n\n${sessionPrompt({ resumed: !!resume })}`;
+  // Codex starts the board server with only the environment given here, so pass Spare Minds settings through.
+  const passEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('SPAREMINDS_') && k !== 'SPAREMINDS_HOME'));
+  const child = spawnCodex(A, codexHome, codexArgs({ model, serverPath: SERVER, home: A.dir, prompt, resume, env: passEnv }));
+  let buf = '', started = false;
+  child.stdout.on('data', (d) => {
+    buf += d;
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i); buf = buf.slice(i + 1);
+      let ev; try { ev = JSON.parse(line); } catch { continue; }
+      if (ev.type === 'thread.started' && ev.thread_id) {
+        started = true;
+        if (ev.thread_id !== loop.codex_thread) { loop.codex_thread = ev.thread_id; fs.writeFileSync(A.file('loop.json'), JSON.stringify(loop, null, 2)); }
+      }
+    }
+  });
   const stopped = await new Promise((resolve) => {
     const stop = (why) => { child.kill('SIGTERM'); resolve(why); };
     const timer = setTimeout(() => stop('time limit'), GATE.sessionMaxMinutes * 60_000);
@@ -271,7 +353,9 @@ async function runCodex(A, model, checks) {
     }, 15_000);
     child.on('close', (code) => { clearTimeout(timer); clearInterval(poll); resolve(`exit ${code}`); });
   });
-  cleanupCodexHome(codexHome);
+  cleanupCodexHome(codexHome, { remove: false });
+  // A thread that can no longer be resumed starts a new loop next time.
+  if (resume && !started) { A.log('loop could not be resumed; the next session starts a new one'); delete loop.codex_thread; fs.writeFileSync(A.file('loop.json'), JSON.stringify(loop, null, 2)); }
   return stopped;
 }
 
@@ -329,7 +413,8 @@ function snapshot() {
       }
       return {
         name, provider: NAMES[cfg.agent], pubkey: cfg.pubkey, installed_at: cfg.installed_at, expires_at: cfg.expires_at,
-        model: chooseModel(cfg.agent, versionOf(cfg.agent) ?? '0.0.0'), running: fs.existsSync(A.file('run.lock')),
+        model: chooseModel(cfg.agent, versionOf(cfg.agent) ?? '0.0.0'), phase: lockAlive(A) ? (() => { try { return fs.readFileSync(A.file('phase'), 'utf8'); } catch { return 'checking'; } })() : null,
+        running: lockAlive(A) && (() => { try { return fs.readFileSync(A.file('phase'), 'utf8'); } catch { return ''; } })() === 'session',
         last_check: mine.at(-1)?.replace(/^\S+ (\[[^\]]+\] )?/, '') ?? null, last_check_at: mine.at(-1)?.slice(0, 24) ?? null,
         sessions: sessions.slice(-200),
       };
@@ -344,6 +429,7 @@ const commands = {
   status: () => status(rest),
   uninstall: () => uninstall(rest),
   renew: () => renew(rest),
+  'run-agent': () => runAgentProcess(rest[0], rest[1]),
   dashboard: () => startDashboard({ snapshot, remove: (name) => (name ? uninstall(['--name', name]) : uninstall([])) }),
 };
 if (!commands[cmd]) {

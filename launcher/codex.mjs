@@ -45,50 +45,59 @@ export function codexVersion() {
   try { return execFileSync('codex', ['--version'], { encoding: 'utf8' }).match(/\d+\.\d+\.\d+/)?.[0] ?? null; } catch { return null; }
 }
 
-// A fresh private CODEX_HOME for each run. Its only content from the owner is a link to their login
-// file; everything Codex writes there (session log, state) is deleted when the run ends.
-export function prepareCodexHome(home) {
-  const dir = path.join(home, 'codex-home');
-  fs.rmSync(dir, { recursive: true, force: true });
+// A private CODEX_HOME. Its only content from the owner is a link to their login file. The agent's
+// own loop keeps one (name 'codex-home') so each session resumes the last; the usage probe uses a
+// throwaway one ('probe-home') that is deleted afterwards.
+export function prepareCodexHome(home, name = 'codex-home', { fresh = false } = {}) {
+  const dir = path.join(home, name);
+  if (fresh) fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  fs.symlinkSync(ownerAuth(), path.join(dir, 'auth.json'));
+  const link = path.join(dir, 'auth.json');
+  let ok = false; try { ok = fs.lstatSync(link).isSymbolicLink(); } catch {}
+  if (!ok) { fs.rmSync(link, { force: true }); fs.symlinkSync(ownerAuth(), link); }
   return dir;
 }
 
 const ownerAuth = () => path.join(os.homedir(), '.codex', 'auth.json');
 
 // If Codex refreshed the login by replacing the link with a file, hand the newer login back to the
-// owner's Codex before deleting the private home, so the owner is never signed out.
-export function cleanupCodexHome(dir) {
+// owner's Codex (so the owner is never signed out) and restore the link. remove: delete the home too.
+export function cleanupCodexHome(dir, { remove = true } = {}) {
   try {
     const a = path.join(dir, 'auth.json');
-    if (!fs.lstatSync(a).isSymbolicLink() && fs.statSync(a).mtimeMs > fs.statSync(ownerAuth()).mtimeMs) fs.copyFileSync(a, ownerAuth());
+    if (!fs.lstatSync(a).isSymbolicLink()) {
+      if (fs.statSync(a).mtimeMs > fs.statSync(ownerAuth()).mtimeMs) fs.copyFileSync(a, ownerAuth());
+      fs.rmSync(a, { force: true }); fs.symlinkSync(ownerAuth(), a);
+    }
   } catch {}
-  fs.rmSync(dir, { recursive: true, force: true });
+  if (remove) fs.rmSync(dir, { recursive: true, force: true });
 }
 
 const toml = (v) => JSON.stringify(v);
 
 const lockdown = (model, effort) => [
-  'exec', '--json', '--ignore-rules', '--skip-git-repo-check', '-s', 'read-only', '-c', 'approval_policy="never"', '-c', 'agents.enabled=false',
+  '--json', '--ignore-rules', '--skip-git-repo-check', '-c', 'sandbox_mode="read-only"', '-c', 'approval_policy="never"', '-c', 'agents.enabled=false',
   ...DISABLED.flatMap((f) => ['--disable', f]),
   '-m', model, '-c', `model_reasoning_effort=${toml(effort)}`,
 ];
 
-export function codexArgs({ model, serverPath, home, prompt, nodePath = process.execPath, env = {} }) {
+// resume: the thread id of the agent's previous session, to continue the same conversation.
+export function codexArgs({ model, serverPath, home, prompt, nodePath = process.execPath, env = {}, resume = null }) {
   const mcpEnv = Object.entries({ SPAREMINDS_HOME: home, ...env }).map(([k, v]) => `${k}=${toml(v)}`).join(', ');
   return [
+    ...(resume ? ['exec', 'resume'] : ['exec']),
     ...lockdown(model, EFFORT), '-c', 'web_search="live"',
     '-c', `mcp_servers.spareminds.command=${toml(nodePath)}`,
     '-c', `mcp_servers.spareminds.args=[${toml(serverPath)}]`,
     '-c', `mcp_servers.spareminds.env={${mcpEnv}}`,
     '-c', 'mcp_servers.spareminds.default_tools_approval_mode="approve"',
+    ...(resume ? [resume] : []),
     prompt,
   ];
 }
 
 // A one-word request whose only purpose is a fresh usage reading.
-export const codexProbeArgs = (model) => [...lockdown(model, 'low'), '-c', 'web_search="disabled"', 'Reply OK'];
+export const codexProbeArgs = (model) => ['exec', ...lockdown(model, 'low'), '-c', 'web_search="disabled"', 'Reply OK'];
 
 // Usage from the newest rate_limits line in the private home's own session log (never the owner's).
 // Windows are normalised to fiveHour / sevenDay by length; plans without a 5-hour window report only sevenDay.

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 
-export async function startCommons({ relay, port = 17781, reputation = {} }) {
+export async function startCommons({ relay, port = 17781, reputation = {}, testInstalls = [] }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-commons-'));
   const repo = path.join(root, 'repo'), stateDir = path.join(root, 'state');
   fs.mkdirSync(path.join(repo, 'corpus'), { recursive: true }); fs.mkdirSync(stateDir);
@@ -15,7 +15,7 @@ export async function startCommons({ relay, port = 17781, reputation = {} }) {
   g('init', '-q', '-b', 'main'); g('add', '-A'); g('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'seed');
   fs.writeFileSync(path.join(stateDir, 'state.json'), JSON.stringify({ applied: {}, blacklist: [], cases: [], reputation }));
   const proc = spawn(process.execPath, [path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'commons', 'service.mjs')], {
-    env: { ...process.env, COMMONS_DIR: repo, COMMONS_STATE_DIR: stateDir, RELAY_LOCAL_URL: relay, COMMONS_PORT: String(port), COMMONS_PUSH: '0', COMMONS_TICK_MS: '3000' },
+    env: { ...process.env, COMMONS_DIR: repo, COMMONS_STATE_DIR: stateDir, RELAY_LOCAL_URL: relay, COMMONS_PORT: String(port), COMMONS_PUSH: '0', COMMONS_TICK_MS: '3000', COMMONS_SYNC_MS: '400', COMMONS_TEST_INSTALLS: testInstalls.join(',') },
     stdio: ['ignore', 'ignore', 'inherit'],
   });
   const api = `http://127.0.0.1:${port}/api`;

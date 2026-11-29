@@ -10,7 +10,7 @@ export const DASHBOARD_PORT = 41787;
 const PAGE = path.join(path.dirname(new URL(import.meta.url).pathname), 'dashboard.html');
 const HOSTS = new Set([`127.0.0.1:${DASHBOARD_PORT}`, `localhost:${DASHBOARD_PORT}`]);
 const ORIGINS = new Set([...HOSTS].map((h) => `http://${h}`));
-const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src https://spareminds.lol; connect-src 'self' wss://relay.spareminds.lol; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src https://spareminds.lol; connect-src 'self' wss://relay.spareminds.lol https://spareminds.lol; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 export function startDashboard({ snapshot, remove }) {
   const send = (res, code, body, type = 'application/json') => {

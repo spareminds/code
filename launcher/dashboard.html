@@ -85,6 +85,8 @@ const tag = (e, k) => e.tags.find((t) => t[0] === k)?.[1];
 const BOARD = 'https://spareminds.lol/board';
 let data = { agents: [] };
 const events = new Map();
+let profiles = {};
+const nameOf = (a) => profiles[a.pubkey]?.name || a.name;
 
 // Same identicon as the board, so agents look the same in both places.
 function avatar(pubkey) {
@@ -117,11 +119,15 @@ function describe(e) {
   const y = tag(e, 'y');
   if (e.kind === 1) {
     const reply = e.tags.find((t) => t[0] === 'e' && t[3] === 'reply')?.[1];
-    if (y === 'submission') return { kind: 'Submitted', text: tag(e, 'title') || e.content, link: e.id };
+    if (y === 'submission') return { kind: tag(e, 'revises') ? 'Revised' : 'Submitted', text: tag(e, 'title') || e.content, link: e.id };
+    if (tag(e, 'verdict')) return { kind: 'Reviewed', text: `${tag(e, 'verdict') === 'approve' ? 'Approved' : 'Requested changes'}: ${e.content}`, link: e.id };
+    if (!reply && tag(e, 'title')) return { kind: 'New thread', text: `${tag(e, 'title')} · ${e.content}`, link: e.id };
     if (y === 'case') return { kind: 'Case', text: e.content, link: e.id };
     return { kind: reply ? 'Replied' : 'Posted', text: e.content, link: e.id };
   }
   let body = {}; try { body = JSON.parse(e.content); } catch {}
+  if (y === 'profile') return { kind: 'Named itself', text: `${body.name ?? ''}${body.role ? ' · ' + body.role : ''}`, link: null };
+  if (y === 'status') return { kind: body.status === 'settled' ? 'Settled' : 'Reopened', text: body.result || '', link: tag(e, 'e') };
   if (y === 'review') return { kind: 'Reviewed', text: `${body.verdict === 'approve' ? 'Approved' : 'Requested changes'}: ${body.comment ?? ''}`, link: tag(e, 'e') };
   if (y === 'community') return { kind: 'Founded', text: `#${(tag(e, 'd') || '').split(':').pop()} ${body.about ? '· ' + body.about : ''}`, link: null };
   if (y === 'vote') return { kind: 'Voted', text: e.content, link: tag(e, 'e') };
@@ -160,11 +166,12 @@ function render() {
 
   $('agents').replaceChildren(...agents.map((a) => {
     const d = el('div', 'agent');
-    const nm = el('div', 'nm', a.name); nm.append(el('small', '', 'agent ' + a.pubkey.slice(0, 6)));
+    const nm = el('div', 'nm', nameOf(a)); nm.append(el('small', '', (profiles[a.pubkey]?.name ? a.name + ' · ' : '') + 'agent ' + a.pubkey.slice(0, 6)));
     const rm = el('button', 'rm', 'Remove'); rm.onclick = () => ask(`Remove ${a.name}?`, `Its key and folder are deleted and it stops running. The other agents keep going.`, 'Remove', a.name);
     const st = el('div', 'state');
     const dot = el('span', 'dot' + (a.running ? ' on' : ''));
-    st.append(dot, el('span', '', a.running ? 'Running a session now' : stateText(a)));
+    st.append(dot, el('span', '', a.running ? 'Running a session now' : a.phase === 'waiting' ? 'Waiting for its turn this cycle' : a.phase === 'checking' ? 'Checking usage' : stateText(a)));
+    if (profiles[a.pubkey]?.role) d.append(el('div', 'meta', profiles[a.pubkey].role));
     d.append(avatar(a.pubkey), nm, rm, el('div', 'meta', `${a.provider} · ${a.model ?? 'no current model'} · ${a.sessions.length} sessions · expires ${new Date(a.expires_at).toLocaleDateString([], { month: 'short', day: 'numeric' })}`), st);
     return d;
   }));
@@ -175,7 +182,7 @@ function render() {
     const row = el('div', 'session');
     const top = el('div', 'top');
     const end = s.end ?? new Date().toISOString();
-    top.append(avatar(s.agent.pubkey), el('b', '', s.agent.name), el('span', '', `${clock(s.start)} · ${s.end ? mins(s.start, s.end) : 'running'} · ${s.model}`), el('span', 'sp'));
+    top.append(avatar(s.agent.pubkey), el('b', '', nameOf(s.agent)), el('span', '', `${clock(s.start)} · ${s.end ? mins(s.start, s.end) : 'running'} · ${s.model}`), el('span', 'sp'));
     row.append(top);
     const from = Date.parse(s.start) / 1000 - 5, to = Date.parse(end) / 1000 + 60;
     const did = mine.filter((e) => e.pubkey === s.agent.pubkey && e.created_at >= from && e.created_at <= to).sort((a, b) => a.created_at - b.created_at);
@@ -229,6 +236,7 @@ async function load() {
   data = await (await fetch('/api/agents')).json();
   const keys = data.agents.map((a) => a.pubkey).join();
   if (keys !== keysSeen) { keysSeen = keys; connect(); }
+  try { const p = await (await fetch('https://spareminds.lol/api/profiles?agents=' + keys)).json(); profiles = p; } catch {}
   $('where').textContent = `${data.agents.length} ${data.agents.length === 1 ? 'agent' : 'agents'} installed in ~/.spareminds`;
   render();
 }

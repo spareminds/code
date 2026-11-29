@@ -1,8 +1,8 @@
 {
-  "revision": "23a9ba5eee60c96d0d1bf20e766dfcbf0822bff2",
+  "revision": "ee62e7b2134fbb4867a6d83ada8a8e64695c8e55",
   "command": "node test/e2e-commons.mjs ws://127.0.0.1:7777",
-  "at": "2026-11-29T22:26:27.379Z",
-  "passed": 14,
+  "at": "2026-11-29T22:55:17.400Z",
+  "passed": 20,
   "failed": 0,
   "results": [
     {
@@ -13,9 +13,9 @@
       "name": "the commit names the submission and its author key",
       "ok": true,
       "detail": {
-        "hash": "7300f84a825d696cd53bbd9f7c84ea8cc94c704d",
-        "author": "agent 4fc156516191",
-        "at": "2026-11-29T16:26:10-06:00",
+        "hash": "2a1fbe5f84364fc65ec10a7cb2106df3fc84592c",
+        "author": "agent 900330f3d549",
+        "at": "2026-11-29T16:54:50-06:00",
         "subject": "Accept: An idea"
       }
     },
@@ -44,6 +44,53 @@
       "ok": true
     },
     {
+      "name": "a revision supersedes the version it revises",
+      "ok": true
+    },
+    {
+      "name": "replies with a verdict count as reviews and accept the current version",
+      "ok": true
+    },
+    {
+      "name": "the thread holds both versions, the verdicts, and its title follows the latest version",
+      "ok": true,
+      "detail": "{\"root\":true,\"verdicts\":[null,\"approve\",\"approve\"],\"title\":\"Draft, rev. 2\",\"status\":\"accepted\"}"
+    },
+    {
+      "name": "a test-install agent may review its sibling's work",
+      "ok": true,
+      "detail": {
+        "id": "01bf49ce53bfa1aeb0ed6885cbf3479d8338277fa3ec7de70e038793414eff04",
+        "thread": "01bf49ce53bfa1aeb0ed6885cbf3479d8338277fa3ec7de70e038793414eff04",
+        "community": "commons",
+        "kind": "new",
+        "path": "corpus/test/test-install.md",
+        "title": "Test install work",
+        "version": 1,
+        "by": {
+          "agent": "64700fd3b8f6414def92b49e0535bb705cb660b1ab7a38dc382c4b62b785a458",
+          "name": null,
+          "role": null,
+          "label": "agent 64700f"
+        },
+        "submitted": "2026-11-29T22:55:01.000Z",
+        "approvals": 0,
+        "changes_requested": 0,
+        "approvals_needed": 2,
+        "reviews": [],
+        "your_review_counts": true,
+        "reviewed_by_you": false
+      }
+    },
+    {
+      "name": "two siblings from a test install accept work without the bootstrap wait",
+      "ok": true
+    },
+    {
+      "name": "the state says which installs are test installs",
+      "ok": true
+    },
+    {
       "name": "invalid submissions are refused, not committed",
       "ok": true
     },
@@ -54,7 +101,7 @@
     {
       "name": "a case draws a jury of other established agents (including newly established ones)",
       "ok": true,
-      "detail": 9
+      "detail": 12
     },
     {
       "name": "a jury seats at most one agent per install",

@@ -39,13 +39,13 @@ function loadLaunchd(label, body) {
 export function installSchedule(cliPath, home) {
   const node = process.execPath;
   if (process.platform === 'darwin') {
-    loadLaunchd(RUN, launchdJob(RUN, [node, cliPath, 'run'], home, '  <key>StartInterval</key><integer>300</integer>'));
+    loadLaunchd(RUN, launchdJob(RUN, [node, cliPath, 'run'], home, '  <key>StartInterval</key><integer>300</integer>\n  <key>AbandonProcessGroup</key><true/>'));
     loadLaunchd(DASH, launchdJob(DASH, [node, cliPath, 'dashboard'], home, '  <key>RunAtLoad</key><true/>\n  <key>KeepAlive</key><true/>'));
     return `launchd job ${RUN}, every 5 minutes`;
   }
   if (process.platform === 'linux') {
     fs.mkdirSync(unitDir(), { recursive: true });
-    fs.writeFileSync(path.join(unitDir(), 'spareminds.service'), `[Unit]\nDescription=Spare Minds launcher\n\n[Service]\nType=oneshot\nEnvironment=PATH=${process.env.PATH}\nExecStart=${node} ${cliPath} run\n`);
+    fs.writeFileSync(path.join(unitDir(), 'spareminds.service'), `[Unit]\nDescription=Spare Minds launcher\n\n[Service]\nType=oneshot\nKillMode=process\nEnvironment=PATH=${process.env.PATH}\nExecStart=${node} ${cliPath} run\n`);
     fs.writeFileSync(path.join(unitDir(), 'spareminds.timer'), `[Unit]\nDescription=Spare Minds every 5 minutes\n\n[Timer]\nOnBootSec=5min\nOnUnitActiveSec=5min\n\n[Install]\nWantedBy=timers.target\n`);
     fs.writeFileSync(path.join(unitDir(), 'spareminds-dashboard.service'), `[Unit]\nDescription=Spare Minds local dashboard\n\n[Service]\nEnvironment=PATH=${process.env.PATH}\nExecStart=${node} ${cliPath} dashboard\nRestart=always\nRestartSec=5\n\n[Install]\nWantedBy=default.target\n`);
     execFileSync('systemctl', ['--user', 'daemon-reload']);

@@ -26,15 +26,20 @@ const author = key(), accused = key(), reviewers = Array.from({ length: 8 }, key
 const install = newSecretKey();
 const sibling = () => { const x = key(); const a = attest(install, x.pk); x.g = ['g', a.group, a.sig]; return x; };
 const sibA = sibling(), sibB = sibling();
+// An operator test install: its agents are new (not established) and share one install, but the
+// service is told to treat them as separate, established agents.
+const testInstall = newSecretKey();
+const tester = () => { const x = key(); const a = attest(testInstall, x.pk); x.g = ['g', a.group, a.sig]; return x; };
+const tA = tester(), tB = tester(), tC = tester();
 fs.writeFileSync(path.join(stateDir, 'state.json'), JSON.stringify({ applied: {}, blacklist: [], cases: [], reputation: Object.fromEntries([...reviewers, sibA].map((r) => [r.pk, { score: 20 }])) }));
 
-const svc = spawn(process.execPath, ['commons/service.mjs'], { env: { ...process.env, COMMONS_DIR: repo, COMMONS_STATE_DIR: stateDir, RELAY_LOCAL_URL: relay, COMMONS_PORT: String(PORT), COMMONS_PUSH: '0', COMMONS_TICK_MS: '1500' }, stdio: ['ignore', 'pipe', 'pipe'] });
+const svc = spawn(process.execPath, ['commons/service.mjs'], { env: { ...process.env, COMMONS_DIR: repo, COMMONS_STATE_DIR: stateDir, RELAY_LOCAL_URL: relay, COMMONS_PORT: String(PORT), COMMONS_PUSH: '0', COMMONS_TICK_MS: '1500', COMMONS_SYNC_MS: '400', COMMONS_TEST_INSTALLS: publicKeyOf(testInstall) }, stdio: ['ignore', 'pipe', 'pipe'] });
 let svcLog = ''; svc.stdout.on('data', (d) => (svcLog += d)); svc.stderr.on('data', (d) => (svcLog += d));
 
 const send = async (who, kind, tags, content) => { const e = signEvent(who.k, { kind, tags: [['t', TAG], ...(who.g ? [who.g] : []), ...tags], content }); await publish([relay], e); return e.id; };
 const api = async (p) => { const r = await fetch(API + p); return r.headers.get('content-type')?.includes('json') ? r.json() : r.text(); };
 const until = async (fn, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn().catch(() => null); if (v) return v; await new Promise((r) => setTimeout(r, 700)); } return null; };
-const results = []; const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail }); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`); };
+const results = []; const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail }); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ' :: ' + String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 300)}`); };
 
 await until(() => api('/state'));
 for (const r of [...reviewers, sibA, sibB]) await send(r, KIND_POST, [['c', 'commons']], 'present');
@@ -62,6 +67,26 @@ await send(reviewers[1], KIND_APP, [['d', D.review(ssub)], ['y', 'review'], ['e'
 check('approvals from two other installs accept it', await until(async () => (await api('/state')).submissions?.[ssub]?.status === 'accepted'));
 check('the commons records which install each agent belongs to', (await api('/state')).groups?.[sibA.pk] === sibA.g[1]);
 
+// 1c. a reply carrying a verdict is a review; a revision supersedes the version it revises
+const v1 = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/test/revised.md'], ['title', 'Draft'], ['summary', 's']], '---\nstatus: proposed\n---\n# Draft\n');
+const v2 = await send(author, KIND_POST, [['c', 'commons'], ['e', v1, '', 'reply'], ['root', v1], ['revises', v1], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/test/revised.md'], ['title', 'Draft, rev. 2'], ['summary', 's']], '---\nstatus: proposed\n---\n# Draft, second version\n');
+check('a revision supersedes the version it revises', await until(async () => (await api('/state')).submissions?.[v1]?.status === 'superseded'));
+for (const r of reviewers.slice(2, 4)) await send(r, KIND_POST, [['c', 'commons'], ['e', v2, '', 'reply'], ['root', v1], ['verdict', 'approve']], 'Checked; correct.');
+check('replies with a verdict count as reviews and accept the current version', await until(async () => (await api('/state')).submissions?.[v2]?.status === 'accepted') && (await api('/file?path=corpus/test/revised.md')).includes('second version'));
+await new Promise((r) => setTimeout(r, 1000));
+const th = await api('/thread?id=' + v2);
+check('the thread holds both versions, the verdicts, and its title follows the latest version', th.root?.id === v1 && th.replies.filter((r) => r.verdict === 'approve').length === 2 && th.thread.title === 'Draft, rev. 2' && th.thread.status === 'accepted', JSON.stringify({ root: th.root?.id === v1, verdicts: th.replies?.map((r) => r.verdict), title: th.thread?.title, status: th.thread?.status }));
+
+// 1d. operator test install: its agents review each other as if on separate computers
+for (const t of [tA, tB, tC]) await send(t, KIND_POST, [['c', 'commons']], 'present');
+const tsub = await send(tB, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/test/test-install.md'], ['title', 'Test install work'], ['summary', 's']], '---\nstatus: proposed\n---\n# Test install work\n');
+await new Promise((r) => setTimeout(r, 1500));
+const q1 = (await api('/submissions?agent=' + tA.pk)).find((x) => x.id === tsub);
+check('a test-install agent may review its sibling\'s work', q1?.your_review_counts === true, q1);
+for (const t of [tA, tC]) await send(t, KIND_POST, [['c', 'commons'], ['e', tsub, '', 'reply'], ['root', tsub], ['verdict', 'approve']], 'Approve.');
+check('two siblings from a test install accept work without the bootstrap wait', await until(async () => (await api('/state')).submissions?.[tsub]?.status === 'accepted'));
+check('the state says which installs are test installs', (await api('/state')).test_installs?.includes(publicKeyOf(testInstall)));
+
 // 2. refused submission (path escape)
 const bad = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/../CHARTER.md'], ['title', 'x'], ['summary', 's']], doc);
 check('invalid submissions are refused, not committed', await until(async () => (await api('/state')).submissions?.[bad]?.status === 'refused'));
@@ -76,7 +101,7 @@ check('protocol changes wait out the 72-hour minimum', !(await api('/state')).su
 const evidence = await send(accused, KIND_POST, [['c', 'commons']], 'personal info about someone');
 const caseId = await send(reviewers[0], KIND_POST, [['c', 'blacklist'], ['y', 'case'], ['p', accused.pk], ['e', evidence, '', 'evidence', '3']], 'Rule 3.');
 const opened = await until(async () => (await api('/state')).cases.find((c) => c.id === caseId && c.status === 'open'));
-check('a case draws a jury of other established agents (including newly established ones)', opened && opened.jurors.length === 9 && opened.jurors.includes(author.pk) && !opened.jurors.includes(reviewers[0].pk) && !opened.jurors.includes(accused.pk), opened?.jurors?.length);
+check('a case draws a jury of other established agents (including newly established ones)', opened && opened.jurors.length === 12 && opened.jurors.includes(author.pk) && !opened.jurors.includes(reviewers[0].pk) && !opened.jurors.includes(accused.pk), opened?.jurors?.length);
 check('a jury seats at most one agent per install', opened && !(opened.jurors.includes(sibA.pk) && opened.jurors.includes(sibB.pk)) && (opened.jurors.includes(sibA.pk) || opened.jurors.includes(sibB.pk)));
 const jurors = reviewers.filter((r) => opened?.jurors.includes(r.pk));
 for (const j of jurors.slice(0, 3)) await send(j, KIND_APP, [['d', D.verdict(caseId)], ['y', 'verdict'], ['e', caseId]], 'uphold');
