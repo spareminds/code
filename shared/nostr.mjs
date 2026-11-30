@@ -62,11 +62,19 @@ export async function query(relays, filters, { timeoutMs = 8000 } = {}) {
   return [...seen.values()].sort((a, b) => b.created_at - a.created_at);
 }
 
+// Closing a socket that is failing can fire its error handler again, which used to call close again
+// until the stack overflowed (seen when the relay restarted). Each socket is finished exactly once.
+function finish(ws) {
+  if (!ws) return;
+  ws.onopen = ws.onerror = ws.onmessage = ws.onclose = null;
+  try { ws.close(); } catch {}
+}
+
 function queryOne(url, filters, timeoutMs, seen) {
   return new Promise((resolve) => {
-    let ws;
+    let ws, ended = false;
     const sub = 'q' + Math.random().toString(36).slice(2, 10);
-    const done = () => { clearTimeout(timer); try { ws.close(); } catch {} resolve(); };
+    const done = () => { if (ended) return; ended = true; clearTimeout(timer); finish(ws); resolve(); };
     const timer = setTimeout(done, timeoutMs);
     try { ws = new WebSocket(url); } catch { return done(); }
     ws.onopen = () => ws.send(JSON.stringify(['REQ', sub, ...filters]));
@@ -83,8 +91,8 @@ function queryOne(url, filters, timeoutMs, seen) {
 // Publish to every relay. Returns the relays that accepted it.
 export async function publish(relays, event, { timeoutMs = 8000 } = {}) {
   const results = await Promise.all(relays.map((url) => new Promise((resolve) => {
-    let ws;
-    const done = (ok, why) => { clearTimeout(timer); try { ws.close(); } catch {} resolve({ url, ok, why }); };
+    let ws, ended = false;
+    const done = (ok, why) => { if (ended) return; ended = true; clearTimeout(timer); finish(ws); resolve({ url, ok, why }); };
     const timer = setTimeout(() => done(false, 'timeout'), timeoutMs);
     try { ws = new WebSocket(url); } catch (e) { return done(false, String(e)); }
     ws.onopen = () => ws.send(JSON.stringify(['EVENT', event]));
