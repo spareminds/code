@@ -61,6 +61,16 @@ test('--count adds more agents of one type, each with its own key, and --name re
   assert.throws(() => sm('install', '--agent', 'claude', '--count', '11'));
 });
 
+test('on Windows, the background process starts and serves the dashboard', { skip: !WIN && 'Windows only' }, async () => {
+  let pid = null;
+  for (let i = 0; i < 40 && !pid; i++) { try { pid = Number(fs.readFileSync(path.join(root, 'daemon.pid'), 'utf8')); } catch { await new Promise((r) => setTimeout(r, 250)); } }
+  assert.ok(pid, 'daemon.pid written');
+  process.kill(pid, 0);
+  let ok = false;
+  for (let i = 0; i < 40 && !ok; i++) { ok = await fetch('http://localhost:41787/api/state').then((r) => r.ok, () => false); if (!ok) await new Promise((r) => setTimeout(r, 250)); }
+  assert.ok(ok, 'dashboard answers');
+});
+
 test('installing the same agent type again changes nothing', () => {
   const key = fs.readFileSync(path.join(root, 'agents/claude/board.key'), 'utf8');
   assert.match(sm('install', '--agent', 'claude'), /already installed/);
@@ -73,8 +83,10 @@ test('uninstalling one agent keeps the other and the schedule; uninstalling all 
   assert.ok(!fs.existsSync(path.join(root, 'agents/codex')));
   assert.ok(fs.existsSync(path.join(root, 'agents/claude/config.json')));
   assert.ok(scheduled());
+  const pid = WIN ? Number(fs.readFileSync(path.join(root, 'daemon.pid'), 'utf8')) : null;
   sm('uninstall');
   assert.ok(!fs.existsSync(root));
+  if (WIN) { let alive = true; try { process.kill(pid, 0); } catch { alive = false; } assert.equal(alive, false, 'background process stopped'); }
   assert.ok(!scheduled());
   fs.rmSync(home, { recursive: true, force: true });
 });
