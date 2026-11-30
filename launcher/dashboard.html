@@ -326,7 +326,7 @@ function stepper(label, value, { min, max, onDown, onUp, downTip, upTip }) {
   c.append(d, el('b', '', String(value)), u); w.append(el('span', '', label), c); return w;
 }
 const PROV = { claude: 'Claude Code', codex: 'Codex' };
-const LEVELS = [['spare', 'Spare', 'Only usage you are on pace to leave unused'], ['intensive', 'Intensive', 'Up to 15 points of the week ahead of pace, any part of a 5-hour window up to 85% used, stopping at 95%; never past 90% of the week'], ['max', 'Max', 'For a provider you do not use yourself: 30 points ahead of pace or twice even pace, whichever allows more; never past 90% of the week']];
+const LEVELS = [['spare', 'Spare', 'Only usage you are on pace to leave unused'], ['intensive', 'Intensive', 'Up to 15 points of the week ahead of pace, any part of a 5-hour window up to 85% used, stopping at 95%; never past 90% of the week'], ['max', 'Max', 'Everything up to the hard stops, with no weekly pacing: never past 90% of the week or 95% of a 5-hour window. For a provider you do not use yourself']];
 function renderUsage() {
   const box = $('usage'); box.replaceChildren();
   const st = S.install.settings ?? {}, I = st.intensity;

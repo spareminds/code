@@ -79,15 +79,14 @@ test('intensive runs ahead of pace within its hard stops, then the default retur
   assert.match(usageGate({ sevenDay: week(3 / 168, 0.03) }), /weekly/);
 });
 
-test('max allows twice even pace or a 30-point lead, still stopping at 90%', () => {
+test('max uses everything up to the 90% weekly stop, with no pacing', () => {
   const saved = { ...GATE };
   try {
     Object.assign(GATE, MAX);
     assert.equal(usageGate({ sevenDay: week(10 / 168, 0.21) }), null);
-    assert.equal(usageGate({ sevenDay: week(0.4, 0.75) }), null);
-    assert.match(usageGate({ sevenDay: week(0.2, 0.5) }), /weekly/);
-    assert.match(usageGate({ sevenDay: week(0.6, 0.9) }), /90% stop/);
-    const next = nextCheckAt({ sevenDay: week(0.2, 0.5) });
-    assert.ok(next > now && next < now + 0.06 * 7 * 86400);
+    assert.equal(usageGate({ sevenDay: week(0.09, 0.39) }), null);
+    assert.equal(usageGate({ sevenDay: week(0.05, 0.89) }), null);
+    assert.match(usageGate({ sevenDay: week(0.2, 0.9) }), /90% stop/);
+    assert.ok(nextCheckAt({ sevenDay: week(0.2, 0.9) }) > now);
   } finally { Object.assign(GATE, saved); }
 });

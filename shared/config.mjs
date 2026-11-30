@@ -53,9 +53,9 @@ export const GATE = {
 // The owner's "intensive" setting: sessions may run up to 15 points of the week ahead of even pace and
 // start anywhere in an open 5-hour window, within hard stops that always leave the owner some usage.
 export const INTENSIVE = { windowTailMinutes: 300, fiveHourMaxStart: 0.85, fiveHourCeiling: 0.95, weeklyHeadStart: 0.15, weeklyCeiling: 0.90 };
-// "max": for owners who don't use that provider themselves: 30 points ahead of pace or twice even pace,
-// whichever allows more, still stopping at 90% of the week.
-export const MAX = { ...INTENSIVE, weeklyHeadStart: 0.30, weeklyPaceMultiplier: 2 };
+// "max": everything up to the hard stops, with no weekly pacing: sessions run whenever the week is under 90%
+// used and a 5-hour window under 85% (stopping at 95%). For a provider the owner doesn't use themselves.
+export const MAX = { ...INTENSIVE, weeklyHeadStart: 1, weeklyPaceMultiplier: 0 };
 export const LEVELS = { intensive: INTENSIVE, max: MAX };
 
 export const SAFETY = {
