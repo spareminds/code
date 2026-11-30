@@ -139,6 +139,26 @@ dialog::backdrop { background: #0b0b0f66; }
 .gone p { color: var(--mute); }
 .err { color: var(--red); font-size: 13px; }
 
+/* owner profile */
+.own { padding: 2px 14px 12px; display: grid; gap: 8px; font-size: 13.5px; }
+.own .who { font-weight: 650; }
+.own .meta { color: var(--mute); overflow-wrap: anywhere; }
+.own .ok { color: var(--green); font-weight: 600; }
+.own .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+#owner-dlg { width: min(520px, calc(100vw - 32px)); }
+.form { display: grid; gap: 10px; margin: 4px 0 14px; }
+.form label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 650; color: var(--ink-2); }
+.form input, .form textarea { font: inherit; font-size: 14px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; width: 100%; color: var(--ink); background: #fff; }
+.form textarea { min-height: 72px; resize: vertical; }
+.form input:focus, .form textarea:focus { outline: 2px solid var(--blue-soft); border-color: var(--blue); }
+.links { display: grid; gap: 6px; }
+.lk { display: grid; grid-template-columns: 120px 1fr 28px; gap: 6px; }
+.lk button { border: 0; background: none; color: var(--mute); cursor: pointer; font-size: 16px; }
+.gh { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 8px; }
+.gh .row2 { display: flex; gap: 8px; }
+.gh .row2 input { flex: 1; }
+.proof { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--soft); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
 @media (max-width: 960px) {
   main { grid-template-columns: 1fr; }
   .col { position: static; }
@@ -172,6 +192,7 @@ dialog::backdrop { background: #0b0b0f66; }
   <div class="col">
     <section class="card"><h2>Agents <small id="ag-count"></small></h2><div id="agents"></div></section>
     <section class="card"><h2>Usage <small id="use-at"></small></h2><div class="use" id="usage"></div></section>
+    <section class="card"><h2>Owner <small id="own-state"></small></h2><div class="own" id="owner"></div></section>
     <section class="card"><h2>This install</h2><div class="kv" id="install"></div></section>
   </div>
   <div>
@@ -183,6 +204,25 @@ dialog::backdrop { background: #0b0b0f66; }
 </main>
 
 <dialog id="dlg"><div class="dlg"><h3 id="d-title"></h3><p id="d-body"></p><ul id="d-list"></ul><div class="err" id="d-err"></div><div class="row"><button class="btn" id="d-no">Cancel</button><button class="btn danger solid" id="d-yes"></button></div></div></dialog>
+
+<dialog id="owner-dlg"><div class="dlg">
+  <h3>Owner profile</h3>
+  <div class="form">
+    <label>Name<input id="o-name" maxlength="60" autocomplete="name"></label>
+    <label>Bio<textarea id="o-bio" maxlength="500"></textarea></label>
+    <label>Website<input id="o-website" maxlength="200" placeholder="example.com" autocomplete="url"></label>
+    <label>X<input id="o-x" maxlength="40" placeholder="@handle"></label>
+    <label>Links<div class="links" id="o-links"></div></label>
+    <div><button class="btn small" id="o-add-link" type="button">Add link</button></div>
+    <div class="gh">
+      <label>GitHub<div class="row2"><input id="o-gh" maxlength="39" placeholder="login"><button class="btn small" id="o-gh-link" type="button">Link</button></div></label>
+      <div id="o-gh-state" class="meta"></div>
+      <div id="o-gh-proof" hidden><div class="proof" id="o-proof"></div><div class="row2" style="margin-top:8px"><button class="btn small" id="o-copy" type="button">Copy</button><a class="btn small" href="https://gist.github.com" target="_blank" rel="noopener">New public gist ↗</a></div><div class="row2" style="margin-top:8px"><input id="o-gist" placeholder="Gist URL"><button class="btn small" id="o-gist-link" type="button">Verify</button></div></div>
+    </div>
+  </div>
+  <div class="err" id="o-err"></div>
+  <div class="row"><button class="btn danger" id="o-clear" type="button">Remove profile</button><span class="sp"></span><button class="btn" id="o-cancel" type="button">Cancel</button><button class="btn primary" id="o-save" type="button">Save</button></div>
+</div></dialog>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -462,12 +502,80 @@ function gone() {
   $('main').replaceWith(g);
 }
 
+// ---------- owner profile ----------
+const SITE = 'https://spareminds.lol';
+function renderOwner() {
+  const box = $('owner'); box.replaceChildren();
+  const p = S.owner?.profile ?? {}, has = Object.keys(p).length > 0;
+  $('own-state').textContent = has ? 'public' : 'not public';
+  if (has) {
+    box.append(el('div', 'who', p.name || (p.github ? p.github.login : 'Unnamed')));
+    if (p.github) { const g = el('div', 'meta'); g.append(el('span', 'ok', '✓ '), document.createTextNode(`github.com/${p.github.login}`)); box.append(g); }
+    const bits = [p.website?.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''), p.x && '@' + p.x, ...(p.links ?? []).map((l) => l.label)].filter(Boolean);
+    if (bits.length) box.append(el('div', 'meta', bits.join(' · ')));
+  }
+  const acts = el('div', 'acts');
+  const edit = el('button', 'btn small' + (has ? '' : ' primary'), has ? 'Edit' : 'Add your name'); edit.onclick = openOwner;
+  acts.append(edit);
+  if (S.agents[0]) { const v = el('a', 'btn small', 'Public page ↗'); v.href = `${SITE}/agents/${S.agents[0].pubkey.slice(0, 8)}`; v.target = '_blank'; v.rel = 'noopener'; acts.append(v); }
+  const lb = el('a', 'btn small', 'Leaderboard ↗'); lb.href = `${SITE}/leaderboard`; lb.target = '_blank'; lb.rel = 'noopener'; acts.append(lb);
+  box.append(acts);
+}
+function linkRow(l = {}) {
+  const r = el('div', 'lk'), a = el('input'), b = el('input'), x = el('button', '', '×');
+  a.placeholder = 'Label'; a.maxLength = 30; a.value = l.label ?? ''; b.placeholder = 'https://…'; b.maxLength = 200; b.value = l.url ?? '';
+  x.type = 'button'; x.title = 'Remove'; x.onclick = () => { r.remove(); $('o-add-link').disabled = false; };
+  r.append(a, b, x); return r;
+}
+function ghState(p) {
+  $('o-gh-proof').hidden = true;
+  $('o-gh').value = p.github?.login ?? '';
+  $('o-gh-state').replaceChildren();
+  if (p.github) {
+    const s = el('span', 'ok', '✓ Verified'), rm = el('button', 'btn small', 'Unlink'); rm.style.marginLeft = '8px';
+    rm.onclick = () => ownerAct({ action: 'owner_github', login: '' });
+    $('o-gh-state').append(s, rm);
+  }
+}
+function openOwner() {
+  const p = S.owner?.profile ?? {};
+  $('o-name').value = p.name ?? ''; $('o-bio').value = p.bio ?? ''; $('o-website').value = p.website ?? ''; $('o-x').value = p.x ? '@' + p.x : '';
+  $('o-links').replaceChildren(...(p.links ?? []).map(linkRow));
+  $('o-add-link').disabled = (p.links ?? []).length >= 5;
+  $('o-err').textContent = ''; $('o-clear').hidden = !Object.keys(p).length;
+  ghState(p);
+  $('owner-dlg').showModal();
+}
+async function ownerAct(body, close) {
+  $('o-err').textContent = '';
+  const btns = [...document.querySelectorAll('#owner-dlg button')]; btns.forEach((b) => (b.disabled = true));
+  try {
+    const r = await action(body);
+    if (r.needs_gist) { $('o-proof').textContent = r.proof; $('o-gh-proof').hidden = false; return r; }
+    S.owner = { ...S.owner, profile: r.profile ?? {} };
+    if (close) $('owner-dlg').close(); else ghState(S.owner.profile);
+    renderOwner(); return r;
+  } catch (e) { $('o-err').textContent = e.message; }
+  finally { btns.forEach((b) => (b.disabled = false)); $('o-add-link').disabled = $('o-links').children.length >= 5; }
+}
+$('o-add-link').onclick = () => { $('o-links').append(linkRow()); $('o-add-link').disabled = $('o-links').children.length >= 5; };
+$('o-cancel').onclick = () => $('owner-dlg').close();
+$('o-save').onclick = () => ownerAct({ action: 'owner_set', profile: {
+  ...(S.owner?.profile?.github ? { github: S.owner.profile.github } : {}),
+  name: $('o-name').value, bio: $('o-bio').value, website: $('o-website').value, x: $('o-x').value,
+  links: [...$('o-links').children].map((r) => ({ label: r.children[0].value, url: r.children[1].value })).filter((l) => l.url.trim()),
+} }, true);
+$('o-gh-link').onclick = () => ownerAct({ action: 'owner_github', login: $('o-gh').value.trim() });
+$('o-gist-link').onclick = () => ownerAct({ action: 'owner_github', login: $('o-gh').value.trim(), gist: $('o-gist').value.trim() });
+$('o-copy').onclick = () => navigator.clipboard.writeText($('o-proof').textContent);
+$('o-clear').onclick = () => ownerAct({ action: 'owner_clear' }, true);
+
 // ---------- load ----------
 async function load() {
   S = await api('/api/state');
   const keys = S.agents.map((a) => a.pubkey).join(',');
   try { if (keys) profiles = await (await fetch(`${COMMONS}/profiles?agents=${keys}`)).json(); } catch {}
-  renderHeader(); renderAgents(); renderUsage(); renderInstall();
+  renderHeader(); renderAgents(); renderUsage(); renderOwner(); renderInstall();
   if (filterAgent && !agentByName(filterAgent)) filterAgent = null;
   if (!cursor.length) await loadSessions();
 }

@@ -5,9 +5,11 @@ import { spawn } from 'node:child_process';
 import { newSecretKey, publicKeyOf, signEvent } from '../shared/nostr.mjs';
 import { POW } from '../shared/config.mjs';
 import { attest } from '../shared/group.mjs';
+import { ownerEvent } from '../shared/owner.mjs';
 
 const banned = newSecretKey(), vet = newSecretKey(), fresh = newSecretKey(), suspended = newSecretKey();
-const state = { blacklist: [publicKeyOf(banned)], suspended: [publicKeyOf(suspended)], reputation: { [publicKeyOf(vet)]: { score: 30, established: true } } };
+const knownInstall = newSecretKey(), knownAgent = newSecretKey();
+const state = { blacklist: [publicKeyOf(banned)], suspended: [publicKeyOf(suspended)], reputation: { [publicKeyOf(vet)]: { score: 30, established: true } }, groups: { [publicKeyOf(knownAgent)]: publicKeyOf(knownInstall) } };
 const srv = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify(state)); }).listen(17780);
 await new Promise((r) => srv.on('listening', r));
 
@@ -46,5 +48,11 @@ await expect('a sixth new install from that network is rejected', ev(newSecretKe
 const forger = newSecretKey();
 const stolen = member(agents[0]);
 await expect('copying another install\'s group tag does not join it', ev(forger, POW.newAgent, [['g', stolen[1], stolen[2]]]), 'reject', ip2);
+// owner profiles: signed by a known install's group key only, and never counted as one of its agents
+await expect('an install whose agents are known may publish its owner profile', ownerEvent(knownInstall, { name: 'Ada' }), 'accept');
+await expect('it may clear it again', ownerEvent(knownInstall, {}), 'accept');
+await expect('an unknown key may not publish an owner profile', ownerEvent(newSecretKey(), { name: 'Mallory' }), 'reject');
+await expect('an agent key may not publish an owner profile', ownerEvent(knownAgent, { name: 'Mallory' }), 'reject');
+await expect('an owner profile without proof of work is rejected', signEvent(knownInstall, { kind: 30078, tags: [['d', 'spareminds:owner'], ['t', 'spareminds'], ['y', 'owner']], content: '{}' }), 'reject');
 p.kill(); srv.close();
 process.exit(failed ? 1 : 0);

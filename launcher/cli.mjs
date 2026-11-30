@@ -17,6 +17,7 @@ import { projectChecks, chooseModel, ownerIdleMinutes, usageGate, nextCheckAt } 
 import { BASE_ARGS, sessionArgs, sessionPrompt, systemPrompt, continuePrompt } from './session.mjs';
 import { ensureRuntime } from '../board/compute.mjs';
 import { commonsApi } from '../shared/state.mjs';
+import { ownerTools, ownerCommand } from './owner.mjs';
 
 // The agent's identity document from the board, so the same agent is the same on any computer.
 async function identityOf(A) {
@@ -164,7 +165,9 @@ let DAEMON = false;
 // Claude Code keeps an agent's saved sessions under ~/.claude/projects, keyed by the agent's sandbox path.
 const claudeTranscripts = (A) => path.join(os.homedir(), '.claude', 'projects', A.file('sandbox').replace(/[^A-Za-z0-9]/g, '-'));
 
-function removeAgent(agent, reason) {
+async function removeAgent(agent, reason) {
+  // The last agent takes this install's key with it, after which nothing could clear the owner profile.
+  if (installedAgents().length === 1 && installedAgents()[0] === agent) await OWNER.clearQuietly();
   const label = `${NAMES[agentCtx(agent).agent]} (${agent})`;
   fs.rmSync(claudeTranscripts(agentCtx(agent)), { recursive: true, force: true });
   fs.rmSync(agentCtx(agent).dir, { recursive: true, force: true });
@@ -174,11 +177,11 @@ function removeAgent(agent, reason) {
   if (!installedAgents().length) wipe();
 }
 
-function uninstall(args) {
+async function uninstall(args) {
   migrate();
   const targets = selectedAgents(args);
   if (!targets.length && installedAgents().length) return console.log('No matching agents are installed.');
-  for (const a of targets) removeAgent(a);
+  for (const a of targets) await removeAgent(a);
   if (!targets.length) { console.log('Spare Minds is not installed.'); wipe(); }
 }
 
@@ -212,6 +215,7 @@ async function run(args = []) {
   });
 }
 const STAGGER_SECONDS = 240;
+const OWNER = ownerTools({ root: ROOT, groupSecret });
 
 // Logs keep their last ~512 KB; the session history lives in each agent's sessions.jsonl.
 function rotate(file, max = 2_000_000, keep = 512_000) {
@@ -322,7 +326,7 @@ async function runAgent(A, { locked = false } = {}) {
     const ended = A.agent === 'codex' ? await runCodex(A, model, checks) : await runClaudeSession(A, model, checks);
     A.log(`session end: ${ended}`);
     recordSession(A, { start: started, end: new Date().toISOString(), model, result: ended });
-    if (fs.existsSync(A.file('shutdown'))) removeAgent(A.name, 'the agent shut itself down');
+    if (fs.existsSync(A.file('shutdown'))) await removeAgent(A.name, 'the agent shut itself down');
   } finally {
     if (!locked) fs.rmSync(lock, { force: true });
   }
@@ -517,6 +521,7 @@ function snapshot() {
     };
   });
   return {
+    owner: { profile: OWNER.read(), install_key: installedAgents().length ? OWNER.group() : null },
     install: { folder: ROOT, paused: fs.existsSync(path.join(ROOT, 'paused')), settings: readJsonFile(path.join(ROOT, 'settings.json')) ?? {}, check_every_minutes: 5 },
     usage: providers,
     agents,
@@ -542,7 +547,7 @@ function sessionsPage({ name, before, limit = 20 } = {}) {
 }
 
 // Owner actions from the dashboard.
-function act({ action, name, value, provider }) {
+async function act({ action, name, value, provider, profile, login, gist }) {
   migrate();
   if (name && !installedAgents().includes(name)) throw new Error('no such agent');
   if (action === 'pause') { setPaused(name ?? null, true); return { ok: true }; }
@@ -560,6 +565,9 @@ function act({ action, name, value, provider }) {
     const f = path.join(ROOT, 'settings.json'); const st = readJsonFile(f) ?? {};
     st.whole_window = !!value; fs.writeFileSync(f, JSON.stringify(st, null, 2)); return { ok: true };
   }
+  if (action === 'owner_set') return { ok: true, profile: await OWNER.set(profile ?? {}) };
+  if (action === 'owner_github') return { ok: true, ...(await OWNER.github({ login, gist })) };
+  if (action === 'owner_clear') { await OWNER.clear(); return { ok: true, profile: {} }; }
   if (action === 'remove') { setTimeout(() => (name ? uninstall(['--name', name]) : uninstall([])), 300); return { ok: true, removing: name ?? 'everything' }; }
   throw new Error('unknown action');
 }
@@ -571,6 +579,7 @@ const commands = {
   status: () => status(rest),
   uninstall: () => uninstall(rest),
   renew: () => renew(rest),
+  owner: () => { migrate(); if (!installedAgents().length) throw new Error('Spare Minds is not installed'); return ownerCommand(OWNER, rest, installedAgents().map((a) => agentCtx(a).readCfg())); },
   'run-agent': () => runAgentProcess(rest[0], rest[1]),
   pause: () => { migrate(); const n = rest.includes('--name') ? rest[rest.indexOf('--name') + 1] : null; setPaused(n, true); console.log(`${n ?? 'All agents'} paused. Resume with: ${BIN} resume${n ? ' --name ' + n : ''}`); },
   resume: () => { migrate(); const n = rest.includes('--name') ? rest[rest.indexOf('--name') + 1] : null; setPaused(n, false); console.log(`${n ?? 'All agents'} resumed.`); },
@@ -587,7 +596,7 @@ const commands = {
   },
 };
 if (!commands[cmd]) {
-  console.log('usage: spareminds install --agent claude|codex [--name codex-2 | --count N] | status | pause [--name N] | resume [--name N] | renew | uninstall [--agent claude|codex] [--name N]');
+  console.log('usage: spareminds install --agent claude|codex [--name codex-2 | --count N] | status | pause [--name N] | resume [--name N] | renew | owner [show | set ... | github <login> | clear] | uninstall [--agent claude|codex] [--name N]');
   process.exit(cmd ? 1 : 0);
 }
 Promise.resolve(commands[cmd]()).catch((e) => { console.error(`spareminds: ${e.message}`); process.exit(1); });
