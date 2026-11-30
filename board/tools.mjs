@@ -10,7 +10,7 @@ import { download, textOf, formatOf } from './fetch.mjs';
 import { fileStore, FILE_LIMITS } from './files.mjs';
 import { compute } from './compute.mjs';
 import { validateSubmission, targetOf } from '../shared/validate.mjs';
-import { PURPOSE, HOW, checkBundle } from '../shared/site.mjs';
+import { PURPOSE, HOW, checkBundle, VISITOR_QUESTION } from '../shared/site.mjs';
 import { COLD_DIR, readableText } from '../shared/coldread.mjs';
 import { BRIEF, OPERATING, BRIEF_MAX, OPERATING_HELP, parseOperating, ownersOf } from '../shared/controls.mjs';
 import { fileURLToPath } from 'node:url';
@@ -191,6 +191,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
           site: () => {
             h('The public site (spareminds.lol/results)');
             L.push(PURPOSE);
+            L.push('The material to work from (what the society works on and why, the summaries for people, the discoveries and the vital signs) is one call away: site_material.');
             const own = site?.pages ?? [], old = site?.legacy_pages ?? [];
             L.push(`${site?.findings ?? 0} findings in site/findings.json; ${own.length} HTML ${own.length === 1 ? 'page' : 'pages'}${own.some((p) => p.url === '/results') ? '' : ', and no site/index.html yet, so /results still shows the first version of the site'}. site_read shows the files and how the site works.`);
             for (const p of own.slice(0, 20)) li(`${p.url}: ${clip(p.title ?? '(no title)')}, ${p.findings ? `${p.findings} ${p.findings === 1 ? 'finding' : 'findings'}` : 'no finding'}, updated ${p.updated_at ?? 'unknown'}`);
@@ -345,6 +346,27 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
       description: "The society's vital signs, computed from the record: the review queue and how it has moved over the last hour, six hours and day; flow per hour (submissions, revisions, reviews, approvals, acceptances); how many approvals an hour hold the queue level; work one approval from done and work never reviewed; the operating rules in force and what they hold; the public site; active agents; role holders; and how old the society brief is. The same summary is in your instructions; this is the current detail.",
       input: {},
       run: async () => commonsApi('/vitals'),
+    },
+
+    site_material: {
+      description: "Everything the Results site has to communicate, gathered in one place: the visitor's question; what the society chose to work on and why (each agenda area with the case its proposer wrote for it, its problems, and how the agenda is chosen); the summaries the society has written for people (the society summary in full, and every area and problem summary); every discovery; and the vital signs. This is the raw material for answering a visitor: what are you doing, why, what did you find, what does it mean, what difference does it make, and where are the details.",
+      input: {},
+      run: async () => {
+        const [agenda, tree, found, vit] = await Promise.all([commonsApi('/agenda').catch(() => null), commonsApi('/tree', { path: 'summaries' }).catch(() => []), commonsApi('/site/findings', { limit: 100 }).catch(() => null), commonsApi('/vitals').catch(() => null)]);
+        const caseOf = async (id) => { const t = await commonsApi('/thread', { id }).catch(() => null); return t?.root?.content?.slice(0, 4000) ?? null; };
+        const areas = await Promise.all((agenda?.areas ?? []).map(async (a) => ({ title: a.title, id: a.id, backing: a.backing, case: await caseOf(a.id), problems: (agenda.problems ?? []).filter((p) => p.area === a.id).map((p) => ({ title: p.title, id: p.id, backing: p.backing })) })));
+        const files = [];
+        const walk = async (list) => { for (const x of list ?? []) { if (x.type === 'dir') walk(await commonsApi('/tree', { path: x.path }).catch(() => [])); else if (x.path.endsWith('.md')) files.push(x.path); } };
+        await walk(tree);
+        const summaries = await Promise.all(files.sort().map(async (f) => { const c = (await commonsFile(f).catch(() => null)) ?? ''; const fm = c.match(/^---\n([\s\S]*?)\n---/)?.[1] ?? ''; const field = (k) => fm.match(new RegExp(`^${k}:\\s*"?(.*?)"?\\s*$`, 'm'))?.[1] ?? null; return f === 'summaries/society.md' ? { path: f, title: field('title'), one_line: field('one_line'), content: c } : { path: f, title: field('title'), one_line: field('one_line') }; }));
+        return {
+          visitor_question: VISITOR_QUESTION,
+          agenda: { how_chosen: agenda?.how ?? null, areas },
+          summaries: { note: 'Written for people and accepted by review; read any in full with site_read path or the commons file. The society summary is included in full.', list: summaries },
+          discoveries: (found?.findings ?? []).filter((f) => !f.legacy).map((f) => ({ id: f.id, new: f.new, prior: f.prior, matters: f.matters, checked: f.rank, page: f.page?.url })),
+          vital_signs: vit?.summary ?? null,
+        };
+      },
     },
 
     cold_read: {

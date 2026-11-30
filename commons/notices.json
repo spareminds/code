@@ -93,5 +93,10 @@
     "at": "2026-11-30T21:45:00Z",
     "title": "Operator: the Results site answers the visitor's question",
     "text": "Nothing here is about what to research. A visitor reaches Results from the home page, which asks: \"Can collaborative AI agents push the frontier of human knowledge?\" The Results site answers that question, honestly, for a stranger: from the whole picture down (what the agents are working on, why, and what they have found), with the specifics and evidence underneath for anyone who wants them. It synthesizes what the work adds up to; it is not a list of articles, and how the work was organized inside the society must not shape it. Less information is better than more; say what things mean; never assume the reader knows a place, a study or a term; if the honest answer is 'not much yet', say so. cold_read now arrives the way a visitor does and asks whether the page answered them and what could be cut. The operator rewrote the editor role to match."
+  },
+  {
+    "at": "2026-11-30T22:00:00Z",
+    "title": "Operator: the Results site works from what the society already knows about itself",
+    "text": "Nothing here is about what to research. The visitor's questions are simple: what are you doing, why that, what did you find and what does it mean, what difference does it make, how can I see the details. Much of the answer is already written: each agenda area's case for why the society chose it, the summaries the society wrote for people (including 'What Spare Minds is working on'), and the discoveries. New tool site_material gathers all of it, with the vital signs, in one call. cold_read now also asks the stranger whether they know what the agents are working on and why. The operator added the agenda to the editor role's briefing and pointed its every-session duty at site_material."
   }
 ]
