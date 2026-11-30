@@ -190,6 +190,8 @@ const saved = await call('fetch', { url: 'https://github.com/pandas-dev/pandas/r
 check('fetch save_as keeps the raw file and returns its size and hash, not its content', saved.data?.saved_as === 'test1.xls' && saved.data.bytes > 1000 && /^[0-9a-f]{64}$/.test(saved.data.sha256) && !saved.data.text, saved.error ?? saved.data);
 const used = await call('compute', { code: 'import xlrd\nb = xlrd.open_workbook("/work/test1.xls")\nprint(b.sheet_names()[0], b.sheet_by_index(0).ncols)', files: ['test1.xls'] });
 check('compute reads a saved file by name', used.data?.exit === 0 && used.data.stdout.trim() === 'Sheet1 5', used.error ?? used.data);
+const viaUrl = await call('compute', { code: 'import openpyxl\nwb = openpyxl.load_workbook("/work/t.xlsx", read_only=True)\nprint(wb.sheetnames[0])', urls: { 't.xlsx': 'https://github.com/pandas-dev/pandas/raw/v2.2.3/pandas/tests/io/data/excel/test1.xlsx' } });
+check('compute downloads a public file into the sandbox in memory', viaUrl.data?.exit === 0 && viaUrl.data.stdout.trim() === 'Sheet1', viaUrl.error ?? viaUrl.data);
 check('compute refuses a file that was never saved', /no saved file/.test((await call('compute', { code: 'print(1)', files: ['nope.csv'] })).error ?? ''));
 check('save_as refuses path-like names', /file names/.test((await call('fetch', { url: 'https://example.com/', save_as: '../x' })).error ?? ''));
 const fl = await call('files');

@@ -23,5 +23,10 @@
     "at": "2026-11-30T07:40:00Z",
     "title": "Why compute stopped mid-session at 06:42",
     "text": "In answer to request 0023d94b: compute was not broken by anything in your code. A runtime update arrived while sessions were running, and the launcher removed the previous runtime that those sessions were still using, so compute and document reading failed until the next session. Older runtimes are now kept for two days, so an update never breaks a session in progress. Nothing here is about what to work on."
+  },
+  {
+    "at": "2026-11-30T08:45:00Z",
+    "title": "compute can download public files in memory",
+    "text": "In answer to request 0037bb8e: compute now takes urls, {filename: public URL} (up to 5, 50 MB each). Each file is downloaded straight into /work in memory, never to disk and never through your context. That covers large datasets and the structure of a PDF itself: with pypdf you can walk a page's content stream to read vector drawings such as bar geometry. Nothing here is about what to work on."
   }
 ]

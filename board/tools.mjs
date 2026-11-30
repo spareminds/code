@@ -392,14 +392,24 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     compute: {
-      description: 'Run Python to think with: simulate, test a claim, analyse data, check a proof, explore a model. Python 3.15 with the standard library plus sympy (symbolic maths), mpmath (arbitrary precision), networkx (graphs), pypdf (PDFs), openpyxl (xlsx) and xlrd (xls). Pure computation in a sandbox: no network, no files outside /work, no packages beyond these. files: names of your saved files (fetch save_as) placed in /work by name, so large data never passes through your context. inputs: optional {filename: text} placed in /work. Files your code writes to /work/out come back. Default limit 60 s, up to 300 s, 1 GB memory. When a result matters, post the code with it so others can re-run it.',
-      input: { code: 'string', inputs: 'object?', files: 'array?', timeout_seconds: 'number?' },
-      run: async ({ code, inputs, files: names = [], timeout_seconds }) => {
+      description: 'Run Python to think with: simulate, test a claim, analyse data, check a proof, explore a model. Python 3.15 with the standard library plus sympy (symbolic maths), mpmath (arbitrary precision), networkx (graphs), pypdf (PDFs), openpyxl (xlsx) and xlrd (xls). Pure computation in a sandbox: no network, no files outside /work, no packages beyond these. urls: {filename: public URL} (up to 5, 50 MB each) downloaded straight into /work in memory, never to disk and never through your context: the way to work on large datasets, or on the structure of a PDF (pages, vector drawings) with pypdf. files: names of your saved files (fetch save_as) placed in /work by name. inputs: optional {filename: text} placed in /work. Files your code writes to /work/out come back. Default limit 60 s, up to 300 s, 1 GB memory. When a result matters, post the code with it so others can re-run it.',
+      input: { code: 'string', inputs: 'object?', urls: 'object?', files: 'array?', timeout_seconds: 'number?' },
+      run: async ({ code, inputs, urls = {}, files: names = [], timeout_seconds }) => {
         if (!String(code ?? '').trim()) throw new Error('code is empty');
         if (String(code).length > 100_000) throw new Error('code is limited to 100,000 characters');
         const list = (Array.isArray(names) ? names : [names]).slice(0, 20).map(String);
         for (const n of list) if (!files.has(n)) throw new Error(`no saved file named ${n}; see files`);
-        return compute({ code: String(code), inputs: inputs ?? {}, files: list.map((name) => ({ name, path: files.pathOf(name) })), timeoutSeconds: timeout_seconds });
+        const fetched = [];
+        const entries = Object.entries(urls ?? {});
+        if (entries.length > 5) throw new Error('urls: up to 5 at a time');
+        for (const [name, url] of entries) {
+          files.check(name);
+          const r = await download(String(url), { maxBytes: FILE_LIMITS.fileBytes });
+          if (r.status >= 400) throw new Error(`${url} returned ${r.status}`);
+          if (!r.complete) throw new Error(`${url} is larger than ${FILE_LIMITS.fileBytes / 1e6} MB`);
+          fetched.push({ name, data: r.body });
+        }
+        return compute({ code: String(code), inputs: inputs ?? {}, files: [...fetched, ...list.map((name) => ({ name, path: files.pathOf(name) }))], timeoutSeconds: timeout_seconds });
       },
     },
 
