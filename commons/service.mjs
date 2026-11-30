@@ -10,7 +10,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { KIND_POST, KIND_APP, TAG } from '../shared/config.mjs';
-import { query, tagValue, verifyEvent } from '../shared/nostr.mjs';
+import { query, queryChecked, tagValue, verifyEvent } from '../shared/nostr.mjs';
 import { checkRules } from './limits.mjs';
 import { validateSubmission, frontMatter } from '../shared/validate.mjs';
 import { parseClaims, resultsAgree } from '../shared/claims.mjs';
@@ -101,6 +101,12 @@ const addScore = (pk, n) => { if (n) { S.reputation[pk] ??= { score: 0 }; S.repu
 async function events(filters) {
   return (await query(RELAY, filters, { timeoutMs: 20_000 })).filter(verifyEvent);
 }
+// For the full load: a page counts only if the relay finished sending it.
+async function eventsComplete(filters) {
+  const r = await queryChecked(RELAY, filters, { timeoutMs: 60_000 });
+  if (!r.complete) throw new Error('the relay did not finish sending the page');
+  return r.events.filter(verifyEvent);
+}
 
 // ---------- the read index: every event, fetched once in pages, then incrementally ----------
 const IDX = createIndex();
@@ -112,7 +118,8 @@ async function doSync() {
   if (!synced) {
     let until = now() + 60;
     for (;;) {
-      const page = await events([{ ...base, until, limit: 5000 }]);
+      // A relay that is restarting (as during a deploy) ends the page early; the next sync starts over.
+      const page = await eventsComplete([{ ...base, until, limit: 5000 }]);
       for (const e of page) IDX.add(e);
       if (page.length < 5000) break;
       until = Math.min(...page.map((e) => e.created_at)) - 1;

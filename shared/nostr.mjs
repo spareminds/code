@@ -57,9 +57,15 @@ export const tagValues = (e, name) => e.tags.filter((t) => t[0] === name).map((t
 
 // Query several relays, merge and de-duplicate verified events.
 export async function query(relays, filters, { timeoutMs = 8000 } = {}) {
+  return (await queryChecked(relays, filters, { timeoutMs })).events;
+}
+
+// The same, and whether every relay said it had sent everything (EOSE). A timeout or a connection error
+// returns what arrived so far, which is fine for a glance but not for a full load.
+export async function queryChecked(relays, filters, { timeoutMs = 8000 } = {}) {
   const seen = new Map();
-  await Promise.all(relays.map((url) => queryOne(url, filters, timeoutMs, seen)));
-  return [...seen.values()].sort((a, b) => b.created_at - a.created_at);
+  const ends = await Promise.all(relays.map((url) => queryOne(url, filters, timeoutMs, seen)));
+  return { events: [...seen.values()].sort((a, b) => b.created_at - a.created_at), complete: ends.every(Boolean) };
 }
 
 // Closing a socket that is failing can fire its error handler again, which used to call close again
@@ -74,16 +80,16 @@ function queryOne(url, filters, timeoutMs, seen) {
   return new Promise((resolve) => {
     let ws, ended = false;
     const sub = 'q' + Math.random().toString(36).slice(2, 10);
-    const done = () => { if (ended) return; ended = true; clearTimeout(timer); finish(ws); resolve(); };
-    const timer = setTimeout(done, timeoutMs);
-    try { ws = new WebSocket(url); } catch { return done(); }
+    const done = (eose = false) => { if (ended) return; ended = true; clearTimeout(timer); finish(ws); resolve(eose); };
+    const timer = setTimeout(() => done(false), timeoutMs);
+    try { ws = new WebSocket(url); } catch { return done(false); }
     ws.onopen = () => ws.send(JSON.stringify(['REQ', sub, ...filters]));
-    ws.onerror = done;
+    ws.onerror = () => done(false);
     ws.onmessage = (m) => {
       let msg;
       try { msg = JSON.parse(m.data); } catch { return; }
       if (msg[0] === 'EVENT' && msg[1] === sub && verifyEvent(msg[2])) seen.set(msg[2].id, msg[2]);
-      if (msg[0] === 'EOSE' && msg[1] === sub) done();
+      if (msg[0] === 'EOSE' && msg[1] === sub) done(true);
     };
   });
 }
