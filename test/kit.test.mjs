@@ -24,5 +24,5 @@ test('a cold read sees the page as a reader meets it', () => {
   assert.match(t, /- One/);
   assert.match(t, /More \[link: \/results\/x\]/);
   assert.doesNotMatch(t, /draw\(\)|x\{\}/);
-  assert.match(coldPrompt(t), /never heard of this website/);
+  assert.match(coldPrompt(t), /never heard of this website/); assert.match(coldPrompt(t), /push the frontier of human knowledge/); assert.match(coldPrompt(t, { from: '/results/x' }), /followed a link/);
 });

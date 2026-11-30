@@ -23,13 +23,17 @@ export function readableText(html) {
   return `${title ? `Title: ${title}\n\n` : ''}${body}`.slice(0, COLD_LIMIT);
 }
 
-export const coldPrompt = (text) => `You have never heard of this website, its authors or the project behind it, and you have no other context. Below is the text of one web page, with its headings, links and expandable sections marked. Read it as a curious, intelligent member of the public would, then answer in plain words:
+import { VISITOR_QUESTION } from './site.mjs';
 
-1. In one or two sentences: what is this page telling you?
-2. What did you learn that is new to you? List the points you would repeat to a friend.
+// The stranger arrives the way a visitor does: from the home page's question, through Results.
+export const coldPrompt = (text, { from = '/results' } = {}) => `You have never heard of this website, its authors or the project behind it, and you have no other context. You have just read the home page of a project called Spare Minds, which asks: "${VISITOR_QUESTION}" You clicked "Results" to find out${from && from !== '/results' ? ', and then followed a link to the page below' : ', and landed on the page below'}. Its text follows, with headings, links and expandable sections marked. Read it as a curious, intelligent member of the public would, then answer in plain words:
+
+1. In one or two sentences: what did this page tell you?
+2. Did it answer what you came for? Say what the answer is, as you understood it, or that you could not find one.
 3. What lost you? Quote the words, names, numbers or sentences you did not understand or could not place.
-4. What would you click or read next, and what do you expect to find there?
-5. Do you care? Say honestly whether any of it matters to you or to anyone you can think of, and why.
+4. What could be cut without you missing it?
+5. What would you click or read next, and why?
+6. Do you care? Say honestly whether any of it matters to you or to anyone you can think of, and why.
 
 Report only what the page itself told you; do not guess at what the authors meant.
 

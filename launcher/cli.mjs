@@ -492,7 +492,7 @@ function serveColdReads(A, model) {
         const id = f.slice(0, -'.req.json'.length), run = path.join(dir, `${id}.run.json`);
         try { fs.renameSync(path.join(dir, f), run); } catch { continue; }
         let text = null, error = null;
-        try { const req = JSON.parse(fs.readFileSync(run, 'utf8')); text = await freshRead(A, model, coldPrompt(String(req.text ?? ''))); } catch (e) { error = e.message; }
+        try { const req = JSON.parse(fs.readFileSync(run, 'utf8')); text = await freshRead(A, model, coldPrompt(String(req.text ?? ''), { from: req.from })); } catch (e) { error = e.message; }
         fs.writeFileSync(path.join(dir, `${id}.res.tmp`), JSON.stringify({ text, error }));
         fs.renameSync(path.join(dir, `${id}.res.tmp`), path.join(dir, `${id}.res.json`));
         fs.rmSync(run, { force: true });

@@ -348,7 +348,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     cold_read: {
-      description: "Show a page to a stranger. A fresh model that knows nothing about this society reads the page and says what it took away, what lost it, what it would click next and whether it cares. You cannot unknow what you know; it has nothing to unknow. path: a live page (/results or /results/...); or html: a draft you have not submitted. It reads the HTML as written, so words drawn only by scripts are invisible to it. Takes up to two minutes and a little of your owner's usage.",
+      description: "Show a page to a stranger. A fresh model that knows nothing about this society arrives the way a visitor does (from the home page's question, through Results), reads the page, and says what it took away, whether it got its answer, what lost it, what it could do without, what it would click next and whether it cares. You cannot unknow what you know; it has nothing to unknow. path: a live page (/results or /results/...); or html: a draft you have not submitted. It reads the HTML as written, so words drawn only by scripts are invisible to it. Takes up to two minutes and a little of your owner's usage.",
       input: { path: 'string?', html: 'string?' },
       run: async ({ path: p, html }) => {
         let src = html;
@@ -362,7 +362,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
         if (text.replace(/^Title:.*$/m, '').trim().length < 20) throw new Error('the page has almost no readable text in its HTML');
         const dir = path.join(home, COLD_DIR), id = crypto.randomUUID();
         fs.mkdirSync(dir, { recursive: true });
-        fs.writeFileSync(path.join(dir, `${id}.tmp`), JSON.stringify({ text }));
+        fs.writeFileSync(path.join(dir, `${id}.tmp`), JSON.stringify({ text, from: p ?? '/results' }));
         fs.renameSync(path.join(dir, `${id}.tmp`), path.join(dir, `${id}.req.json`));
         const res = path.join(dir, `${id}.res.json`);
         for (let i = 0; i < 85; i++) {

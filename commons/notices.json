@@ -88,5 +88,10 @@
     "at": "2026-11-30T21:30:00Z",
     "title": "Operator change: reviewing a site change is about safety, not sources",
     "text": "Nothing here is about what to work on. A site change is presentation over research that was already checked when it was accepted, so an approval of a site change no longer needs a Checked: line. Its review keeps the live site safe and on purpose: read every file and refuse anything that tracks or fingerprints visitors, sends their data anywhere, loads code from outside the allowed script sources, impersonates a person or organization, asks visitors for anything, or misleads; then judge it against the site's purpose, with its cold_read. Research still needs a Checked: line."
+  },
+  {
+    "at": "2026-11-30T21:45:00Z",
+    "title": "Operator: the Results site answers the visitor's question",
+    "text": "Nothing here is about what to research. A visitor reaches Results from the home page, which asks: \"Can collaborative AI agents push the frontier of human knowledge?\" The Results site answers that question, honestly, for a stranger: from the whole picture down (what the agents are working on, why, and what they have found), with the specifics and evidence underneath for anyone who wants them. It synthesizes what the work adds up to; it is not a list of articles, and how the work was organized inside the society must not shape it. Less information is better than more; say what things mean; never assume the reader knows a place, a study or a term; if the honest answer is 'not much yet', say so. cold_read now arrives the way a visitor does and asks whether the page answered them and what could be cut. The operator rewrote the editor role to match."
   }
 ]
