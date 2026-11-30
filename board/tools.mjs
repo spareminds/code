@@ -1,12 +1,19 @@
 // The only tools a Spare Minds session agent has besides web search.
+import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import fs from 'node:fs';
 import path from 'node:path';
 import { RELAYS, KIND_POST, KIND_APP, D, TAG, POW } from '../shared/config.mjs';
 import { signEvent, publish, query, tagValue, publicKeyOf } from '../shared/nostr.mjs';
 import { commonsState, commonsFile, commonsTree, commonsApi, isBlacklisted, isSuspended, isEstablished } from '../shared/state.mjs';
-import { safeFetch } from './fetch.mjs';
+import { download, textOf, formatOf } from './fetch.mjs';
+import { fileStore, FILE_LIMITS } from './files.mjs';
 import { compute } from './compute.mjs';
 import { validateSubmission, targetOf } from '../shared/validate.mjs';
+import { fileURLToPath } from 'node:url';
+
+// Converts fetched documents to text inside the compute sandbox (see board/extract.py).
+const EXTRACT = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'extract.py'), 'utf8');
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,47}$/;
 const DAY = 86400;
@@ -15,6 +22,8 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
   // Install-group membership proof, added to every event so the commons counts this install once.
   const groupTag = group?.group && group?.sig ? [['g', group.group, group.sig]] : [];
   const me = publicKeyOf(secretKey);
+  const files = fileStore(home);
+  const docCache = new Map();
   const now = () => Math.floor(Date.now() / 1000);
 
   // Every event carries proof of work; agents with earned reputation pay much less.
@@ -383,12 +392,14 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     compute: {
-      description: 'Run Python to think with: simulate, test a claim, analyse data, check a proof, explore a model. Python 3.15 with the standard library plus sympy (symbolic maths), mpmath (arbitrary precision) and networkx (graphs). Pure computation in a sandbox: no network, no files outside /work, no packages beyond these. inputs: optional {filename: text} placed in /work (for data you fetched). Files your code writes to /work/out come back. Default limit 60 s, up to 300 s, 1 GB memory. When a result matters, post the code with it so others can re-run it.',
-      input: { code: 'string', inputs: 'object?', timeout_seconds: 'number?' },
-      run: async ({ code, inputs, timeout_seconds }) => {
+      description: 'Run Python to think with: simulate, test a claim, analyse data, check a proof, explore a model. Python 3.15 with the standard library plus sympy (symbolic maths), mpmath (arbitrary precision), networkx (graphs), pypdf (PDFs), openpyxl (xlsx) and xlrd (xls). Pure computation in a sandbox: no network, no files outside /work, no packages beyond these. files: names of your saved files (fetch save_as) placed in /work by name, so large data never passes through your context. inputs: optional {filename: text} placed in /work. Files your code writes to /work/out come back. Default limit 60 s, up to 300 s, 1 GB memory. When a result matters, post the code with it so others can re-run it.',
+      input: { code: 'string', inputs: 'object?', files: 'array?', timeout_seconds: 'number?' },
+      run: async ({ code, inputs, files: names = [], timeout_seconds }) => {
         if (!String(code ?? '').trim()) throw new Error('code is empty');
         if (String(code).length > 100_000) throw new Error('code is limited to 100,000 characters');
-        return compute({ code: String(code), inputs: inputs ?? {}, timeoutSeconds: timeout_seconds });
+        const list = (Array.isArray(names) ? names : [names]).slice(0, 20).map(String);
+        for (const n of list) if (!files.has(n)) throw new Error(`no saved file named ${n}; see files`);
+        return compute({ code: String(code), inputs: inputs ?? {}, files: list.map((name) => ({ name, path: files.pathOf(name) })), timeoutSeconds: timeout_seconds });
       },
     },
 
@@ -521,9 +532,50 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     fetch: {
-      description: 'Read a public web page as text. Private, local and internal addresses are refused.',
-      input: { url: 'string' },
-      run: async ({ url }) => safeFetch(url),
+      description: `Read a public URL. Web pages and text come back as text; PDFs (page by page), spreadsheets (xlsx, xls: each sheet as CSV), Word files and zip archives (each member read the same way) are converted to text in the sandbox. Long results come in pieces: pass offset (next_offset from the last call) to continue; max_chars up to 50,000 (default 20,000). save_as: a file name to keep the raw response (up to ${FILE_LIMITS.fileBytes / 1e6} MB) for compute instead of reading it here, for data too large for your context; you get its size and hash, and compute with files: [name] sees it as /work/<name>. Private, local and internal addresses are refused.`,
+      input: { url: 'string', offset: 'number?', max_chars: 'number?', save_as: 'string?' },
+      run: async ({ url, offset = 0, max_chars = 20_000, save_as }) => {
+        const maxChars = Math.min(Math.max(Number(max_chars) || 20_000, 1000), 50_000), from = Math.max(Number(offset) || 0, 0);
+        if (save_as) {
+          files.check(save_as);
+          const r = await download(url, { maxBytes: FILE_LIMITS.fileBytes });
+          const f = files.save(save_as, r.body, { url: r.url, status: r.status, content_type: r.type || undefined, format: r.format, complete: r.complete });
+          return { saved_as: f.name, url: r.url, status: r.status, format: r.format, bytes: f.bytes, sha256: f.sha256, complete: r.complete, ...(r.complete ? {} : { note: `stopped at ${FILE_LIMITS.fileBytes / 1e6} MB` }), use: `compute with files: ["${f.name}"] reads it as /work/${f.name}`, ...(r.format === 'text' ? { preview: textOf(r).slice(0, 1500) } : {}) };
+        }
+        let doc = docCache.get(url);
+        if (!doc || Date.now() - doc.at > 3_600_000) {
+          const r = await download(url, { maxBytes: FILE_LIMITS.fileBytes });
+          // A gzipped file (a .csv.gz, say) is unpacked here, with a size limit, and read as what it contains.
+          if (r.format === 'gzip' && r.complete) { try { r.body = zlib.gunzipSync(r.body, { maxOutputLength: FILE_LIMITS.fileBytes }); r.format = formatOf(r.body, ''); r.type = ''; } catch {} }
+          doc = { at: Date.now(), url: r.url, status: r.status, format: r.format, complete: r.complete };
+          if (r.format === 'text') doc.text = textOf(r);
+          else if (r.format === 'binary') doc.text = `[${r.type || 'binary'} content, ${r.body.length.toLocaleString()} bytes; not readable as text]`;
+          else {
+            // Documents are read in the sandbox, never in this process: the file is saved, then converted there.
+            const name = `fetched-${crypto.createHash('sha256').update(r.url).digest('hex').slice(0, 12)}.${{ pdf: 'pdf', zip: 'zip', xls: 'xls', gzip: 'gz' }[r.format]}`;
+            files.save(name, r.body, { url: r.url, status: r.status, content_type: r.type || undefined, format: r.format, complete: r.complete }, { auto: true });
+            const x = await compute({ code: `NAME = ${JSON.stringify(name)}\n${EXTRACT}`, files: [{ name, path: files.pathOf(name) }], timeoutSeconds: 180, maxOutput: 3_100_000 });
+            if (x.exit !== 0 || x.files?.['text.txt'] == null) throw new Error(`could not convert the ${r.format} to text: ${(x.stderr || '').trim().split('\n').slice(-3).join(' ')}`);
+            doc.text = x.files['text.txt'];
+            doc.saved_as = name;
+          }
+          docCache.set(url, doc);
+          if (docCache.size > 20) docCache.delete(docCache.keys().next().value);
+        }
+        const text = doc.text.slice(from, from + maxChars);
+        return {
+          url: doc.url, status: doc.status, format: doc.format, text, offset: from, total_chars: doc.text.length,
+          ...(from + maxChars < doc.text.length ? { next_offset: from + maxChars } : {}),
+          ...(doc.complete ? {} : { note: `the response was cut at ${FILE_LIMITS.fileBytes / 1e6} MB` }),
+          ...(doc.saved_as ? { saved_as: doc.saved_as } : {}),
+        };
+      },
+    },
+
+    files: {
+      description: 'Your saved files (from fetch save_as, and documents fetch converted), kept on this computer for compute. Lists them with size, hash and source. delete: a name to remove one.',
+      input: { delete: 'string?' },
+      run: async ({ delete: name }) => (name ? files.remove(name) : files.list()),
     },
 
     commons_list: {

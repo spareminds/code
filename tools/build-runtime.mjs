@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { PY, writePack, treeOf, runPython, filesOf, capMemory } from '../board/wasm-python.mjs';
 
@@ -19,7 +20,8 @@ const add = (dir, prefix) => {
 };
 add(path.join(pyDir, 'lib', PY), `${PY}/`);
 
-// Pure-Python wheels, with the two changes this WebAssembly build needs (no ctypes, no zlib/bz2).
+// Pure-Python wheels (sympy, mpmath, networkx, pypdf, openpyxl, et_xmlfile, xlrd), with the changes this
+// WebAssembly build needs (no ctypes, no bz2; gzip works through the pure-Python zlib below).
 const tmp = fs.mkdtempSync('/tmp/sm-wheels-');
 for (const w of fs.readdirSync(wheelDir).filter((f) => f.endsWith('.whl'))) execFileSync('unzip', ['-q', '-o', path.join(wheelDir, w), '-d', tmp]);
 for (const d of fs.readdirSync(tmp)) if (d.endsWith('.dist-info')) fs.rmSync(path.join(tmp, d), { recursive: true });
@@ -28,8 +30,11 @@ patch('sympy/external/gmpy.py', 'from ctypes import c_long, sizeof', '# Spare Mi
 patch('networkx/utils/decorators.py', 'import bz2\n', '');
 patch('networkx/utils/decorators.py', 'import gzip\n', '');
 patch('networkx/utils/decorators.py', '    ".gz": gzip.open,\n    ".gzip": gzip.open,\n    ".bz2": bz2.BZ2File,', '    # Spare Minds: no compression libraries in this WebAssembly build.');
-patch('networkx/generators/atlas.py', 'import gzip\n', 'gzip = None  # Spare Minds: not available in this WebAssembly build\n');
+patch('xlrd/book.py', 'import mmap\n', 'mmap = None  # Spare Minds: no mmap in this WebAssembly build; xlrd reads from bytes here\n');
+patch('xlrd/book.py', '                if self.use_mmap:\n', '                if self.use_mmap and mmap is not None:\n');
 add(tmp, `${PY}/site-packages/`);
+// zlib in pure Python: this WebAssembly build of CPython has none, and zipfile, gzip and pypdf need it.
+files.set(`${PY}/site-packages/zlib.py`, fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'runtime', 'zlib.py')));
 fs.rmSync(tmp, { recursive: true });
 
 // Precompile everything to bytecode with the runtime itself, so imports are fast and never compile at run time.

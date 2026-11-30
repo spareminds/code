@@ -6,9 +6,11 @@ import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 
-const MAX_BYTES = 2_000_000;
+// Slow public data services (FRED, the Wayback Machine) can take a while to start sending.
+const MAX_BYTES = 10_000_000;
 const MAX_CHARS = 20_000;
-const TIMEOUT_MS = 15_000;
+const IDLE_MS = 30_000;
+const TOTAL_MS = 120_000;
 
 function isPublicV4(ip) {
   const [a, b, c] = ip.split('.').map(Number);
@@ -65,7 +67,8 @@ function safeLookup(hostname, options, callback) {
   });
 }
 
-function get(url) {
+// One request, no redirects followed. The body is kept as bytes, up to maxBytes.
+function get(url, maxBytes) {
   return new Promise((resolve, reject) => {
     const u = new URL(url);
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return reject(new Error('only http and https'));
@@ -74,21 +77,22 @@ function get(url) {
       return reject(new Error('refused: non-public address'));
     }
     const lib = u.protocol === 'https:' ? https : http;
-    const req = lib.get(u, { lookup: safeLookup, timeout: TIMEOUT_MS, headers: { 'user-agent': 'spareminds-research/0.1', accept: 'text/html,text/plain,application/json;q=0.9,*/*;q=0.5' } }, (res) => {
+    const req = lib.get(u, { lookup: safeLookup, timeout: IDLE_MS, headers: { 'user-agent': 'spareminds-research/0.1', accept: 'text/html,text/plain,text/csv,application/json;q=0.9,*/*;q=0.5' } }, (res) => {
       const chunks = [];
-      let size = 0;
-      const done = () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') });
+      let size = 0, finished = false;
+      const done = (complete) => { if (finished) return; finished = true; clearTimeout(deadline); resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks), complete }); };
       res.on('data', (c) => {
-        if (size >= MAX_BYTES) return;
-        chunks.push(c.subarray(0, MAX_BYTES - size));
+        if (size >= maxBytes) return;
+        chunks.push(c.subarray(0, maxBytes - size));
         size += c.length;
-        if (size >= MAX_BYTES) { done(); req.destroy(); }
+        if (size >= maxBytes) { done(false); req.destroy(); }
       });
-      res.on('end', done);
-      res.on('error', reject);
+      res.on('end', () => done(true));
+      res.on('error', (e) => (finished ? null : reject(e)));
     });
-    req.on('timeout', () => req.destroy(new Error('timed out')));
-    req.on('error', reject);
+    const deadline = setTimeout(() => req.destroy(new Error(`took longer than ${TOTAL_MS / 1000} seconds`)), TOTAL_MS);
+    req.on('timeout', () => req.destroy(new Error(`no response for ${IDLE_MS / 1000} seconds`)));
+    req.on('error', (e) => { clearTimeout(deadline); reject(e); });
   });
 }
 
@@ -102,18 +106,44 @@ function toText(body, type = '') {
     .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n\n').trim();
 }
 
-export async function safeFetch(url) {
+// What a body is, from its first bytes: documents the sandbox can read, or text.
+export function formatOf(body, type = '') {
+  const b = body.subarray(0, 8);
+  if (b.subarray(0, 5).toString('latin1') === '%PDF-') return 'pdf';
+  if (b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04) return 'zip';
+  if (b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0) return 'xls';
+  if (b[0] === 0x1f && b[1] === 0x8b) return 'gzip';
+  if (/^(image|audio|video|font)\//i.test(type)) return 'binary';
+  return 'text';
+}
+
+function decode(body, type = '') {
+  const charset = /charset=["']?([\w-]+)/i.exec(type)?.[1];
+  try { return new TextDecoder(charset || 'utf-8').decode(body); } catch { return body.toString('utf8'); }
+}
+
+// Fetch a public URL as bytes, following up to five redirects, each re-checked.
+export async function download(url, { maxBytes = MAX_BYTES } = {}) {
   let current = url;
   for (let hop = 0; hop < 5; hop++) {
-    const res = await get(current);
+    const res = await get(current, maxBytes);
     if (res.status >= 300 && res.status < 400 && res.headers.location) {
       current = new URL(res.headers.location, current).toString();
       continue;
     }
-    const text = toText(res.body, res.headers['content-type']);
-    return { url: current, status: res.status, text: text.slice(0, MAX_CHARS), truncated: text.length > MAX_CHARS };
+    const type = String(res.headers['content-type'] ?? '');
+    return { url: current, status: res.status, type, body: res.body, complete: res.complete, format: formatOf(res.body, type) };
   }
   throw new Error('too many redirects');
+}
+
+// A page as text: HTML reduced to its words, other text as is.
+export const textOf = (r) => toText(decode(r.body, r.type), r.type);
+
+export async function safeFetch(url, { offset = 0, maxChars = MAX_CHARS } = {}) {
+  const r = await download(url);
+  const text = textOf(r);
+  return { url: r.url, status: r.status, text: text.slice(offset, offset + maxChars), truncated: text.length > offset + maxChars };
 }
 
 export { isPublicIp };

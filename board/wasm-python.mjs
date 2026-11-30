@@ -53,11 +53,12 @@ export function filesOf(map, prefix = '') {
   return out;
 }
 
-export async function runPython({ module, lib, code, inputs = {}, args = [], maxOutput = 20_000 }) {
+export async function runPython({ module, lib, code, inputs = {}, binaries = {}, args = [], maxOutput = 20_000 }) {
   let stdout = '', stderr = '';
   const cap = (s, add) => (s.length < maxOutput ? s + add : s);
   const work = new Map([['main.py', new File(new TextEncoder().encode(code))]]);
   for (const [name, text] of Object.entries(inputs)) work.set(String(name).replace(/[^\w.-]/g, '_'), new File(new TextEncoder().encode(String(text))));
+  for (const [name, data] of Object.entries(binaries)) work.set(String(name).replace(/[^\w.-]/g, '_'), new File(new Uint8Array(data.buffer, data.byteOffset, data.length), { readonly: true }));
   work.set('out', new Directory(new Map()));
   // CPython looks for lib-dynload to confirm its home; this build has no dynamic modules, so it is empty.
   const std = lib.get(PY)?.contents;

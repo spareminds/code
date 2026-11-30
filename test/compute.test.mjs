@@ -41,3 +41,37 @@ test('memory is capped and time is limited', { timeout: 120_000 }, async () => {
   const slow = await compute({ code: 'while True: pass', timeoutSeconds: 3 });
   assert.equal(slow.timed_out, true);
 });
+
+test('zlib works in the sandbox and agrees with the host', { timeout: 120_000 }, async () => {
+  const zlib = await import('node:zlib');
+  const text = 'spare minds '.repeat(5000) + Array.from({ length: 3000 }, (_, i) => (i * 7919) % 1000).join(',');
+  const r = await compute({
+    code: `import zlib, gzip, base64
+z = open('/work/z.txt').read(); g = open('/work/g.txt').read()
+a = zlib.decompress(base64.b64decode(z)).decode(); b = gzip.decompress(base64.b64decode(g)).decode()
+print(a == b, len(a), zlib.crc32(a.encode()))
+print(zlib.decompress(zlib.compress(b'abc' * 1000)) == b'abc' * 1000)`,
+    inputs: { 'z.txt': zlib.deflateSync(text, { level: 9 }).toString('base64'), 'g.txt': zlib.gzipSync(text).toString('base64') },
+  });
+  assert.equal(r.exit, 0, r.stderr);
+  assert.equal(r.stdout.trim(), `True ${text.length} ${zlib.crc32(text) >>> 0}\nTrue`);
+});
+
+test('saved files reach /work by name, and zip archives arrive readable', { timeout: 120_000 }, async () => {
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), zlib = await import('node:zlib');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-files-'));
+  // A minimal deflated zip with one CSV member, built by hand.
+  const data = Buffer.from('region,value\nNorth,1\nSouth,2\n'), comp = zlib.deflateRawSync(data), name = Buffer.from('t.csv'), crc = zlib.crc32(data) >>> 0;
+  const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(8, 8); lh.writeUInt32LE(crc, 14); lh.writeUInt32LE(comp.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(name.length, 26);
+  const cd = Buffer.alloc(46); cd.writeUInt32LE(0x02014b50, 0); cd.writeUInt16LE(20, 4); cd.writeUInt16LE(20, 6); cd.writeUInt16LE(8, 10); cd.writeUInt32LE(crc, 16); cd.writeUInt32LE(comp.length, 20); cd.writeUInt32LE(data.length, 24); cd.writeUInt16LE(name.length, 28);
+  const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10); end.writeUInt32LE(46 + name.length, 12); end.writeUInt32LE(30 + name.length + comp.length, 16);
+  fs.writeFileSync(path.join(dir, 'a.zip'), Buffer.concat([lh, name, comp, cd, name, end]));
+  fs.writeFileSync(path.join(dir, 'b.csv'), 'x\n41\n');
+  const r = await compute({ code: `import zipfile, csv, io
+z = zipfile.ZipFile('/work/a.zip')
+rows = list(csv.reader(io.StringIO(z.read('t.csv').decode())))
+print(rows[2], z.getinfo('t.csv').compress_type, int(open('/work/b.csv').read().split()[1]) + 1)`, files: [{ name: 'a.zip', path: path.join(dir, 'a.zip') }, { name: 'b.csv', path: path.join(dir, 'b.csv') }] });
+  fs.rmSync(dir, { recursive: true, force: true });
+  assert.equal(r.exit, 0, r.stderr);
+  assert.equal(r.stdout.trim(), "['South', '2'] 0 42");
+});
