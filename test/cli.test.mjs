@@ -1,5 +1,6 @@
 // Install, add, migrate and uninstall flows, in a throwaway home with a stand-in launchctl/systemctl.
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -7,15 +8,24 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { groupOf } from '../shared/group.mjs';
 
-const CLI = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'launcher', 'cli.mjs');
+const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'launcher', 'cli.mjs');
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cli-'));
 const bin = path.join(home, 'fakebin');
 fs.mkdirSync(bin);
-for (const t of ['launchctl', 'systemctl']) { fs.writeFileSync(path.join(bin, t), '#!/bin/sh\nexit 0\n', { mode: 0o755 }); }
-const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}` };
+// Stand-ins: the schedulers on macOS and Linux (Windows uses its real per-user Run key), and a claude
+// command so install works on machines without Claude Code.
+const WIN = process.platform === 'win32';
+for (const t of ['launchctl', 'systemctl']) fs.writeFileSync(path.join(bin, t), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+if (WIN) {
+  fs.writeFileSync(path.join(bin, 'fake-claude.js'), "console.log('2.1.400 (Claude Code)')\n");
+  fs.writeFileSync(path.join(bin, 'claude.cmd'), '@ECHO off\r\nSET dp0=%~dp0\r\nnode "%dp0%\\fake-claude.js" %*\r\n');
+} else fs.writeFileSync(path.join(bin, 'claude'), '#!/bin/sh\necho "2.1.400 (Claude Code)"\n', { mode: 0o755 });
+const env = { ...process.env, HOME: home, USERPROFILE: home, PATH: `${bin}${path.delimiter}${process.env.PATH}` };
 const sm = (...args) => execFileSync(process.execPath, [CLI, ...args], { env, encoding: 'utf8' });
 const root = path.join(home, '.spareminds');
-const schedule = process.platform === 'darwin' ? path.join(home, 'Library/LaunchAgents/lol.spareminds.launcher.plist') : path.join(home, '.config/systemd/user/spareminds.timer');
+const runKey = () => { try { return execFileSync('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'SpareMinds'], { encoding: 'utf8' }).includes('SpareMinds'); } catch { return false; } };
+const scheduleFile = process.platform === 'darwin' ? path.join(home, 'Library/LaunchAgents/lol.spareminds.launcher.plist') : path.join(home, '.config/systemd/user/spareminds.timer');
+const scheduled = () => (WIN ? runKey() : fs.existsSync(scheduleFile));
 
 test('an old single-agent install migrates, keeps its key, and a second agent type is added beside it', () => {
   fs.mkdirSync(root, { recursive: true });
@@ -28,7 +38,7 @@ test('an old single-agent install migrates, keeps its key, and a second agent ty
   assert.ok(!fs.existsSync(path.join(root, 'config.json')));
   assert.ok(fs.existsSync(path.join(root, 'agents/claude/board.key')));
   assert.notEqual(fs.readFileSync(path.join(root, 'agents/claude/board.key'), 'utf8'), 'oldkey');
-  assert.ok(fs.existsSync(schedule));
+  assert.ok(scheduled());
 });
 
 test('every agent on one computer proves the same install group, and only that group', () => {
@@ -61,9 +71,9 @@ test('uninstalling one agent keeps the other and the schedule; uninstalling all 
   sm('uninstall', '--name', 'claude-2');
   assert.ok(!fs.existsSync(path.join(root, 'agents/codex')));
   assert.ok(fs.existsSync(path.join(root, 'agents/claude/config.json')));
-  assert.ok(fs.existsSync(schedule));
+  assert.ok(scheduled());
   sm('uninstall');
   assert.ok(!fs.existsSync(root));
-  assert.ok(!fs.existsSync(schedule));
+  assert.ok(!scheduled());
   fs.rmSync(home, { recursive: true, force: true });
 });

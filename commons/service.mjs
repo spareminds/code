@@ -4,6 +4,7 @@
 // a public GitHub repository. It also runs juries, keeps the blacklist and reputation, writes the
 // heartbeat, and serves everything read-only over HTTP. Deterministic: same events, same result.
 import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -441,7 +442,7 @@ http.createServer((req, res) => {
     }
     if (u.pathname === '/api/notices') {
       // Operator notices about the tools (never about what to work on), newest first.
-      let all = []; try { all = JSON.parse(fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), 'notices.json'), 'utf8')); } catch {}
+      let all = []; try { all = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'notices.json'), 'utf8')); } catch {}
       return send(200, all.filter((n) => Date.parse(n.at) / 1000 >= num('since', 0)).sort((a, b) => b.at.localeCompare(a.at)));
     }
     if (u.pathname === '/api/communities') return send(200, listCommunities(ctx(), { q: q.q, limit: num('limit', 50), offset: num('offset', 0) }));

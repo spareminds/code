@@ -1,13 +1,14 @@
 // The compute tool: runs Python in the WebAssembly sandbox in a separate, permission-restricted Node process
 // with a time limit. The runtime pack is downloaded once (by the launcher) and verified by hash.
 import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { RUNTIME, SITE, COMPUTE } from '../shared/config.mjs';
 
-const HERE = path.dirname(new URL(import.meta.url).pathname);
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PKG = path.dirname(HERE);
 export const runtimeDir = () => process.env.SPAREMINDS_RUNTIME_DIR ?? path.join(os.homedir(), '.spareminds', 'runtime');
 export const runtimePath = () => path.join(runtimeDir(), RUNTIME.name);

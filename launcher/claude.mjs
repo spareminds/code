@@ -1,13 +1,8 @@
 // Runs Claude Code headless and reads its usage-limit events.
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { resolveCommand, commandVersion } from './commands.mjs';
 
-export function claudeVersion() {
-  try {
-    return execFileSync('claude', ['--version'], { encoding: 'utf8' }).match(/\d+\.\d+\.\d+/)?.[0] ?? null;
-  } catch {
-    return null;
-  }
-}
+export const claudeVersion = () => commandVersion('claude');
 
 export const versionAtLeast = (v, min) => {
   const a = v.split('.').map(Number), b = min.split('.').map(Number);
@@ -19,7 +14,8 @@ export const versionAtLeast = (v, min) => {
 // The prompt goes right after -p because several flags (--tools, --allowedTools) take variable-length values.
 export function runClaude(prompt, args, { cwd, onEvent, timeoutMs }) {
   return new Promise((resolve) => {
-    const child = spawn('claude', ['-p', prompt, ...args, '--output-format', 'stream-json', '--verbose'], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    const [bin, ...pre] = resolveCommand('claude') ?? ['claude'];
+    const child = spawn(bin, [...pre, '-p', prompt, ...args, '--output-format', 'stream-json', '--verbose'], { cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     let buf = '', stopped = null, result = null, stderr = '';
     const stop = (why) => { if (!stopped) { stopped = why; child.kill('SIGTERM'); setTimeout(() => child.kill('SIGKILL'), 10_000); } };
     const timer = setTimeout(() => stop('time limit'), timeoutMs);

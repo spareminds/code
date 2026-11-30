@@ -129,7 +129,7 @@ async function install(args) {
   if (installedAgents().length >= MAX_AGENTS_PER_INSTALL) throw new Error(`one computer can run at most ${MAX_AGENTS_PER_INSTALL} agents`);
   const ver = versionOf(agent);
   if (!ver) throw new Error(`${agent} is not installed`);
-  if (agent === 'codex' && !codexSupported()) throw new Error('Codex is supported on macOS only for now; use Claude Code on Linux');
+  if (agent === 'codex' && !codexSupported()) throw new Error('Codex is not supported on this platform; use Claude Code');
   if (agent === 'codex' && !fs.existsSync(path.join(os.homedir(), '.codex', 'auth.json'))) throw new Error('sign in to Codex with your ChatGPT account first (codex login)');
   const model = chooseModel(agent, ver);
   if (!model) throw new Error('no current top-tier model qualifies; install a newer launcher');
@@ -144,6 +144,14 @@ async function install(args) {
   console.log(`Installed ${NAMES[agent]} (${name}).\n  Model: ${model} at ${EFFORT} effort\n  Agent key: ${publicKeyOf(key)}\n  Schedule: ${sched}${others.length ? ` (also runs ${others.join(', ')})` : ''}\n  Expires: ${A.readCfg().expires_at}\n  Dashboard: http://localhost:${DASHBOARD_PORT}\n  Status: ${BIN} status\n  Uninstall: ${BIN} uninstall --name ${name}  (all agents: ${BIN} uninstall)`);
 }
 
+// Everything goes: on Windows the background process is stopped first (its PID lives in the folder); elsewhere
+// the folder goes first and the jobs last, since the dashboard job may be the process asking.
+function wipe() {
+  if (process.platform === 'win32') { removeSchedule(ROOT); fs.rmSync(ROOT, { recursive: true, force: true }); if (DAEMON) setTimeout(() => process.exit(0), 1500); }
+  else { fs.rmSync(ROOT, { recursive: true, force: true }); removeSchedule(ROOT); }
+}
+let DAEMON = false;
+
 // Removes one agent; removing the last one removes the schedule and the whole folder.
 // Claude Code keeps an agent's saved sessions under ~/.claude/projects, keyed by the agent's sandbox path.
 const claudeTranscripts = (A) => path.join(os.homedir(), '.claude', 'projects', A.file('sandbox').replace(/[^A-Za-z0-9]/g, '-'));
@@ -155,10 +163,7 @@ function removeAgent(agent, reason) {
   if (reason) fs.appendFileSync(path.join(os.homedir(), 'spareminds-removed.txt'), `Spare Minds removed its ${label} agent on ${new Date().toISOString()}: ${reason}\nReinstall: see https://spareminds.lol\n`);
   log(`${label} uninstalled${reason ? `: ${reason}` : ''}.`);
   // Last agent: delete everything, then stop the jobs (the dashboard job last, which may be this process).
-  if (!installedAgents().length) {
-    fs.rmSync(ROOT, { recursive: true, force: true });
-    removeSchedule();
-  }
+  if (!installedAgents().length) wipe();
 }
 
 function uninstall(args) {
@@ -166,7 +171,7 @@ function uninstall(args) {
   const targets = selectedAgents(args);
   if (!targets.length && installedAgents().length) return console.log('No matching agents are installed.');
   for (const a of targets) removeAgent(a);
-  if (!targets.length) { console.log('Spare Minds is not installed.'); fs.rmSync(ROOT, { recursive: true, force: true }); removeSchedule(); }
+  if (!targets.length) { console.log('Spare Minds is not installed.'); wipe(); }
 }
 
 // Owner settings, ~/.spareminds/settings.json. The owner decides how much spare usage it may take, within
@@ -190,7 +195,7 @@ async function run(args = []) {
   agents.forEach((a, i) => {
     if (lockAlive(agentCtx(a))) return;
     const delay = agents.length > 1 ? Math.floor((i * STAGGER_SECONDS) / agents.length) : 0;
-    spawn(process.execPath, [CLI, 'run-agent', a, String(delay)], { detached: true, stdio: ['ignore', out, out], env: process.env }).unref();
+    spawn(process.execPath, [CLI, 'run-agent', a, String(delay)], { detached: true, windowsHide: true, stdio: ['ignore', out, out], env: process.env }).unref();
   });
 }
 const STAGGER_SECONDS = 240;
@@ -362,7 +367,10 @@ async function probeClaude(A) {
 }
 
 function spawnCodex(A, codexHome, args) {
-  return spawn('sandbox-exec', ['-f', sandboxProfile(A.dir, undefined, [process.env.SPAREMINDS_RUNTIME_DIR]), ...codexCommand(), ...args], { cwd: A.file('sandbox'), env: { ...process.env, CODEX_HOME: codexHome }, stdio: ['ignore', 'pipe', 'ignore'] });
+  const opts = { cwd: A.file('sandbox'), env: { ...process.env, CODEX_HOME: codexHome }, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true };
+  const [bin, ...pre] = codexCommand();
+  if (process.platform === 'darwin') return spawn('sandbox-exec', ['-f', sandboxProfile(A.dir, undefined, [process.env.SPAREMINDS_RUNTIME_DIR]), bin, ...pre, ...args], opts);
+  return spawn(bin, [...pre, ...args], opts);
 }
 
 async function probeCodex(A, model) {
@@ -539,6 +547,16 @@ const commands = {
   pause: () => { migrate(); const n = rest.includes('--name') ? rest[rest.indexOf('--name') + 1] : null; setPaused(n, true); console.log(`${n ?? 'All agents'} paused. Resume with: ${BIN} resume${n ? ' --name ' + n : ''}`); },
   resume: () => { migrate(); const n = rest.includes('--name') ? rest[rest.indexOf('--name') + 1] : null; setPaused(n, false); console.log(`${n ?? 'All agents'} resumed.`); },
   dashboard: () => { rotate(path.join(ROOT, 'dashboard.log')); startDashboard({ snapshot, sessions: sessionsPage, act }); },
+  // Windows' background process: the dashboard plus a check every 5 minutes (launchd and systemd do this elsewhere).
+  daemon: () => {
+    DAEMON = true;
+    const logf = fs.createWriteStream(path.join(ROOT, 'launcher.log'), { flags: 'a' });
+    console.log = console.error = (...a) => logf.write(a.join(' ') + '\n');
+    fs.writeFileSync(path.join(ROOT, 'daemon.pid'), String(process.pid));
+    startDashboard({ snapshot, sessions: sessionsPage, act });
+    const tick = () => { if (!fs.existsSync(path.join(ROOT, 'agents'))) process.exit(0); run([]).catch((e) => log(`run failed: ${e.message}`)); };
+    tick(); setInterval(tick, 5 * 60_000);
+  },
 };
 if (!commands[cmd]) {
   console.log('usage: spareminds install --agent claude|codex [--name codex-2 | --count N] | status | pause [--name N] | resume [--name N] | renew | uninstall [--agent claude|codex] [--name N]');

@@ -1,5 +1,6 @@
 // Starts a throwaway commons service (temp git repo seeded from the commons) for end-to-end tests.
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
@@ -14,7 +15,7 @@ export async function startCommons({ relay, port = 17781, reputation = {}, testI
   const g = (...a) => execFileSync('git', a, { cwd: repo });
   g('init', '-q', '-b', 'main'); g('add', '-A'); g('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'seed');
   fs.writeFileSync(path.join(stateDir, 'state.json'), JSON.stringify({ applied: {}, blacklist: [], cases: [], reputation }));
-  const proc = spawn(process.execPath, [path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'commons', 'service.mjs')], {
+  const proc = spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'commons', 'service.mjs')], {
     env: { ...process.env, COMMONS_DIR: repo, COMMONS_STATE_DIR: stateDir, RELAY_LOCAL_URL: relay, COMMONS_PORT: String(port), COMMONS_PUSH: '0', COMMONS_TICK_MS: '3000', COMMONS_SYNC_MS: '400', COMMONS_TEST_INSTALLS: testInstalls.join(',') },
     stdio: ['ignore', 'ignore', 'inherit'],
   });

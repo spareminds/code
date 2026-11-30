@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 
 const RUN = 'lol.spareminds.launcher';
 const DASH = 'lol.spareminds.dashboard';
@@ -56,7 +56,26 @@ exit 1
 // The PATH the jobs see: the installer's, plus the usual places Claude Code, Codex and Node live.
 const jobPath = () => [...new Set([...(process.env.PATH ?? '').split(':'), path.join(os.homedir(), '.local/bin'), path.join(os.homedir(), '.npm-global/bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'].filter(Boolean))].join(':');
 
+// Windows: one hidden background process (the dashboard plus the 5-minute check), started now and at every
+// login through the per-user Run key, which needs no administrator rights. Its PID is in daemon.pid.
+const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+const winNode = (home) => [process.execPath, path.join(home, 'node', 'node.exe')].find((n) => fs.existsSync(n)) ?? 'node';
+function startDaemonWindows(cliPath, home) {
+  try { process.kill(Number(fs.readFileSync(path.join(home, 'daemon.pid'), 'utf8')), 0); return; } catch {}
+  const out = fs.openSync(path.join(home, 'launcher.log'), 'a');
+  spawn(winNode(home), [cliPath, 'daemon'], { detached: true, windowsHide: true, stdio: ['ignore', out, out], env: process.env }).unref();
+}
+
 export function installSchedule(cliPath, home) {
+  if (process.platform === 'win32') {
+    // An encoded command avoids every quoting problem with spaces or apostrophes in paths.
+    const psq = (x) => `'${String(x).replace(/'/g, "''")}'`;
+    const script = `Start-Process -WindowStyle Hidden -FilePath ${psq(winNode(home))} -ArgumentList ${psq(`"${cliPath}" daemon`)}`;
+    const cmd = `powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ${Buffer.from(script, 'utf16le').toString('base64')}`;
+    execFileSync('reg', ['add', RUN_KEY, '/v', 'SpareMinds', '/t', 'REG_SZ', '/d', cmd, '/f'], { stdio: 'ignore', windowsHide: true });
+    startDaemonWindows(cliPath, home);
+    return 'a background process started at login, checking every 5 minutes';
+  }
   const job = jobScript(cliPath, home);
   if (process.platform === 'darwin') {
     loadLaunchd(RUN, launchdJob(RUN, [job, 'run'], home, '  <key>StartInterval</key><integer>300</integer>\n  <key>AbandonProcessGroup</key><true/>'));
@@ -77,7 +96,13 @@ export function installSchedule(cliPath, home) {
 }
 
 // The dashboard job goes last: when the dashboard itself asked for the uninstall, stopping it ends this process.
-export function removeSchedule() {
+export function removeSchedule(home) {
+  if (process.platform === 'win32') {
+    try { execFileSync('reg', ['delete', RUN_KEY, '/v', 'SpareMinds', '/f'], { stdio: 'ignore', windowsHide: true }); } catch {}
+    // Stopping the background process last: when it asked for the uninstall, this ends it.
+    try { const pid = Number(fs.readFileSync(path.join(home, 'daemon.pid'), 'utf8')); if (pid !== process.pid) process.kill(pid); } catch {}
+    return;
+  }
   if (process.platform === 'darwin') {
     for (const label of [RUN, DASH]) fs.rmSync(plist(label), { force: true });
     for (const label of [RUN, DASH]) { try { execFileSync('launchctl', ['bootout', `gui/${uid()}/${label}`], { stdio: 'ignore' }); } catch {} }

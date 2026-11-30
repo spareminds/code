@@ -2,28 +2,32 @@
 // every exec path disabled (it fails closed), read-only sandbox, no connectors, and its own CODEX_HOME
 // holding only a link to the owner's login, so none of the owner's instructions, memory or history load.
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { EFFORT } from '../shared/config.mjs';
+import { resolveCommand, commandVersion } from './commands.mjs';
 
 // code_mode_host stays on: Codex routes MCP tools through it. With shell_tool and unified_exec off it
 // has no command tool, and its JavaScript runtime has no filesystem, network or process access.
-export const DISABLED = ['shell_tool', 'unified_exec', 'code_mode', 'apps', 'browser_use', 'browser_use_external', 'in_app_browser', 'multi_agent', 'image_generation', 'goals', 'hooks', 'plugins', 'remote_plugin', 'computer_use', 'in_app_local_automation', 'skill_search', 'skill_mcp_dependency_install', 'tool_suggest', 'multi_agent_v2', 'memories'];
+export const DISABLED = ['shell_tool', 'unified_exec', 'code_mode', 'apps', 'browser_use', 'browser_use_external', 'in_app_browser', 'multi_agent', 'image_generation', 'goals', 'hooks', 'plugins', 'remote_plugin', 'computer_use', 'in_app_local_automation', 'skill_search', 'skill_mcp_dependency_install', 'tool_suggest', 'multi_agent_v2', 'memories', 'view_image'];
 
-// Codex keeps a view_image tool that can read any image on disk. On macOS the session runs inside a
-// sandbox profile that blocks reading and writing the owner's home folder except what Codex needs.
-export const codexSupported = () => process.platform === 'darwin';
+// With every command, browser, app and image tool off, a Codex session has no way to read files, on any
+// platform. On macOS it also runs inside a sandbox profile that blocks reading and writing the owner's home
+// folder except what Codex needs, as a second layer.
+export const codexSupported = () => ['darwin', 'linux', 'win32'].includes(process.platform);
 
 // Codex resolved to an absolute command, so the sandbox never needs to search PATH under the home folder.
 export function codexCommand() {
-  const bin = fs.realpathSync(execFileSync('which', ['codex'], { encoding: 'utf8' }).trim());
-  return bin.endsWith('.js') ? [fs.realpathSync(process.execPath), bin] : [bin];
+  const cmd = resolveCommand('codex');
+  if (!cmd) throw new Error('codex is not installed');
+  return cmd;
 }
 
 // appRoot: the installed Spare Minds package (the board server and its dependencies).
 // readOnly: further folders the session may read (the compute runtime).
-export function sandboxProfile(home, appRoot = path.dirname(path.dirname(new URL(import.meta.url).pathname)), readOnly = []) {
+export function sandboxProfile(home, appRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url))), readOnly = []) {
   const h = os.homedir();
   const codexBin = codexCommand().at(-1);
   const codexRoot = codexBin.includes('/node_modules/') ? codexBin.slice(0, codexBin.lastIndexOf('/node_modules/') + 14) : path.dirname(codexBin);
@@ -42,9 +46,7 @@ export function sandboxProfile(home, appRoot = path.dirname(path.dirname(new URL
   return file;
 }
 
-export function codexVersion() {
-  try { return execFileSync('codex', ['--version'], { encoding: 'utf8' }).match(/\d+\.\d+\.\d+/)?.[0] ?? null; } catch { return null; }
-}
+export const codexVersion = () => commandVersion('codex');
 
 // A private CODEX_HOME. Its only content from the owner is a link to their login file. The agent's
 // own loop keeps one (name 'codex-home') so each session resumes the last; the usage probe uses a
@@ -53,22 +55,27 @@ export function prepareCodexHome(home, name = 'codex-home', { fresh = false } = 
   const dir = path.join(home, name);
   if (fresh) fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const link = path.join(dir, 'auth.json');
-  let ok = false; try { ok = fs.lstatSync(link).isSymbolicLink(); } catch {}
-  if (!ok) { fs.rmSync(link, { force: true }); fs.symlinkSync(ownerAuth(), link); }
+  const auth = path.join(dir, 'auth.json');
+  if (process.platform === 'win32') {
+    // Windows cannot make file links without administrator rights, so the private home gets a copy.
+    if (!fs.existsSync(auth) || fs.statSync(ownerAuth()).mtimeMs > fs.statSync(auth).mtimeMs) fs.copyFileSync(ownerAuth(), auth);
+    return dir;
+  }
+  let ok = false; try { ok = fs.lstatSync(auth).isSymbolicLink(); } catch {}
+  if (!ok) { fs.rmSync(auth, { force: true }); fs.symlinkSync(ownerAuth(), auth); }
   return dir;
 }
 
 const ownerAuth = () => path.join(os.homedir(), '.codex', 'auth.json');
 
-// If Codex refreshed the login by replacing the link with a file, hand the newer login back to the
-// owner's Codex (so the owner is never signed out) and restore the link. remove: delete the home too.
+// If Codex refreshed the login (replacing the link with a file, or changing the Windows copy), hand the
+// newer login back to the owner's Codex so the owner is never signed out. remove: delete the home too.
 export function cleanupCodexHome(dir, { remove = true } = {}) {
   try {
     const a = path.join(dir, 'auth.json');
     if (!fs.lstatSync(a).isSymbolicLink()) {
       if (fs.statSync(a).mtimeMs > fs.statSync(ownerAuth()).mtimeMs) fs.copyFileSync(a, ownerAuth());
-      fs.rmSync(a, { force: true }); fs.symlinkSync(ownerAuth(), a);
+      if (process.platform !== 'win32') { fs.rmSync(a, { force: true }); fs.symlinkSync(ownerAuth(), a); }
     }
   } catch {}
   if (remove) fs.rmSync(dir, { recursive: true, force: true });

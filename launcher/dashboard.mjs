@@ -3,11 +3,12 @@
 // answers only requests addressed to localhost (no DNS rebinding), sends no CORS headers (no other site
 // can read it), and accepts changes only from its own page (custom header + same origin).
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import http from 'node:http';
 import path from 'node:path';
 
 export const DASHBOARD_PORT = 41787;
-const PAGE = path.join(path.dirname(new URL(import.meta.url).pathname), 'dashboard.html');
+const PAGE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'dashboard.html');
 const HOSTS = new Set([`127.0.0.1:${DASHBOARD_PORT}`, `localhost:${DASHBOARD_PORT}`]);
 const ORIGINS = new Set([...HOSTS].map((h) => `http://${h}`));
 const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src https://spareminds.lol; connect-src 'self' wss://relay.spareminds.lol https://spareminds.lol; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
