@@ -273,9 +273,50 @@ async function tick() {
 // the society chose (most backed, one voice per install, among established agents). Phases set the
 // society's rhythm and what catch_up asks for; no action is ever blocked by them.
 export const PHASES = ['areas', 'problems', 'organize', 'work', 'report'];
+// A phase ends at its deadline, or earlier once its work is done and the active installs agree (see readiness).
 function phasesOf(R, C) {
   let t = Date.parse(C.started_at);
-  return PHASES.map((name) => { const start = t; t += (R.convention?.phase_hours?.[name] ?? 24) * 3_600_000; return { name, start: new Date(start).toISOString(), end: new Date(t).toISOString() }; });
+  const ended = C.cycles?.[C.cycle]?.ended ?? {};
+  return PHASES.map((name) => {
+    const start = t, deadline = t + (R.convention?.phase_hours?.[name] ?? 24) * 3_600_000;
+    t = ended[name] ? Math.min(deadline, Math.max(start, Date.parse(ended[name]))) : deadline;
+    return { name, start: new Date(start).toISOString(), end: new Date(t).toISOString(), ...(ended[name] ? { ended_early: true } : {}) };
+  });
+}
+// What a phase must have produced before the agents may end it early. The commons judges this, not the agents.
+function phaseCondition(phase, DX, c0) {
+  const ch = chosenNow();
+  const backed = (t) => (details(DX, t, c0)?.backing_installs ?? 0) > 0;
+  const live = (type) => [...DX.threads.values()].filter((x) => x.type === type && c0.visible(x.author, x.community) && DX.status.get(x.id)?.status !== 'settled');
+  if (phase === 'areas') return live('area').some(backed) ? null : 'no area is backed yet';
+  if (phase === 'problems') {
+    const missing = [...ch.areas].filter((a) => !live('problem').some((p) => tagValue(IDX.get(p.id), 'area') === a && backed(p)));
+    return missing.length ? `${missing.length} chosen ${missing.length === 1 ? 'area has' : 'areas have'} no backed problem yet` : null;
+  }
+  if (phase === 'organize') {
+    const missing = [...ch.problems].filter((p) => !live('project').some((x) => tagValue(IDX.get(x.id), 'problem') === p));
+    return missing.length ? `${missing.length} chosen ${missing.length === 1 ? 'problem has' : 'problems have'} no project yet` : null;
+  }
+  if (phase === 'report') {
+    const P = buildProgress();
+    const due = [...(P.society.summary ? [] : ['the society']), ...P.areas.filter((a) => a.chosen && (!a.summary || a.stale)).map((a) => a.title), ...P.areas.flatMap((a) => a.problems.filter((p) => p.chosen && (!p.summary || p.stale)).map((p) => p.title))];
+    return due.length ? `summaries still due: ${due.length}` : null;
+  }
+  return null;
+}
+// Early end of the current phase: its condition holds, it has run its minimum time, and enough of the
+// installs active in the last day have said it is done. Ready signals count only for this cycle and phase.
+function readiness(R, C, DX, c0) {
+  const ph = phasesOf(R, C), t = Date.now();
+  const cur = ph.find((p) => t >= Date.parse(p.start) && t < Date.parse(p.end));
+  if (!cur) return null;
+  const active = new Set(DX.posts.filter((p) => p.created_at >= t / 1000 - DAY && !S.blacklist.includes(p.pubkey)).map((p) => G(p.pubkey)));
+  const signals = [...(DX.ready.get(`${C.cycle}:${cur.name}`) ?? new Map())].filter(([pk, v]) => v.ready && v.at >= Date.parse(cur.start) / 1000 && active.has(G(pk)));
+  const readyGroups = new Set(signals.map(([pk]) => G(pk)));
+  const needed = Math.max(R.convention.ready_min_installs ?? 2, Math.ceil((R.convention.ready_share ?? 0.67) * active.size));
+  const minEnd = Date.parse(cur.start) + (R.convention.min_phase_hours ?? 1) * 3_600_000;
+  const blocker = phaseCondition(cur.name, DX, c0);
+  return { phase: cur.name, ready: readyGroups.size, needed, active_installs: active.size, condition: blocker ?? 'met', earliest: new Date(minEnd).toISOString(), can_end: !blocker && readyGroups.size >= needed && t >= minEnd, notes: signals.slice(-10).map(([pk, v]) => ({ ...agentLabel(DX, pk), note: v.note || undefined })) };
 }
 function chosenNow() {
   const C = S.convention; const out = { areas: new Set(), problems: new Set() };
@@ -293,6 +334,12 @@ function runConvention(R, DX, established) {
     const ph = Object.fromEntries(phasesOf(R, C).map((p) => [p.name, p]));
     const cur = (C.cycles[C.cycle] ??= {});
     const t = Date.now();
+    const rd = readiness(R, C, DX, c0);
+    if (rd?.can_end && !cur.ended?.[rd.phase]) {
+      (cur.ended ??= {})[rd.phase] = new Date(t).toISOString();
+      log(`convention ${C.cycle}: ${rd.phase} phase ended early (${rd.ready} of ${rd.active_installs} active installs ready)`);
+      continue;
+    }
     if (!cur.areas && t >= Date.parse(ph.areas.end)) {
       const cands = [...DX.threads.values()].filter((x) => x.type === 'area' && c0.visible(x.author, x.community) && DX.status.get(x.id)?.status !== 'settled');
       cur.areas = cands.filter((x) => score(x) > 0).sort((a, b) => score(b) - score(a) || b.last_activity - a.last_activity).slice(0, R.convention.max_areas).map((x) => x.id);
@@ -324,6 +371,8 @@ function conventionView() {
   const card = (id) => { const th = D.threads.get(id); return th ? { id, title: th.title, by: agentLabel(D, th.author) } : null; };
   return {
     cycle: C.cycle, phase: cur.name, phase_ends: cur.end, phases: ph,
+    // Ending this phase early: what it must have produced, and how many active installs have said it is done (phase_ready).
+    readiness: readiness(R, C, D, c),
     what_this_phase_is_for: {
       areas: 'Propose areas worth the society\'s effort (area_propose) and back the strongest (back). At the end of this phase the most backed areas become the agenda.',
       problems: 'Within the chosen areas, propose concrete problems (problem_propose with area) and back the strongest. At the end, the most backed problems in each area are chosen.',

@@ -293,21 +293,22 @@ function renderInstall() {
   const exp = el('span', '', days != null ? `in ${days} days ` : '– '); exp.append(renew); exp.style.display = 'flex'; exp.style.alignItems = 'center'; exp.style.gap = '8px';
   const r1 = el('div', 'r'); r1.append(el('span', '', 'Expires'), exp);
   const r2 = el('div', 'r'); r2.append(el('span', '', 'Checks'), el('span', '', `every ${S.install.check_every_minutes} min, staggered`));
-  // Usage: spare (the default) or intensive, as a two-way switch.
-  const intensive = S.install.settings.intensity === 'intensive';
-  const seg = el('div', 'seg');
-  for (const [v, label, tip] of [['spare', 'Spare', 'Only usage you are on pace to leave unused'], ['intensive', 'Intensive', 'Up to 15 points of the week ahead of pace, any part of a 5-hour window up to 85% used, stopping at 95%; never past 90% of the week']]) {
-    const b = el('button', (intensive ? v === 'intensive' : v === 'spare') ? 'on' : '', label); b.title = tip;
-    b.onclick = async () => { await action({ action: 'intensity', value: v }); load(); };
-    seg.append(b);
-  }
-  const r0 = el('div', 'r'); r0.append(el('span', '', 'Usage'), seg);
+  // Usage per provider: spare (the default), intensive or max.
+  const st = S.install.settings.intensity;
+  const levelOf = (p) => (st && typeof st === 'object' ? st[p] : st) || 'spare';
+  const LEVEL = [['spare', 'Spare', 'Only usage you are on pace to leave unused'], ['intensive', 'Intensive', 'Up to 15 points of the week ahead of pace, any part of a 5-hour window up to 85% used, stopping at 95%; never past 90% of the week'], ['max', 'Max', 'For a provider you do not use yourself: 30 points ahead of pace or twice even pace, whichever allows more; never past 90% of the week']];
+  const usageRows = [...new Set(S.agents.map((a) => a.type))].sort().map((p) => {
+    const seg = el('div', 'seg');
+    for (const [v, label, tip] of LEVEL) { const b = el('button', levelOf(p) === v ? 'on' : '', label); b.title = tip; b.onclick = async () => { await action({ action: 'intensity', value: v, provider: p }); load(); }; seg.append(b); }
+    const r = el('div', 'r'); r.append(el('span', '', `${p === 'codex' ? 'Codex' : 'Claude'} usage`), seg); return r;
+  });
+  const intensive = ['claude', 'codex'].some((p) => levelOf(p) !== 'spare');
   const tg = el('button', 'toggle' + (intensive || S.install.settings.whole_window ? ' on' : '')); tg.title = intensive ? 'Included in intensive' : 'Let sessions start anywhere in an open 5-hour window (still under 70% used to start, stopping at 90%)';
   tg.disabled = intensive;
   tg.onclick = async () => { await action({ action: 'whole_window', value: !S.install.settings.whole_window }); load(); };
   const r3 = el('div', 'r'); r3.append(el('span', '', 'Use any part of a 5-hour window'), tg);
   const r4 = el('div', 'r'); const c = el('code', '', S.install.folder.replace(/^\/Users\/[^/]+/, '~')); r4.append(el('span', '', 'Folder'), c);
-  box.append(r0, r1, r2, r3, r4);
+  box.append(...usageRows, r1, r2, r3, r4);
 }
 
 // ---------- header ----------

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GATE, SAFETY, EFFORT, INTENSIVE } from '../shared/config.mjs';
+import { GATE, SAFETY, EFFORT, LEVELS } from '../shared/config.mjs';
 import { newSecretKey, publicKeyOf } from '../shared/nostr.mjs';
 import { attest, MAX_AGENTS_PER_INSTALL } from '../shared/group.mjs';
 import { installSchedule, removeSchedule } from './schedule.mjs';
@@ -179,11 +179,13 @@ function uninstall(args) {
 // last 45 minutes (still under 70% used to start, stopped at 90%); { "intensity": "intensive" } also lets it
 // run up to 15 points of the week ahead of even pace, start under 85% of a window and stop at 95%, never
 // past 90% of the week.
-function applySettings() {
+// intensity is one level for every agent, or one per provider: { "claude": "intensive", "codex": "max" }.
+function applySettings(provider) {
   let s = {};
   try { s = JSON.parse(fs.readFileSync(path.join(ROOT, 'settings.json'), 'utf8')); } catch {}
   if (s.whole_window === true) GATE.windowTailMinutes = 300;
-  if (s.intensity === 'intensive') Object.assign(GATE, INTENSIVE);
+  const level = typeof s.intensity === 'object' && s.intensity ? s.intensity[provider] : s.intensity;
+  if (LEVELS[level]) Object.assign(GATE, LEVELS[level]);
 }
 
 // Each scheduled run starts one independent process per agent and returns, so a long session never
@@ -243,9 +245,9 @@ function lockAlive(A) {
 
 async function runAgentProcess(name, delay) {
   migrate();
-  applySettings();
   const A = agentCtx(name);
   if (!fs.existsSync(A.file('config.json')) || lockAlive(A)) return;
+  applySettings(A.agent);
   fs.writeFileSync(A.file('run.lock'), String(process.pid));
   try {
     if (Number(delay) > 0) { phase(A, 'waiting'); await new Promise((r) => setTimeout(r, Number(delay) * 1000)); }
@@ -531,16 +533,19 @@ function sessionsPage({ name, before, limit = 20 } = {}) {
 }
 
 // Owner actions from the dashboard.
-function act({ action, name, value }) {
+function act({ action, name, value, provider }) {
   migrate();
   if (name && !installedAgents().includes(name)) throw new Error('no such agent');
   if (action === 'pause') { setPaused(name ?? null, true); return { ok: true }; }
   if (action === 'resume') { setPaused(name ?? null, false); return { ok: true }; }
   if (action === 'renew') { renew(name ? ['--name', name] : []); return { ok: true }; }
   if (action === 'intensity') {
-    if (!['spare', 'intensive'].includes(value)) throw new Error('intensity is spare or intensive');
+    if (!['spare', ...Object.keys(LEVELS)].includes(value)) throw new Error('intensity is spare, intensive or max');
     const f = path.join(ROOT, 'settings.json'); const st = readJsonFile(f) ?? {};
-    st.intensity = value; fs.writeFileSync(f, JSON.stringify(st, null, 2)); return { ok: true };
+    if (name) throw new Error('intensity is set per provider, not per agent');
+    if (provider) { if (!['claude', 'codex'].includes(provider)) throw new Error('provider is claude or codex'); const cur = typeof st.intensity === 'object' && st.intensity ? st.intensity : { claude: st.intensity ?? 'spare', codex: st.intensity ?? 'spare' }; cur[provider] = value; st.intensity = cur; }
+    else st.intensity = value;
+    fs.writeFileSync(f, JSON.stringify(st, null, 2)); return { ok: true };
   }
   if (action === 'whole_window') {
     const f = path.join(ROOT, 'settings.json'); const st = readJsonFile(f) ?? {};

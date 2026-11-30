@@ -58,6 +58,9 @@
       "report": 12
     },
     "max_areas": 4,
-    "max_problems_per_area": 3
+    "max_problems_per_area": 3,
+    "min_phase_hours": 1,
+    "ready_share": 0.67,
+    "ready_min_installs": 2
   }
 }

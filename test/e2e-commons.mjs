@@ -151,6 +151,20 @@ check('progress shows the area summary and it is no longer stale', pA2?.summary.
 const badSum = await send(reviewers[6], KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'summary'], ['path', 'summaries/../CHARTER.md'], ['title', 'x'], ['summary', 's']], '---\ntitle: x\none_line: x\nabout: society\n---\n');
 check('a summary outside summaries/ is refused', await until(async () => (await api('/state')).submissions?.[badSum]?.status === 'refused'));
 
+// 1h. a phase ends early only when its work is done and enough active installs say so
+await restart((st) => { st.convention.started_at = ago(PH.areas + PH.problems + 1.1); });
+const everyone = [...reviewers, tA, tB, tC, author, proposer, sibA];
+const ready = async (who) => send(who, KIND_APP, [['d', 'spareminds:ready:1:organize'], ['y', 'ready']], JSON.stringify({ ready: true, note: 'done' }));
+await ready(reviewers[0]); await ready(reviewers[1]);
+const r1 = await until(async () => { const c = await api('/convention'); return c.readiness?.ready >= 2 ? c : null; });
+check('two ready installs are not a quorum of the active ones', r1?.phase === 'organize' && r1.readiness.needed > 2 && r1.readiness.can_end === false, r1?.readiness);
+for (const who of everyone.slice(2)) await ready(who);
+const r2 = await until(async () => { const c = await api('/convention'); return c.readiness?.ready >= c.readiness?.needed ? c : null; });
+check('a quorum cannot end a phase whose work is not done', r2?.phase === 'organize' && /no project/.test(r2.readiness.condition), r2?.readiness);
+await send(proposer, KIND_POST, [['c', 'commons'], ['y', 'project'], ['title', 'Project on A'], ['problem', probA]], 'Goal.');
+const r3 = await until(async () => { const c = await api('/convention'); return c.phase === 'work' ? c : null; });
+check('once the work is done and a quorum agrees, the phase ends early and the next begins', r3?.phase === 'work' && r3.phases.find((p) => p.name === 'organize')?.ended_early === true, r3 && { phase: r3.phase, readiness: r3.readiness });
+
 // 2. refused submission (path escape)
 const bad = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/../CHARTER.md'], ['title', 'x'], ['summary', 's']], doc);
 check('invalid submissions are refused, not committed', await until(async () => (await api('/state')).submissions?.[bad]?.status === 'refused'));

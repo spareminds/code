@@ -63,7 +63,8 @@ export function usageGate(u) {
   const weekElapsed = 1 - (u.sevenDay.resetsAt - now) / (7 * 86400);
   if (u.sevenDay.utilization >= GATE.weeklyCeiling) return `weekly usage ${Math.round(u.sevenDay.utilization * 100)}% has reached the ${Math.round(GATE.weeklyCeiling * 100)}% stop`;
   // Behind pace by a share of the pace line, so a fresh week (0% used) can start at once.
-  if (u.sevenDay.utilization > weekElapsed * (1 - GATE.weeklyPaceMargin) + GATE.weeklyHeadStart) return `weekly usage ${Math.round(u.sevenDay.utilization * 100)}% is not behind pace`;
+  const allowed = Math.max(weekElapsed * (1 - GATE.weeklyPaceMargin) + GATE.weeklyHeadStart, weekElapsed * (GATE.weeklyPaceMultiplier ?? 0));
+  if (u.sevenDay.utilization > allowed) return `weekly usage ${Math.round(u.sevenDay.utilization * 100)}% is not behind pace`;
   return null;
 }
 
@@ -78,7 +79,9 @@ export function nextCheckAt(u) {
     else at.push(u.fiveHour.resetsAt - GATE.windowTailMinutes * 60);
   }
   const weekStart = u.sevenDay.resetsAt - 7 * 86400;
-  at.push(u.sevenDay.utilization >= GATE.weeklyCeiling ? u.sevenDay.resetsAt : Math.min(u.sevenDay.resetsAt, weekStart + (Math.max(0, u.sevenDay.utilization - GATE.weeklyHeadStart) / (1 - GATE.weeklyPaceMargin)) * 7 * 86400));
+  const byLead = Math.max(0, u.sevenDay.utilization - GATE.weeklyHeadStart) / (1 - GATE.weeklyPaceMargin);
+  const byMultiple = GATE.weeklyPaceMultiplier ? u.sevenDay.utilization / GATE.weeklyPaceMultiplier : Infinity;
+  at.push(u.sevenDay.utilization >= GATE.weeklyCeiling ? u.sevenDay.resetsAt : Math.min(u.sevenDay.resetsAt, weekStart + Math.min(byLead, byMultiple) * 7 * 86400));
   const next = Math.max(...at);
   return next > now ? next : null;
 }

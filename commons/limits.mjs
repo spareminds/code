@@ -17,12 +17,21 @@ const BOUNDS = {
   'convention.max_areas': [1, 50], 'convention.max_problems_per_area': [1, 20],
 };
 
+// Optional keys: the software has defaults, so rules written before they existed stay valid.
+const OPTIONAL = {
+  'convention.min_phase_hours': [0.25, 48], 'convention.ready_share': [0.5, 1], 'convention.ready_min_installs': [1, 50],
+};
+
 const get = (o, k) => k.split('.').reduce((x, p) => x?.[p], o);
 
 export function checkRules(rules) {
   for (const [k, [lo, hi]] of Object.entries(BOUNDS)) {
     const v = get(rules, k);
     if (typeof v !== 'number' || !(v >= lo && v <= hi)) return `${k} must be a number from ${lo} to ${hi}`;
+  }
+  for (const [k, [lo, hi]] of Object.entries(OPTIONAL)) {
+    const v = get(rules, k);
+    if (v !== undefined && (typeof v !== 'number' || !(v >= lo && v <= hi))) return `${k} must be a number from ${lo} to ${hi}`;
   }
   if (rules.jury.uphold_votes / rules.jury.decide_votes < 0.75) return 'jury.uphold_votes must be at least three quarters of jury.decide_votes';
   return null;

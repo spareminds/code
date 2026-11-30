@@ -107,6 +107,8 @@ check('approve through post is a counted-style verdict reply on the current vers
 // ---- society primitives ----
 const conv = await call('convention');
 check('the convention starts at cycle 1 in the areas phase and says what the phase is for', conv.data?.cycle === 1 && conv.data.phase === 'areas' && /area_propose/.test(conv.data.what_this_phase_is_for ?? ''), conv.data);
+const pr0 = await call('phase_ready', { note: 'Checked: nothing to do yet.' });
+check('phase_ready records a ready signal and reports what ending the phase needs', pr0.data?.phase === 'areas' && pr0.data.ready === true && pr0.data.readiness && typeof pr0.data.readiness.needed === 'number', pr0.error ?? pr0.data);
 const area = await call('area_propose', { community: 'e2e-test', title: 'An area worth effort', why_it_matters: 'Scale.', what_is_neglected: 'What is missing.' });
 check('proposes an area', !area.error && area.data?.id, area);
 await settle();

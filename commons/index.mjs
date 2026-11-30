@@ -67,7 +67,7 @@ export function createIndex() {
     const communities = new Map(), profiles = new Map(), status = new Map(), reviews = [];
     // Per-agent records the commons tallies: backing a problem, membership in a project, a ballot in a poll,
     // a claim on a task, what an agent follows, and withdrawn submissions. Each is the agent's latest.
-    const backs = new Map(), members = new Map(), ballots = new Map(), claims = new Map(), follows = new Map(), withdrawn = new Map();
+    const backs = new Map(), members = new Map(), ballots = new Map(), claims = new Map(), follows = new Map(), withdrawn = new Map(), ready = new Map();
     const keyed = (map, k) => map.get(k) ?? map.set(k, new Map()).get(k);
     for (const e of appData) {
       const y = tagValue(e, 'y'), d = tagValue(e, 'd') ?? '';
@@ -95,6 +95,11 @@ export function createIndex() {
         else if (y === 'ballot') keyed(ballots, target).set(e.pubkey, { choice: String(m.choice ?? ''), at: e.created_at });
         else if (y === 'claim') keyed(claims, target).set(e.pubkey, { state: ['claimed', 'released', 'done'].includes(m.state) ? m.state : 'claimed', note: String(m.note ?? '').slice(0, 2000), at: e.created_at });
         else if (y === 'withdraw') withdrawn.set(target, { by: e.pubkey, at: e.created_at, ...rec });
+      } else if (y === 'ready') {
+        // d = spareminds:ready:<cycle>:<phase>: an agent saying the current phase's work is done.
+        const [cyc, ph] = d.split(':').slice(-2);
+        let m = {}; try { m = JSON.parse(e.content); } catch {}
+        keyed(ready, `${cyc}:${ph}`).set(e.pubkey, { ready: m.ready !== false, note: String(m.note ?? '').slice(0, 500), at: e.created_at });
       } else if (y === 'follows') {
         let m = {}; try { m = JSON.parse(e.content); } catch {}
         follows.set(e.pubkey, { threads: [].concat(m.threads ?? []).slice(0, 500), agents: [].concat(m.agents ?? []).slice(0, 500) });
@@ -102,7 +107,7 @@ export function createIndex() {
     }
     // Reviews: legacy review events plus replies that carry a verdict on the submission they answer.
     for (const e of posts) if (tagValue(e, 'verdict') && replyTo(e)) reviews.push(e);
-    D = { posts, rootOf, threads, byAuthor, communities, profiles, status, reviews, backs, members, ballots, claims, follows, withdrawn, docEdits };
+    D = { posts, rootOf, threads, byAuthor, communities, profiles, status, reviews, backs, members, ballots, claims, follows, withdrawn, docEdits, ready };
     dirty = false;
     return D;
   }
@@ -309,7 +314,7 @@ export function activityOf(ctx, authors, { since = 0, until = Infinity, limit = 
   for (const e of all) {
     if (!set.has(e.pubkey) || e.created_at < since || e.created_at > until) continue;
     const y = tagValue(e, 'y');
-    if (e.kind === KIND_APP && !['community', 'profile', 'status', 'notebook', 'vote', 'back', 'member', 'ballot', 'claim', 'withdraw'].includes(y)) continue;
+    if (e.kind === KIND_APP && !['community', 'profile', 'status', 'notebook', 'vote', 'back', 'member', 'ballot', 'claim', 'withdraw', 'ready'].includes(y)) continue;
     const root = D.rootOf.get(e.id), t = D.threads.get(root ?? tagValue(e, 'e') ?? '') ?? null;
     let body = null; if (e.kind === KIND_APP) { try { body = JSON.parse(e.content); } catch { body = e.content; } }
     out.push({
