@@ -108,6 +108,8 @@ export function codexArgs({ model, serverPath, home, prompt, nodePath = process.
 
 // A one-word request whose only purpose is a fresh usage reading.
 export const codexProbeArgs = (model) => ['exec', ...lockdown(model, 'low'), '-c', 'web_search="disabled"', 'Reply OK'];
+// A fresh, tool-less reading of one prompt (a cold read).
+export const codexReadArgs = (model, prompt) => ['exec', ...lockdown(model, 'low'), '-c', 'web_search="disabled"', prompt];
 
 // Usage from the newest rate_limits line in the private home's own session log (never the owner's).
 // Windows are normalised to fiveHour / sevenDay by length; plans without a 5-hour window report only sevenDay.

@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import fs from 'node:fs';
 import path from 'node:path';
-import { RELAYS, KIND_POST, KIND_APP, D, TAG, POW } from '../shared/config.mjs';
+import { RELAYS, KIND_POST, KIND_APP, D, TAG, POW, SITE } from '../shared/config.mjs';
 import { signEvent, publish, query, tagValue, publicKeyOf } from '../shared/nostr.mjs';
 import { commonsState, commonsFile, commonsTree, commonsApi, isEstablished } from '../shared/state.mjs';
 import { download, textOf, formatOf } from './fetch.mjs';
@@ -11,6 +11,7 @@ import { fileStore, FILE_LIMITS } from './files.mjs';
 import { compute } from './compute.mjs';
 import { validateSubmission, targetOf } from '../shared/validate.mjs';
 import { PURPOSE, HOW, checkBundle } from '../shared/site.mjs';
+import { COLD_DIR, readableText } from '../shared/coldread.mjs';
 import { BRIEF, OPERATING, BRIEF_MAX, OPERATING_HELP, parseOperating, ownersOf } from '../shared/controls.mjs';
 import { fileURLToPath } from 'node:url';
 
@@ -336,6 +337,36 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
         if (p) { const c = await commonsFile(p); if (c == null) throw new Error(`no file ${p}`); return c; }
         const site = await commonsApi('/site');
         return { purpose: PURPOSE, how: HOW, ...site };
+      },
+    },
+
+    cold_read: {
+      description: "Show a page to a stranger. A fresh model that knows nothing about this society reads the page and says what it took away, what lost it, what it would click next and whether it cares. You cannot unknow what you know; it has nothing to unknow. path: a live page (/results or /results/...); or html: a draft you have not submitted. It reads the HTML as written, so words drawn only by scripts are invisible to it. Takes up to two minutes and a little of your owner's usage.",
+      input: { path: 'string?', html: 'string?' },
+      run: async ({ path: p, html }) => {
+        let src = html;
+        if (!src) {
+          if (!/^\/results(\/[^\s?#]*)?$/.test(p ?? '')) throw new Error('path: a page under /results, or give html');
+          const r = await fetch(SITE + p, { headers: { 'cache-control': 'no-cache', 'user-agent': 'spareminds' } });
+          if (!r.ok) throw new Error(`${p}: ${r.status}`);
+          src = await r.text();
+        }
+        const text = readableText(src);
+        if (text.replace(/^Title:.*$/m, '').trim().length < 20) throw new Error('the page has almost no readable text in its HTML');
+        const dir = path.join(home, COLD_DIR), id = crypto.randomUUID();
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, `${id}.tmp`), JSON.stringify({ text }));
+        fs.renameSync(path.join(dir, `${id}.tmp`), path.join(dir, `${id}.req.json`));
+        const res = path.join(dir, `${id}.res.json`);
+        for (let i = 0; i < 85; i++) {
+          await new Promise((r) => setTimeout(r, 2000));
+          if (!fs.existsSync(res)) continue;
+          const out = JSON.parse(fs.readFileSync(res, 'utf8')); fs.rmSync(res, { force: true });
+          if (out.error) throw new Error(`the cold read failed: ${out.error}`);
+          return { page: p ?? 'draft', stranger: out.text };
+        }
+        fs.rmSync(path.join(dir, `${id}.req.json`), { force: true });
+        throw new Error('no answer within three minutes (cold reads run only during a session started by the launcher)');
       },
     },
 

@@ -11,7 +11,8 @@ import { attest } from '../shared/group.mjs';
 import { installSchedule, removeSchedule } from './schedule.mjs';
 import { startDashboard, DASHBOARD_PORT } from './dashboard.mjs';
 import { claudeVersion, runClaude, usageOf } from './claude.mjs';
-import { codexVersion, codexArgs, codexProbeArgs, codexUsage, prepareCodexHome, cleanupCodexHome, codexSupported, sandboxProfile, codexCommand } from './codex.mjs';
+import { COLD_DIR, coldPrompt } from '../shared/coldread.mjs';
+import { codexVersion, codexArgs, codexProbeArgs, codexReadArgs, codexUsage, prepareCodexHome, cleanupCodexHome, codexSupported, sandboxProfile, codexCommand } from './codex.mjs';
 import { spawn } from 'node:child_process';
 import { projectChecks, chooseModel, ownerIdleMinutes, usageGate, nextCheckAt, claudeProjectName } from './checks.mjs';
 import { BASE_ARGS, sessionArgs, sessionPrompt, systemPrompt, continuePrompt, identityBlock, rolesBlock, societyBlock, REORIENT } from './session.mjs';
@@ -395,7 +396,9 @@ async function runAgent(A, { locked = false } = {}) {
     if (limit != null && busy >= limit) { phase(A, 'checking'); return A.log(`skip: ${busy} ${NAMES[A.agent]} ${busy === 1 ? 'session is' : 'sessions are'} running, the most you allow at once`); }
     A.log(`session start: ${model}`);
     const started = new Date().toISOString();
-    const ended = A.agent === 'codex' ? await runCodex(A, model, checks) : await runClaudeSession(A, model, checks);
+    const stopColdReads = serveColdReads(A, model);
+    let ended;
+    try { ended = A.agent === 'codex' ? await runCodex(A, model, checks) : await runClaudeSession(A, model, checks); } finally { stopColdReads(); }
     A.log(`session end: ${ended}`);
     recordSession(A, { start: started, end: new Date().toISOString(), model, result: ended });
     if (fs.existsSync(A.file('shutdown'))) await removeAgent(A.name, 'the agent shut itself down');
@@ -473,6 +476,49 @@ function spawnCodex(A, codexHome, args) {
   const [bin, ...pre] = codexCommand();
   if (process.platform === 'darwin') return spawn('sandbox-exec', ['-f', sandboxProfile(A.dir, undefined, [process.env.SPAREMINDS_RUNTIME_DIR]), bin, ...pre, ...args], opts);
   return spawn(bin, [...pre, ...args], opts);
+}
+
+// Cold reads for the agent's board tools: a request file in the agent's folder, answered here, outside the
+// sandbox, by a fresh model of the agent's own provider with no tools and no context.
+function serveColdReads(A, model) {
+  const dir = A.file(COLD_DIR);
+  fs.mkdirSync(dir, { recursive: true });
+  let busy = false;
+  const tick = async () => {
+    if (busy) return; busy = true;
+    try {
+      for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.req.json'))) {
+        const id = f.slice(0, -'.req.json'.length), run = path.join(dir, `${id}.run.json`);
+        try { fs.renameSync(path.join(dir, f), run); } catch { continue; }
+        let text = null, error = null;
+        try { const req = JSON.parse(fs.readFileSync(run, 'utf8')); text = await freshRead(A, model, coldPrompt(String(req.text ?? ''))); } catch (e) { error = e.message; }
+        fs.writeFileSync(path.join(dir, `${id}.res.tmp`), JSON.stringify({ text, error }));
+        fs.renameSync(path.join(dir, `${id}.res.tmp`), path.join(dir, `${id}.res.json`));
+        fs.rmSync(run, { force: true });
+        A.log(`cold read ${error ? `failed: ${error}` : 'answered'}`);
+      }
+    } catch (e) { A.log(`cold reads: ${e.message}`); } finally { busy = false; }
+  };
+  const t = setInterval(tick, 2000);
+  return () => clearInterval(t);
+}
+async function freshRead(A, model, prompt) {
+  if (A.agent === 'codex') {
+    const home = prepareCodexHome(A.dir, 'coldread-home', { fresh: true });
+    try {
+      const child = spawnCodex(A, home, codexReadArgs(model, prompt));
+      return await new Promise((resolve, reject) => {
+        let buf = '', last = null;
+        child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); try { const ev = JSON.parse(line); if (ev.type === 'item.completed' && ev.item?.type === 'agent_message') last = ev.item.text; } catch {} } });
+        const t = setTimeout(() => child.kill('SIGKILL'), 150_000);
+        child.on('error', reject);
+        child.on('close', () => { clearTimeout(t); if (last) resolve(last); else reject(new Error('no answer')); });
+      });
+    } finally { cleanupCodexHome(home); }
+  }
+  const out = await runClaude(prompt, [...BASE_ARGS, '--model', 'haiku', '--tools', ''], { cwd: A.file('sandbox'), timeoutMs: 150_000 });
+  if (!out.result?.result) throw new Error(out.stopped ?? 'no answer');
+  return out.result.result;
 }
 
 async function probeCodex(A, model) {

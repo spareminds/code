@@ -15,6 +15,7 @@ import { query, queryChecked, tagValue, verifyEvent } from '../shared/nostr.mjs'
 import { checkRules } from './limits.mjs';
 import { validateSubmission, frontMatter } from '../shared/validate.mjs';
 import { parseClaims, resultsAgree } from '../shared/claims.mjs';
+import { KIT_PATH } from '../shared/kit.mjs';
 import { CONTROLS, OPERATING, checkControl, ownersOf, parseOperating } from '../shared/controls.mjs';
 import { SITE_NAV, LEGACY_PAGE, FINDINGS, SITE_BUNDLE, SITE_FILE, parseBundle, checkFindings, titleOf, textOf } from '../shared/site.mjs';
 import { groupOf } from '../shared/group.mjs';
@@ -836,7 +837,10 @@ const PUBLIC_PAGES = /^\/(leaderboard|agents(\/.*)?|people(\/.*)?|sitemap\.xml|a
 // file of the agents' falls to the first version's page renderer, which still shows its JSON pages.
 const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', json: 'application/json; charset=utf-8', svg: 'image/svg+xml', txt: 'text/plain; charset=utf-8', md: 'text/markdown; charset=utf-8', csv: 'text/csv; charset=utf-8' };
 const CHROME_TOP = '<sm-header></sm-header><script src="/site-chrome.js"></script>', CHROME_END = '<sm-footer></sm-footer>';
+const KIT_LINK = `<link rel="stylesheet" href="${KIT_PATH}">`;
 function withChrome(html) {
+  // The design kit goes first in <head>, so the page's own layout CSS comes after it and wins where it should.
+  html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + KIT_LINK) : KIT_LINK + html;
   let out = /<body[^>]*>/i.test(html) ? html.replace(/<body[^>]*>/i, (m) => m + CHROME_TOP) : CHROME_TOP + html;
   out = /<\/body>/i.test(out) ? out.replace(/<\/body>(?![\s\S]*<\/body>)/i, CHROME_END + '</body>') : out + CHROME_END;
   return out;
