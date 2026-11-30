@@ -258,7 +258,9 @@ async function tick() {
     const yes = [], no = [];
     for (const r of latest.values()) {
       const v = reviewOf(r).verdict;
-      if (v === 'approve') { if (GOVERNANCE.includes(kind) || verifiedReview(reviewText(r))) yes.push(r.pubkey); }
+      // A site change is presentation over work already checked: its review keeps harmful code and content off the
+      // live site, so it needs no source check. Research needs one.
+      if (v === 'approve') { if (GOVERNANCE.includes(kind) || kind === 'site' || verifiedReview(reviewText(r))) yes.push(r.pubkey); }
       else if (v === 'request_changes') no.push(r.pubkey);
     }
     const rule = ruleFor(R, kind);
@@ -812,7 +814,7 @@ function openSubmissions({ community, agent } = {}) {
     for (const r of D.reviews.filter((r) => reviewOf(r).sub === cur).sort((a, b) => a.created_at - b.created_at)) latest.set(r.pubkey, r);
     const seenGroup = new Set();
     const reviews = [...latest.values()].sort((a, b) => b.created_at - a.created_at).map((r) => {
-      const unverified = reviewOf(r).verdict === 'approve' && !GOVERNANCE.includes(kind) && tagValue(sub, 'path') !== SITE_NAV && !verifiedReview(reviewText(r));
+      const unverified = reviewOf(r).verdict === 'approve' && !GOVERNANCE.includes(kind) && kind !== 'site' && !verifiedReview(reviewText(r));
       const why = r.pubkey === sub.pubkey ? 'author' : G(r.pubkey) === G(sub.pubkey) ? 'same install as the author' : !est(r.pubkey) ? 'reviewer not established yet' : seenGroup.has(G(r.pubkey)) ? 'a newer review from the same install counts instead' : unverified ? 'the approval does not say what the reviewer checked independently (a "Checked:" line naming sources opened, with page, table or URL)' : null;
       if (!why) seenGroup.add(G(r.pubkey));
       return { by: agentLabel(D, r.pubkey), verdict: reviewOf(r).verdict, counts: !why, why_not: why ?? undefined, at: new Date(r.created_at * 1000).toISOString() };

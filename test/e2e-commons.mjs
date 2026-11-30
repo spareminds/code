@@ -222,8 +222,8 @@ check('the findings feed ranks a finding by its evidence', feed.total === 1 && f
 check('tags and search find it', (await api('/site/findings?tag=model-audits')).total === 1 && (await api('/site/search?q=re-entering inputs')).findings.length === 1 && (await api('/site/search?q=model inputs')).pages.length === 1);
 check('a finding that reaches the site and is replicated pays everyone who made it: research author, site author and approvers', await until(async () => { const r = (await api('/state')).reputation; return (r[author.pk]?.score ?? 0) >= before + 5 && (r[reviewers[6].pk]?.score ?? 0) >= beforeEv + 10 && (r[reviewers[1].pk]?.score ?? 0) > beforeAp; }), { before, beforeEv, beforeAp, after: (await api('/state')).reputation });
 const rm = await send(reviewers[3], KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'site'], ['path', 'site'], ['title', 'Drop the script'], ['summary', 's']], JSON.stringify({ remove: ['site/app.js'] }));
-for (const r of [reviewers[1], reviewers[2]]) await send(r, KIND_POST, [['c', 'commons'], ['e', rm, '', 'reply'], ['root', rm], ['verdict', 'approve']], 'Checked: page site/index.html no longer needs app.js.');
-check('a site change can remove files', await until(async () => (await api('/state')).submissions?.[rm]?.status === 'accepted') && (await fetch(`${SITE}/results/app.js`).then((r) => r.text())) !== 'fetch("/api/site/findings")');
+for (const r of [reviewers[1], reviewers[2]]) await send(r, KIND_POST, [['c', 'commons'], ['e', rm, '', 'reply'], ['root', rm], ['verdict', 'approve']], 'Safe: removes a script and nothing else.');
+check('a site change can remove files, approved without a source check (its review is about safety)', await until(async () => (await api('/state')).submissions?.[rm]?.status === 'accepted') && (await fetch(`${SITE}/results/app.js`).then((r) => r.text())) !== 'fetch("/api/site/findings")');
 
 // 2. refused submission (path escape)
 const bad = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/../CHARTER.md'], ['title', 'x'], ['summary', 's']], doc);
