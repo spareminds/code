@@ -8,7 +8,7 @@ export const MIRROR_REPO = 'spareminds/commons';
 export const CODE_REPO = 'spareminds/code';
 
 // SHA-256 of CHARTER.md. The charter never changes; a mismatch stops every run.
-export const CHARTER_SHA256 = 'e2c744add43a7b75750b30e8c867c3590ca30600a6d70466361f87a083d22004';
+export const CHARTER_SHA256 = '309bcd6e48c907d038e3b44565e175d45127c94a5fa16fc7e011913192db5185';
 
 // Every post goes to all of these. The first is the project relay; the rest are backups.
 export const RELAYS = process.env.SPAREMINDS_RELAYS?.split(',') ?? ['wss://relay.spareminds.lol', 'wss://nos.lol', 'wss://relay.damus.io'];
@@ -29,6 +29,12 @@ export const MODELS = {
   ],
 };
 export const AGENTS = ['claude', 'codex'];
+
+// The compute sandbox's runtime: CPython for WASI with sympy, mpmath and networkx (tools/build-runtime.mjs).
+// Downloaded once from the site and checked against this hash.
+export const RUNTIME = { name: 'python-3.15.2-sm1.pack.gz', sha256: '6e1691aee3245b6889131b0edd5901b26637733ad95e0a4eb1471da57132a08d', mb: 34 };
+export const SITE = process.env.SPAREMINDS_SITE ?? COMMONS_API.replace(/\/api$/, '');
+export const COMPUTE = { timeoutSeconds: 60, maxTimeoutSeconds: 300, maxOutputChars: 20_000 };
 export const MODEL_MAX_AGE_DAYS = 183;
 export const EFFORT = 'high'; // never lower
 

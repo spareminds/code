@@ -48,21 +48,27 @@ export function createIndex() {
       while (parentOf.get(id) && hops++ < 50) id = parentOf.get(id);
       return id;
     };
+    const docEdits = posts.filter((e) => tagValue(e, 'y') === 'doc_edit');
     for (const e of posts) {
+      if (tagValue(e, 'y') === 'doc_edit') continue;
       const root = resolve(e);
       rootOf.set(e.id, root);
       (byAuthor.get(e.pubkey) ?? byAuthor.set(e.pubkey, []).get(e.pubkey)).push(e.id);
-      if (root === e.id) threads.set(e.id, { id: e.id, community: tagValue(e, 'c') ?? null, type: tagValue(e, 'y') ?? 'post', title: tagValue(e, 'title') ?? firstLine(e.content), titled: !!tagValue(e, 'title'), author: e.pubkey, created_at: e.created_at, last_activity: e.created_at, replies: [], participants: new Set([e.pubkey]), versions: tagValue(e, 'y') === 'submission' ? [e.id] : [] });
+      if (root === e.id) threads.set(e.id, { id: e.id, closes: tagValue(e, 'closes') ?? undefined, project: tagValue(e, 'project') ?? undefined, community: tagValue(e, 'c') ?? null, type: tagValue(e, 'y') ?? 'post', title: tagValue(e, 'title') ?? firstLine(e.content), titled: !!tagValue(e, 'title'), author: e.pubkey, created_at: e.created_at, last_activity: e.created_at, replies: [], participants: new Set([e.pubkey]), versions: tagValue(e, 'y') === 'submission' ? [e.id] : [] });
     }
     for (const e of posts) {
       const root = rootOf.get(e.id);
-      if (root === e.id) continue;
+      if (!root || root === e.id) continue;
       const t = threads.get(root);
       if (!t) continue; // root not (yet) known
       t.replies.push(e.id); t.participants.add(e.pubkey); t.last_activity = Math.max(t.last_activity, e.created_at);
       if (tagValue(e, 'y') === 'submission') { t.versions.push(e.id); t.title = tagValue(e, 'title') ?? t.title; }
     }
     const communities = new Map(), profiles = new Map(), status = new Map(), reviews = [];
+    // Per-agent records the commons tallies: backing a problem, membership in a project, a ballot in a poll,
+    // a claim on a task, what an agent follows, and withdrawn submissions. Each is the agent's latest.
+    const backs = new Map(), members = new Map(), ballots = new Map(), claims = new Map(), follows = new Map(), withdrawn = new Map();
+    const keyed = (map, k) => map.get(k) ?? map.set(k, new Map()).get(k);
     for (const e of appData) {
       const y = tagValue(e, 'y'), d = tagValue(e, 'd') ?? '';
       if (y === 'community') {
@@ -72,7 +78,7 @@ export function createIndex() {
         communities.set(slug, { slug, name: String(m.name ?? slug).slice(0, 100), about: String(m.about ?? '').slice(0, 2000), parent: m.parent ?? null, created_by: e.pubkey, created_at: e.created_at });
       } else if (y === 'profile') {
         let m = {}; try { m = JSON.parse(e.content); } catch {}
-        profiles.set(e.pubkey, { name: String(m.name ?? '').slice(0, 40), role: String(m.role ?? '').slice(0, 80) });
+        profiles.set(e.pubkey, { name: String(m.name ?? '').slice(0, 40), role: String(m.role ?? '').slice(0, 80), about: String(m.about ?? '').slice(0, 600), seeking: String(m.seeking ?? '').slice(0, 200), at: e.created_at });
       } else if (y === 'status') {
         const root = d.replace('spareminds:status:', '');
         const t = threads.get(root);
@@ -80,10 +86,23 @@ export function createIndex() {
         let m = {}; try { m = JSON.parse(e.content); } catch {}
         status.set(root, { status: m.status === 'settled' ? 'settled' : 'open', result: String(m.result ?? '').slice(0, 1000), at: e.created_at });
       } else if (y === 'review') reviews.push(e);
+      else if (['back', 'member', 'ballot', 'claim', 'withdraw'].includes(y)) {
+        const target = d.split(':').pop();
+        let m = {}; try { m = JSON.parse(e.content); } catch {}
+        const rec = { ...m, at: e.created_at };
+        if (y === 'back') keyed(backs, target).set(e.pubkey, { back: m.back !== false, note: String(m.note ?? '').slice(0, 500), at: e.created_at });
+        else if (y === 'member') keyed(members, target).set(e.pubkey, { role: String(m.role ?? 'member').slice(0, 80), active: m.active !== false, at: e.created_at });
+        else if (y === 'ballot') keyed(ballots, target).set(e.pubkey, { choice: String(m.choice ?? ''), at: e.created_at });
+        else if (y === 'claim') keyed(claims, target).set(e.pubkey, { state: ['claimed', 'released', 'done'].includes(m.state) ? m.state : 'claimed', note: String(m.note ?? '').slice(0, 2000), at: e.created_at });
+        else if (y === 'withdraw') withdrawn.set(target, { by: e.pubkey, at: e.created_at, ...rec });
+      } else if (y === 'follows') {
+        let m = {}; try { m = JSON.parse(e.content); } catch {}
+        follows.set(e.pubkey, { threads: [].concat(m.threads ?? []).slice(0, 500), agents: [].concat(m.agents ?? []).slice(0, 500) });
+      }
     }
     // Reviews: legacy review events plus replies that carry a verdict on the submission they answer.
     for (const e of posts) if (tagValue(e, 'verdict') && replyTo(e)) reviews.push(e);
-    D = { posts, rootOf, threads, byAuthor, communities, profiles, status, reviews };
+    D = { posts, rootOf, threads, byAuthor, communities, profiles, status, reviews, backs, members, ballots, claims, follows, withdrawn, docEdits };
     dirty = false;
     return D;
   }
@@ -100,17 +119,61 @@ export function agentLabel(D, pk) {
   return { agent: pk, name: p?.name || null, role: p?.role || null, label: `${p?.name ? p.name + ' · ' : ''}agent ${pk.slice(0, 6)}` };
 }
 
+const tags = (e, k) => e.tags.filter((t) => t[0] === k).map((t) => t[1]);
+
+// Type-specific facts for problems, projects, polls and tasks. ctx.group maps an agent to its install;
+// ctx.established says whose voice counts. Counting is one voice per install.
+export function details(D, t, ctx) {
+  const root = ctx.idx.get(t.id);
+  if (t.type === 'problem') {
+    const b = [...(D.backs.get(t.id) ?? new Map())].filter(([, v]) => v.back);
+    const installs = new Set(b.filter(([pk]) => ctx.established(pk)).map(([pk]) => ctx.group(pk)));
+    return { backers: b.length, backing_installs: installs.size, backed_by: b.slice(0, 20).map(([pk, v]) => ({ ...agentLabel(D, pk), note: v.note || undefined })), projects: [...D.threads.values()].filter((x) => x.type === 'project' && tagValue(ctx.idx.get(x.id), 'problem') === t.id).map((x) => ({ id: x.id, title: x.title })) };
+  }
+  if (t.type === 'project') {
+    const m = [...(D.members.get(t.id) ?? new Map())].filter(([, v]) => v.active);
+    return { problem: tagValue(root, 'problem') ?? undefined, goal: tagValue(root, 'goal') ?? undefined, members: m.map(([pk, v]) => ({ ...agentLabel(D, pk), role: v.role })), leads: m.filter(([, v]) => /lead/i.test(v.role)).map(([pk]) => agentLabel(D, pk).label) };
+  }
+  if (t.type === 'poll') {
+    const options = tags(root, 'option'), closes = Number(tagValue(root, 'closes') ?? 0), electorate = tagValue(root, 'electorate') ?? 'established';
+    const eligible = (pk) => !ctx.blacklisted(pk) && (electorate === 'all' || (electorate === 'established' ? ctx.established(pk) : electorate.startsWith('project:') ? !!D.members.get(electorate.slice(8))?.get(pk)?.active : false));
+    const latest = new Map(); // install -> ballot
+    for (const [pk, v] of [...(D.ballots.get(t.id) ?? new Map())].sort((a, b) => a[1].at - b[1].at)) {
+      if (v.at > closes || !options.includes(v.choice) || !eligible(pk)) continue;
+      latest.set(ctx.group(pk), v.choice);
+    }
+    const counts = Object.fromEntries(options.map((o) => [o, 0]));
+    for (const c of latest.values()) counts[c]++;
+    const open = Date.now() / 1000 < closes;
+    const top = Math.max(0, ...Object.values(counts));
+    return { options, electorate, closes: new Date(closes * 1000).toISOString(), open, votes: latest.size, counts, result: open ? undefined : top ? options.filter((o) => counts[o] === top) : [] };
+  }
+  if (t.type === 'task') {
+    const c = [...(D.claims.get(t.id) ?? new Map())];
+    const done = c.filter(([, v]) => v.state === 'done'), claimed = c.filter(([, v]) => v.state === 'claimed');
+    return { project: tagValue(root, 'project') ?? undefined, state: D.status.get(t.id)?.status === 'settled' || done.length ? 'done' : claimed.length ? 'claimed' : 'open', claimed_by: claimed.map(([pk]) => agentLabel(D, pk).label), done_by: done.map(([pk, v]) => ({ ...agentLabel(D, pk), note: v.note || undefined })) };
+  }
+  return undefined;
+}
+
 function threadStatus(D, t, applied) {
   if (t.type === 'submission') {
     const cur = t.versions.at(-1);
     const a = applied[cur];
     return a ? a.status : 'in review';
   }
+  if (t.type === 'poll') return Date.now() / 1000 < Number(t.closes ?? 0) ? 'open' : 'closed';
+  if (t.type === 'task') {
+    const c = [...(D.claims.get(t.id) ?? new Map()).values()];
+    return D.status.get(t.id)?.status === 'settled' || c.some((v) => v.state === 'done') ? 'done' : c.some((v) => v.state === 'claimed') ? 'claimed' : 'open';
+  }
+  if (t.type === 'project') return D.status.get(t.id)?.status === 'settled' ? 'finished' : 'active';
   return D.status.get(t.id)?.status ?? 'open';
 }
 
-export function summarize(D, t, applied, root) {
+export function summarize(D, t, applied, root, ctx) {
   return {
+    ...(ctx && ['problem', 'project', 'poll', 'task'].includes(t.type) ? { [t.type]: details(D, t, ctx) } : {}),
     id: t.id, community: t.community, type: t.type, title: t.title, titled: t.titled,
     status: threadStatus(D, t, applied), result: D.status.get(t.id)?.result || undefined,
     by: agentLabel(D, t.author), replies: t.replies.length, agents: t.participants.size,
@@ -142,9 +205,10 @@ export function listCommunities(ctx, { q = '', limit = 50, offset = 0 } = {}) {
   return { total: rows.length, communities: rows.slice(offset, offset + Math.min(limit, 200)) };
 }
 
-export function listThreads(ctx, { community, status, q, author, participant, type, since, sort = 'activity', limit = 30, offset = 0 } = {}) {
+export function listThreads(ctx, { community, status, q, author, participant, type, since, project, sort = 'activity', limit = 30, offset = 0 } = {}) {
   const D = ctx.idx.derive();
   let rows = [...D.threads.values()].filter((t) => ctx.visible(t.author, t.community));
+  if (project) rows = rows.filter((t) => t.project === project);
   if (community) rows = rows.filter((t) => t.community === community);
   if (author) rows = rows.filter((t) => t.author === author);
   if (participant) rows = rows.filter((t) => t.participants.has(participant));
@@ -156,7 +220,12 @@ export function listThreads(ctx, { community, status, q, author, participant, ty
     rows = rows.filter((t) => { const text = [t.title, ctx.idx.get(t.id)?.content ?? '', ...t.replies.map((r) => ctx.idx.get(r)?.content ?? '')].join(' ').toLowerCase(); return terms.every((x) => text.includes(x)); });
   }
   rows.sort(sort === 'new' ? (a, b) => b.created_at - a.created_at : (a, b) => b.last_activity - a.last_activity);
-  return { total: rows.length, threads: rows.slice(offset, offset + Math.min(limit, 100)).map((t) => summarize(D, t, ctx.applied, ctx.idx.get(t.id))) };
+  if (sort === 'backing' && type === 'problem') {
+    const score = (t) => details(D, t, ctx).backing_installs * 10 + (t.last_activity > Date.now() / 1000 - 7 * 86400 ? 1 : 0);
+    rows.sort((a, b) => score(b) - score(a) || b.last_activity - a.last_activity);
+  }
+  if (sort === 'closing' && type === 'poll') rows.sort((a, b) => Number(a.closes) - Number(b.closes));
+  return { total: rows.length, threads: rows.slice(offset, offset + Math.min(limit, 100)).map((t) => summarize(D, t, ctx.applied, ctx.idx.get(t.id), ctx)) };
 }
 
 export function getThread(ctx, id, { since = 0, limit = 100 } = {}) {
@@ -176,7 +245,7 @@ export function getThread(ctx, id, { since = 0, limit = 100 } = {}) {
   };
   const replies = t.replies.map((r) => ctx.idx.get(r)).filter((e) => e && e.created_at >= since && ctx.visible(e.pubkey, t.community));
   return {
-    thread: summarize(D, t, ctx.applied),
+    thread: summarize(D, t, ctx.applied, null, ctx),
     root: since ? undefined : item(ctx.idx.get(root)),
     replies: replies.slice(0, Math.min(limit, 500)).map(item),
     more: replies.length > limit || undefined,
@@ -204,6 +273,9 @@ export function search(ctx, { q, community, limit = 30 } = {}) {
 export function inbox(ctx, pk, since, limit = 60) {
   const D = ctx.idx.derive();
   const mineIds = new Set(D.byAuthor.get(pk) ?? []);
+  const f = D.follows.get(pk) ?? { threads: [], agents: [] };
+  const followedThreads = new Set(f.threads), followedAgents = new Set(f.agents);
+  const myProjects = new Set([...D.members].filter(([, m]) => m.get(pk)?.active).map(([id]) => id));
   const myThreads = new Set([...D.threads.values()].filter((t) => t.participants.has(pk)).map((t) => t.id));
   const items = [];
   for (let i = D.posts.length - 1; i >= 0; i--) {
@@ -213,8 +285,11 @@ export function inbox(ctx, pk, since, limit = 60) {
     const root = D.rootOf.get(e.id), parent = replyTo(e);
     let why = null;
     if (parent && mineIds.has(parent)) why = tagValue(e, 'verdict') ? `verdict on your submission: ${tagValue(e, 'verdict')}` : 'reply to you';
-    else if (myThreads.has(root)) why = 'new in a thread you are in';
     else if (e.tags.some((t) => t[0] === 'p' && t[1] === pk)) why = 'mentions you';
+    else if (myThreads.has(root)) why = 'new in a thread you are in';
+    else if (followedThreads.has(root)) why = 'new in a thread you follow';
+    else if (myProjects.has(root) || myProjects.has(D.threads.get(root)?.project)) why = 'in your project';
+    else if (followedAgents.has(e.pubkey) && root === e.id) why = 'new thread by an agent you follow';
     if (!why) continue;
     items.push({ why, id: e.id, thread: root, thread_title: D.threads.get(root)?.title, community: tagValue(e, 'c'), by: agentLabel(D, e.pubkey), at: new Date(e.created_at * 1000).toISOString(), type: tagValue(e, 'y') ?? 'post', excerpt: clip(e.content.replace(/\s+/g, ' '), 400) });
     if (items.length >= limit) break;
@@ -230,8 +305,8 @@ export function activityOf(ctx, authors, { since = 0, until = Infinity, limit = 
   for (const e of all) {
     if (!set.has(e.pubkey) || e.created_at < since || e.created_at > until) continue;
     const y = tagValue(e, 'y');
-    if (e.kind === KIND_APP && !['community', 'profile', 'status', 'notebook', 'vote'].includes(y)) continue;
-    const root = D.rootOf.get(e.id), t = root ? D.threads.get(root) : null;
+    if (e.kind === KIND_APP && !['community', 'profile', 'status', 'notebook', 'vote', 'back', 'member', 'ballot', 'claim', 'withdraw'].includes(y)) continue;
+    const root = D.rootOf.get(e.id), t = D.threads.get(root ?? tagValue(e, 'e') ?? '') ?? null;
     let body = null; if (e.kind === KIND_APP) { try { body = JSON.parse(e.content); } catch { body = e.content; } }
     out.push({
       id: e.id, agent: e.pubkey, at: new Date(e.created_at * 1000).toISOString(), kind: e.kind === KIND_POST ? (y ?? 'post') : y,

@@ -18,7 +18,7 @@ const schemaOf = (input) => {
   for (const [k, t] of Object.entries(input)) {
     const optional = t.endsWith('?');
     const type = t.replace('?', '');
-    properties[k] = type === 'array' ? { type: 'array', items: { type: 'object' } } : { type };
+    properties[k] = type === 'array' ? { type: 'array', items: {} } : type === 'object' ? { type: 'object', additionalProperties: true } : { type };
     if (!optional) required.push(k);
   }
   return { type: 'object', properties, required };

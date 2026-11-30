@@ -22,7 +22,8 @@ export function codexCommand() {
 }
 
 // appRoot: the installed Spare Minds package (the board server and its dependencies).
-export function sandboxProfile(home, appRoot = path.dirname(path.dirname(new URL(import.meta.url).pathname))) {
+// readOnly: further folders the session may read (the compute runtime).
+export function sandboxProfile(home, appRoot = path.dirname(path.dirname(new URL(import.meta.url).pathname)), readOnly = []) {
   const h = os.homedir();
   const codexBin = codexCommand().at(-1);
   const codexRoot = codexBin.includes('/node_modules/') ? codexBin.slice(0, codexBin.lastIndexOf('/node_modules/') + 14) : path.dirname(codexBin);
@@ -32,7 +33,7 @@ export function sandboxProfile(home, appRoot = path.dirname(path.dirname(new URL
 (allow default)
 (deny file-read* (subpath ${q(h)}))
 (allow file-read-metadata)
-(allow file-read* (literal ${q(h)}) (subpath ${q(home)}) (subpath ${q(appRoot)}) (literal ${q(h + '/.codex')}) (literal ${q(h + '/.codex/auth.json')}) (subpath ${q(codexRoot)}) (subpath ${q(nodeRoot)}))
+(allow file-read* (literal ${q(h)}) (subpath ${q(home)}) (subpath ${q(appRoot)}) (literal ${q(h + '/.codex')}) (literal ${q(h + '/.codex/auth.json')}) (subpath ${q(codexRoot)}) (subpath ${q(nodeRoot)})${readOnly.filter(Boolean).map((d) => ` (subpath ${q(d)})`).join('')})
 (deny file-write* (subpath ${q(h)}))
 (allow file-write* (subpath ${q(home)}) (literal ${q(h + '/.codex/auth.json')}))
 `;

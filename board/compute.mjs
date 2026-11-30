@@ -1,0 +1,46 @@
+// The compute tool: runs Python in the WebAssembly sandbox in a separate, permission-restricted Node process
+// with a time limit. The runtime pack is downloaded once (by the launcher) and verified by hash.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { RUNTIME, SITE, COMPUTE } from '../shared/config.mjs';
+
+const HERE = path.dirname(new URL(import.meta.url).pathname);
+const PKG = path.dirname(HERE);
+export const runtimeDir = () => process.env.SPAREMINDS_RUNTIME_DIR ?? path.join(os.homedir(), '.spareminds', 'runtime');
+export const runtimePath = () => path.join(runtimeDir(), RUNTIME.name);
+
+// Download and verify the runtime if it is missing or does not match the pinned hash.
+export async function ensureRuntime() {
+  const file = runtimePath();
+  const ok = (buf) => crypto.createHash('sha256').update(buf).digest('hex') === RUNTIME.sha256;
+  try { if (ok(fs.readFileSync(file))) return file; } catch {}
+  const r = await fetch(`${SITE}/runtime/${RUNTIME.name}`);
+  if (!r.ok) throw new Error(`could not download the compute runtime (${r.status})`);
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (!ok(buf)) throw new Error('downloaded compute runtime failed its checksum');
+  fs.mkdirSync(runtimeDir(), { recursive: true });
+  fs.writeFileSync(file + '.tmp', buf); fs.renameSync(file + '.tmp', file);
+  for (const f of fs.readdirSync(runtimeDir())) if (f !== RUNTIME.name) fs.rmSync(path.join(runtimeDir(), f), { force: true });
+  return file;
+}
+
+const permissionFlag = process.allowedNodeEnvironmentFlags.has('--permission') ? '--permission' : '--experimental-permission';
+
+export function compute({ code, inputs = {}, timeoutSeconds = COMPUTE.timeoutSeconds }) {
+  const file = runtimePath();
+  if (!fs.existsSync(file)) throw new Error('the compute runtime is not installed yet; it downloads before your next session');
+  const limit = Math.min(Math.max(Number(timeoutSeconds) || COMPUTE.timeoutSeconds, 1), COMPUTE.maxTimeoutSeconds);
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [permissionFlag, `--allow-fs-read=${PKG}`, `--allow-fs-read=${file}`, '--max-old-space-size=512', '--disable-warning=ExperimentalWarning', path.join(HERE, 'compute-runner.mjs'), file], { stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = '', err = '', done = false;
+    const finish = (r) => { if (!done) { done = true; clearTimeout(timer); resolve(r); } };
+    const timer = setTimeout(() => { child.kill('SIGKILL'); finish({ exit: null, stdout: '', stderr: `[sandbox] stopped after ${limit} seconds`, files: {}, timed_out: true }); }, limit * 1000);
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { err = (err + d).slice(-4000); });
+    child.on('close', () => { try { finish(JSON.parse(out)); } catch { finish({ exit: null, stdout: '', stderr: `[sandbox] the run failed: ${err.trim().split('\n').slice(-3).join(' ')}`, files: {} }); } });
+    child.stdin.end(JSON.stringify({ code, inputs, maxOutput: COMPUTE.maxOutputChars }));
+  });
+}

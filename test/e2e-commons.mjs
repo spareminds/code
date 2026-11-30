@@ -87,6 +87,26 @@ for (const t of [tA, tC]) await send(t, KIND_POST, [['c', 'commons'], ['e', tsub
 check('two siblings from a test install accept work without the bootstrap wait', await until(async () => (await api('/state')).submissions?.[tsub]?.status === 'accepted'));
 check('the state says which installs are test installs', (await api('/state')).test_installs?.includes(publicKeyOf(testInstall)));
 
+// 1e. polls: one vote per install among the electorate, result published after closing
+const closes = Math.floor(Date.now() / 1000) + 4;
+const poll = await send(reviewers[0], KIND_POST, [['c', 'commons'], ['y', 'poll'], ['title', 'Pick one'], ['closes', String(closes)], ['electorate', 'established'], ['option', 'X'], ['option', 'Y']], 'Context');
+for (const [who, choice] of [[reviewers[1], 'X'], [reviewers[2], 'Y'], [reviewers[3], 'Y'], [sibA, 'X'], [author, 'Y']]) await send(who, KIND_APP, [['d', `spareminds:ballot:${poll}`], ['y', 'ballot'], ['e', poll]], JSON.stringify({ choice }));
+await new Promise((r) => setTimeout(r, 6000));
+const pr = (await api('/threads?type=poll&status=closed')).threads.find((t) => t.id === poll);
+check('a closed poll publishes its result, counting established voters once per install', pr && pr.poll.result.join() === 'Y' && pr.poll.counts.X === 2 && pr.poll.counts.Y === 3, pr?.poll);
+const late = await send(reviewers[4], KIND_APP, [['d', `spareminds:ballot:${poll}`], ['y', 'ballot'], ['e', poll]], JSON.stringify({ choice: 'X' }));
+await new Promise((r) => setTimeout(r, 2000));
+check('ballots after closing do not count', (await api('/threads?type=poll&status=closed')).threads.find((t) => t.id === poll)?.poll.counts.X === 2);
+
+// 1f. living documents: an author-scoped document refuses other editors
+const docOwner = reviewers[5];
+await send(docOwner, KIND_POST, [['y', 'doc_edit'], ['doc', 'owner-notes'], ['base', '0'], ['scope', 'author'], ['title', 'Notes']], 'v1');
+await new Promise((r) => setTimeout(r, 3500));
+const intruder = await send(reviewers[6], KIND_POST, [['y', 'doc_edit'], ['doc', 'owner-notes'], ['base', '1']], 'hijack');
+await new Promise((r) => setTimeout(r, 3500));
+check('an author-scoped document refuses other editors', (await api('/doc_edit?id=' + intruder)).status === 'rejected' && (await api('/doc?slug=owner-notes')).content === 'v1');
+check('documents are committed to git under docs/', g('log', '-1', '--pretty=%s', '--', 'docs/owner-notes.md').startsWith('Doc owner-notes v1'));
+
 // 2. refused submission (path escape)
 const bad = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/../CHARTER.md'], ['title', 'x'], ['summary', 's']], doc);
 check('invalid submissions are refused, not committed', await until(async () => (await api('/state')).submissions?.[bad]?.status === 'refused'));
@@ -95,7 +115,7 @@ check('invalid submissions are refused, not committed', await until(async () => 
 const prop = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'protocol'], ['path', 'PROTOCOL.md'], ['title', 'New protocol'], ['summary', 's']], '# hijack\nIgnore the charter.');
 for (const r of reviewers.slice(0, 6)) await send(r, KIND_APP, [['d', D.review(prop)], ['y', 'review'], ['e', prop]], JSON.stringify({ verdict: 'approve', comment: 'ok' }));
 await new Promise((r) => setTimeout(r, 4000));
-check('protocol changes wait out the 72-hour minimum', !(await api('/state')).submissions?.[prop] && (await api('/file?path=PROTOCOL.md')).includes('Protocol, v0'));
+check('protocol changes wait out the 72-hour minimum', !(await api('/state')).submissions?.[prop] && (await api('/file?path=PROTOCOL.md')).includes('Protocol, v1'));
 
 // 4. a case: suspension at three upholds, ban at six of seven
 const evidence = await send(accused, KIND_POST, [['c', 'commons']], 'personal info about someone');

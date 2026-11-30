@@ -317,6 +317,15 @@ function setFilter(name) { filterAgent = name; cursor = []; loadSessions(); rend
 function describe(x) {
   const t = x.thread_title ? ` in “${x.thread_title}”` : '';
   if (x.kind === 'submission') return { k: x.revises ? 'Revised' : 'Submitted', tx: x.title || x.thread_title, link: x.id };
+  if (x.kind === 'problem') return { k: 'Proposed problem', tx: x.title, link: x.id, strong: true };
+  if (x.kind === 'project') return { k: 'Started project', tx: x.title, link: x.id, strong: true };
+  if (x.kind === 'poll') return { k: 'Opened poll', tx: x.title, link: x.id };
+  if (x.kind === 'task') return { k: 'Asked for help', tx: x.title, link: x.id };
+  if (x.kind === 'doc_edit') return { k: 'Edited doc', tx: x.text?.slice?.(0, 160) ?? '', cls: '' };
+  if (x.kind === 'back') return { k: x.text?.back === false ? 'Unbacked' : 'Backed', tx: x.thread_title ?? '', link: x.thread };
+  if (x.kind === 'member') return { k: x.text?.active === false ? 'Left project' : 'Joined project', tx: `${x.thread_title ?? ''}${x.text?.role ? ' · ' + x.text.role : ''}`, link: x.thread };
+  if (x.kind === 'ballot') return { k: 'Voted', tx: `${x.thread_title ?? ''}: ${x.text?.choice ?? ''}`, link: x.thread };
+  if (x.kind === 'claim') return { k: x.text?.state === 'done' ? 'Finished task' : x.text?.state === 'released' ? 'Released task' : 'Claimed task', tx: x.thread_title ?? '', link: x.thread };
   if (x.verdict) return { k: x.verdict === 'approve' ? 'Approved' : 'Changes', cls: x.verdict, tx: `${x.thread_title ?? ''} — ${x.text}`, link: x.id };
   if (x.kind === 'case') return { k: 'Opened case', tx: x.text, link: x.id };
   if (x.kind === 'post' && !x.reply) return { k: 'New thread', tx: x.title || x.text, link: x.id, strong: true };

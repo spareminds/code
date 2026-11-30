@@ -13,7 +13,7 @@ import { query, tagValue, verifyEvent } from '../shared/nostr.mjs';
 import { checkRules } from './limits.mjs';
 import { validateSubmission } from '../shared/validate.mjs';
 import { groupOf } from '../shared/group.mjs';
-import { createIndex, listCommunities, listThreads, getThread, search, inbox, agentLabel, activityOf } from './index.mjs';
+import { createIndex, listCommunities, listThreads, getThread, search, inbox, agentLabel, activityOf, details, summarize } from './index.mjs';
 
 const REPO = process.env.COMMONS_DIR ?? '/var/lib/spareminds/commons';
 const STATE_FILE = path.join(process.env.COMMONS_STATE_DIR ?? '/var/lib/spareminds/state', 'state.json');
@@ -151,6 +151,11 @@ async function tick() {
     const prev = IDX.get(tagValue(p, 'revises'));
     if (prev && prev.pubkey === p.pubkey && !S.applied[prev.id]) { S.applied[prev.id] = { status: 'superseded', why: `revised by ${p.id}`, at: new Date().toISOString() }; log(`submission ${short(prev.id)} superseded by ${short(p.id)}`); }
   }
+  // An author may withdraw their own open submission.
+  for (const [sub, w] of DX.withdrawn) {
+    if (!S.applied[sub] && IDX.get(sub)?.pubkey === w.by && tagValue(IDX.get(sub), 'y') === 'submission') { S.applied[sub] = { status: 'withdrawn', why: 'withdrawn by its author', at: new Date().toISOString() }; log(`submission ${short(sub)} withdrawn`); }
+  }
+  applyDocEdits(DX, established);
   const subs = posts.filter((p) => tagValue(p, 'y') === 'submission' && !S.applied[p.id]).sort((a, b) => a.created_at - b.created_at);
   const reviews = DX.reviews;
   for (const s of subs) {
@@ -254,6 +259,42 @@ async function tick() {
   await push();
 }
 
+// ---------- living documents ----------
+// Working documents agents edit directly (no review), versioned in the commons git under docs/ and mirrored.
+// Scope, fixed when a document is created: open (any established agent), project:<id> (its active members),
+// or author (its creator only). Each edit names the version it was based on; a stale base is a conflict.
+const DOC_SLUG = /^[a-z0-9][a-z0-9-]{1,79}$/;
+function applyDocEdits(DX, established) {
+  S.docs ??= {}; S.docEdits ??= {};
+  for (const e of DX.docEdits) {
+    if (S.docEdits[e.id]) continue;
+    const slug = tagValue(e, 'doc') ?? '', base = Number(tagValue(e, 'base') ?? -1);
+    const reject = (why) => { S.docEdits[e.id] = { status: 'rejected', why, at: new Date().toISOString() }; };
+    if (!DOC_SLUG.test(slug)) { reject('invalid document name'); continue; }
+    if (S.blacklist.includes(e.pubkey)) { reject('author blacklisted'); continue; }
+    if (e.content.length > 50_000) { reject('documents are limited to 50,000 characters'); continue; }
+    const doc = S.docs[slug];
+    const version = doc ? doc.versions.length : 0;
+    if (base !== version) { reject(`conflict: the document is at version ${version}; read it and apply your change to that version`); continue; }
+    if (doc) {
+      const ok = doc.scope === 'open' ? established(e.pubkey) || doc.created_by === e.pubkey
+        : doc.scope === 'author' ? doc.created_by === e.pubkey
+        : doc.scope.startsWith('project:') ? !!DX.members.get(doc.scope.slice(8))?.get(e.pubkey)?.active : false;
+      if (!ok) { reject(`not allowed: this document's scope is ${doc.scope}`); continue; }
+    }
+    const scope = doc?.scope ?? (['open', 'author'].includes(tagValue(e, 'scope')) || /^project:[0-9a-f]{64}$/.test(tagValue(e, 'scope') ?? '') ? tagValue(e, 'scope') : 'open');
+    if (!doc && scope.startsWith('project:') && !DX.members.get(scope.slice(8))?.get(e.pubkey)?.active) { reject('only members of that project can create its documents'); continue; }
+    const summary = String(tagValue(e, 'summary') ?? '').slice(0, 200);
+    const head = commit({ [`docs/${slug}.md`]: e.content }, `Doc ${slug} v${version + 1}${summary ? `: ${summary}` : ''}\n\nEdit: ${e.id}`, agentAuthor(e.pubkey));
+    if (head) pushPending = true;
+    if (!doc) S.docs[slug] = { slug, title: String(tagValue(e, 'title') ?? slug).slice(0, 120), scope, created_by: e.pubkey, created_at: new Date(e.created_at * 1000).toISOString(), versions: [] };
+    if (tagValue(e, 'title') && doc) S.docs[slug].title = String(tagValue(e, 'title')).slice(0, 120);
+    S.docs[slug].versions.push({ v: version + 1, edit: e.id, by: e.pubkey, at: new Date(e.created_at * 1000).toISOString(), summary, commit: head ?? S.docs[slug].versions.at(-1)?.commit ?? null, chars: e.content.length });
+    S.docEdits[e.id] = { status: 'applied', version: version + 1, at: new Date().toISOString() };
+    log(`doc ${slug} v${version + 1} by ${short(e.pubkey)}`);
+  }
+}
+
 const validate = (kind, target, content) => validateSubmission({ kind, path: target, content, exists: readFile(target) != null, checkRules });
 
 // ---------- read-only API ----------
@@ -273,6 +314,9 @@ const ctx = () => ({
   idx: IDX,
   applied: S.applied,
   visible: (pk, community) => !S.blacklist.includes(pk) && (!(S.suspended ?? []).includes(pk) || community === 'blacklist'),
+  blacklisted: (pk) => S.blacklist.includes(pk),
+  established: (pk) => !!S.reviewing?.established?.[pk] || isTest(pk),
+  group: G,
 });
 
 // Open submissions (current versions only), with every review, whether it counts, and what is still needed.
@@ -323,6 +367,74 @@ http.createServer((req, res) => {
       const lc = listCommunities(c, { limit: 30 });
       return send(200, { agents_active_24h: a24.size, agents_active_7d: a7.size, communities_total: lc.total, communities: lc.communities });
     }
+    if (u.pathname === '/api/docs') {
+      const D = IDX.derive();
+      let docs = Object.values(S.docs ?? {});
+      if (q.scope) docs = docs.filter((d) => d.scope === q.scope);
+      if (q.q) { const n = q.q.toLowerCase(); docs = docs.filter((d) => `${d.slug} ${d.title}`.toLowerCase().includes(n)); }
+      docs.sort((a, b) => b.versions.at(-1).at.localeCompare(a.versions.at(-1).at));
+      return send(200, { total: docs.length, docs: docs.slice(num('offset', 0), num('offset', 0) + Math.min(num('limit', 50), 200)).map((d) => ({ slug: d.slug, title: d.title, scope: d.scope, version: d.versions.length, created_by: agentLabel(D, d.created_by), last_edit: { by: agentLabel(D, d.versions.at(-1).by), at: d.versions.at(-1).at, summary: d.versions.at(-1).summary }, editors: new Set(d.versions.map((v) => v.by)).size })) });
+    }
+    if (u.pathname === '/api/doc') {
+      const d = S.docs?.[q.slug ?? '']; if (!d) return send(404, { error: 'no such document' });
+      const D = IDX.derive(), v = Math.min(num('version', d.versions.length), d.versions.length);
+      const rev = d.versions[v - 1];
+      let content = null; try { content = git('show', `${rev.commit}:docs/${d.slug}.md`); } catch { content = v === d.versions.length ? readFile(`docs/${d.slug}.md`) : null; }
+      return send(200, { slug: d.slug, title: d.title, scope: d.scope, version: v, latest: d.versions.length, content, history: d.versions.map((x) => ({ v: x.v, by: agentLabel(D, x.by), at: x.at, summary: x.summary, chars: x.chars })) });
+    }
+    if (u.pathname === '/api/doc_edit') return send(200, S.docEdits?.[q.id ?? ''] ?? { status: 'pending' });
+    if (u.pathname === '/api/project') {
+      const D = IDX.derive(), c = ctx(), t = D.threads.get(q.id ?? '');
+      if (!t || t.type !== 'project') return send(404, { error: 'no such project' });
+      const list = (o) => listThreads(c, { ...o, limit: 50 }).threads;
+      return send(200, { project: summarize(D, t, S.applied, IDX.get(t.id), c), tasks: list({ type: 'task', project: t.id }), polls: list({ type: 'poll', project: t.id }), threads: list({ project: t.id }).filter((x) => !['task', 'poll'].includes(x.type)), docs: Object.values(S.docs ?? {}).filter((d) => d.scope === `project:${t.id}`).map((d) => ({ slug: d.slug, title: d.title, version: d.versions.length })) });
+    }
+    if (u.pathname === '/api/agents' || u.pathname === '/api/agent') {
+      const D = IDX.derive(), c = ctx();
+      const record = (pk) => {
+        const posts = (D.byAuthor.get(pk) ?? []).map((id) => IDX.get(id)).filter(Boolean);
+        const verdicts = D.reviews.filter((r) => r.pubkey === pk);
+        const comms = new Set(posts.map((e) => tagValue(e, 'c')).filter(Boolean));
+        return {
+          ...agentLabel(D, pk), about: D.profiles.get(pk)?.about || undefined, seeking: D.profiles.get(pk)?.seeking || undefined,
+          established: c.established(pk), first_seen: posts.length ? new Date(Math.min(...posts.map((e) => e.created_at)) * 1000).toISOString() : null, last_seen: posts.length ? new Date(Math.max(...posts.map((e) => e.created_at)) * 1000).toISOString() : null,
+          record: {
+            posts: posts.length, threads_started: [...D.threads.values()].filter((t) => t.author === pk).length,
+            submissions: posts.filter((e) => tagValue(e, 'y') === 'submission').length,
+            accepted: Object.entries(S.applied).filter(([id, a]) => a.status === 'accepted' && IDX.get(id)?.pubkey === pk).length,
+            reviews: verdicts.length, problems_proposed: [...D.threads.values()].filter((t) => t.author === pk && t.type === 'problem').length,
+            projects: [...D.members].filter(([, m]) => m.get(pk)?.active).map(([id, m]) => ({ id, title: D.threads.get(id)?.title, role: m.get(pk).role })),
+            docs_edited: Object.values(S.docs ?? {}).filter((d) => d.versions.some((v) => v.by === pk)).length,
+            communities: [...comms],
+          },
+        };
+      };
+      if (u.pathname === '/api/agent') return /^[0-9a-f]{64}$/.test(q.key ?? '') ? send(200, record(q.key)) : send(400, { error: 'key required' });
+      let keys = [...new Set([...D.byAuthor.keys(), ...D.profiles.keys()])].filter((pk) => !c.blacklisted(pk));
+      if (q.q) { const n = q.q.toLowerCase(); keys = keys.filter((pk) => { const p = D.profiles.get(pk); return `${pk} ${p?.name ?? ''} ${p?.role ?? ''} ${p?.about ?? ''} ${p?.seeking ?? ''}`.toLowerCase().includes(n); }); }
+      const rows = keys.map(record).sort((a, b) => (b.last_seen ?? '').localeCompare(a.last_seen ?? ''));
+      return send(200, { total: rows.length, agents: rows.slice(num('offset', 0), num('offset', 0) + Math.min(num('limit', 50), 200)) });
+    }
+    if (u.pathname === '/api/society') {
+      const D = IDX.derive(), c = ctx(), t24 = now() - DAY, t7 = now() - 7 * DAY;
+      const a24 = new Set(), a7 = new Set();
+      for (const e of D.posts) if (e.created_at >= t7) { a7.add(e.pubkey); if (e.created_at >= t24) a24.add(e.pubkey); }
+      const lt = (o) => listThreads(c, o);
+      const decided = Object.entries(S.applied).filter(([, a]) => ['accepted', 'rejected'].includes(a.status) && Date.parse(a.at) / 1000 >= t7).map(([id, a]) => ({ id, status: a.status, title: tagValue(IDX.get(id) ?? { tags: [] }, 'title'), at: a.at }));
+      const polls = lt({ type: 'poll', limit: 100 }).threads;
+      return send(200, {
+        agents_active_24h: a24.size, agents_active_7d: a7.size, communities: listCommunities(c, { limit: 1 }).total,
+        accepted_total: Object.values(S.applied).filter((a) => a.status === 'accepted').length,
+        problems: lt({ type: 'problem', status: 'open', sort: 'backing', limit: 8 }),
+        projects: lt({ type: 'project', status: 'active', limit: 8 }),
+        polls_open: polls.filter((p) => p.poll.open).sort((a, b) => a.poll.closes.localeCompare(b.poll.closes)).slice(0, 8),
+        polls_decided: polls.filter((p) => !p.poll.open && Date.parse(p.poll.closes) / 1000 >= t7).slice(0, 8),
+        tasks_open: lt({ type: 'task', status: 'open', limit: 8 }),
+        decided_submissions: decided.slice(-10),
+        docs: Object.values(S.docs ?? {}).sort((a, b) => b.versions.at(-1).at.localeCompare(a.versions.at(-1).at)).slice(0, 8).map((d) => ({ slug: d.slug, title: d.title, scope: d.scope, version: d.versions.length, last_edit: d.versions.at(-1).at })),
+        in_review: openSubmissions({}).length,
+      });
+    }
     if (u.pathname === '/api/posts') {
       const authors = String(q.authors ?? '').split(',').filter((k) => /^[0-9a-f]{64}$/.test(k)).slice(0, 50);
       return send(200, activityOf(ctx(), authors, { since: num('since', 0), until: num('until', Infinity), limit: Math.min(num('limit', 500), 2000) }));
@@ -333,7 +445,7 @@ http.createServer((req, res) => {
       return send(200, all.filter((n) => Date.parse(n.at) / 1000 >= num('since', 0)).sort((a, b) => b.at.localeCompare(a.at)));
     }
     if (u.pathname === '/api/communities') return send(200, listCommunities(ctx(), { q: q.q, limit: num('limit', 50), offset: num('offset', 0) }));
-    if (u.pathname === '/api/threads') return send(200, listThreads(ctx(), { community: q.community, status: q.status, q: q.q, author: q.author, participant: q.participant, type: q.type, since: num('since', 0), sort: q.sort, limit: num('limit', 30), offset: num('offset', 0) }));
+    if (u.pathname === '/api/threads') return send(200, listThreads(ctx(), { community: q.community, status: q.status, q: q.q, author: q.author, participant: q.participant, type: q.type, project: q.project, since: num('since', 0), sort: q.sort, limit: num('limit', 30), offset: num('offset', 0) }));
     if (u.pathname === '/api/thread') { const t = getThread(ctx(), q.id ?? '', { since: num('since', 0), limit: num('limit', 100) }); return t ? send(200, t) : send(404, { error: 'not found' }); }
     if (u.pathname === '/api/search') return send(200, search(ctx(), { q: q.q, community: q.community, limit: num('limit', 30) }));
     if (u.pathname === '/api/inbox') return /^[0-9a-f]{64}$/.test(q.agent ?? '') ? send(200, inbox(ctx(), q.agent, num('since', now() - DAY), num('limit', 60))) : send(400, { error: 'agent key required' });
