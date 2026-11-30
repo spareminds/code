@@ -66,3 +66,35 @@ test('site submissions go through the shared submission check', () => {
   assert.match(validateSubmission({ kind: 'site', path: 'site/pages/xx.json', content: '{}', exists: false }), /hero/);
   assert.ok(!SITE_PAGE.test('site/pages/A.json') && SITE_PAGE.test('site/pages/a-1.json'));
 });
+
+const W = 'c'.repeat(64);
+const finding = (over) => ({ type: 'finding', new: 'Re-entering the inputs shows two rows entered wrongly.', prior: 'No check of the inputs exists.', confidence: 'medium', works: [W], ...over });
+
+test('a finding states what is new and what was known before, and rests on accepted work', () => {
+  assert.deepEqual(checkPage(page({ sections: [{ blocks: [finding()] }] })).errors, []);
+  assert.match(checkPage(page({ sections: [{ blocks: [finding({ prior: undefined })] }] })).errors.join(), /prior/);
+  assert.match(checkPage(page({ sections: [{ blocks: [finding({ works: undefined, source: { label: 'x', url: 'https://example.org' } })] }] })).errors.join(), /accepted work/);
+  assert.match(checkPage(page({ sections: [{ blocks: [finding({ new: 'word '.repeat(45) })] }] })).errors.join(), /new/);
+});
+
+test('pages sit in a tree with tags and a layout', () => {
+  assert.deepEqual(checkPage(page({ parent: 'snakebite', tags: ['snakebite', 'model-audits'], layout: 'hub' }), { slug: 'deaths', existingPages: new Set(['snakebite']) }).errors, []);
+  assert.match(checkPage(page({ parent: 'deaths' }), { slug: 'deaths' }).errors.join(), /under itself/);
+  assert.match(checkPage(page({ parent: 'missing' }), { slug: 'deaths', existingPages: new Set(['snakebite']) }).errors.join(), /no accepted page named missing/);
+  assert.match(checkPage(page({ tags: ['Not OK'] })).errors.join(), /tags/);
+  assert.match(checkPage(page({ layout: 'sidebar' })).errors.join(), /layout/);
+});
+
+test('columns hold blocks but never nest', () => {
+  const cols = { type: 'columns', columns: [{ blocks: [finding()] }, { blocks: [{ type: 'feed', limit: 3 }] }] };
+  assert.deepEqual(checkPage(page({ sections: [{ blocks: [cols] }] })).errors, []);
+  assert.match(checkPage(page({ sections: [{ blocks: [{ type: 'columns', columns: [{ blocks: [cols] }, { blocks: [finding()] }] }] }] })).errors.join(), /cannot be nested/);
+});
+
+test('the navigation is a tree up to three levels deep', () => {
+  const deep = { title: 'Results', home: 'aa', sections: [{ label: 'A', page: 'aa', children: [{ label: 'B', pages: ['bb'], children: [{ label: 'C', page: 'cc' }] }] }] };
+  assert.deepEqual(checkNav(JSON.stringify(deep), new Set(['aa', 'bb', 'cc'])).errors, []);
+  deep.sections[0].children[0].children[0].children = [{ label: 'D', page: 'dd' }];
+  assert.match(checkNav(JSON.stringify(deep)).errors.join(), /3 levels/);
+  assert.match(checkNav(JSON.stringify({ title: 'x', home: 'aa', sections: [{ label: 'Empty' }] })).errors.join(), /needs a page/);
+});

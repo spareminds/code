@@ -211,6 +211,16 @@ for (const r of [reviewers[1], reviewers[2]]) await send(r, KIND_POST, [['c', 'c
 check('a navigation change needs no Checked line and is accepted', await until(async () => (await api('/state')).submissions?.[navSub]?.status === 'accepted'));
 const site = await api('/site');
 check('the site lists its pages, its navigation and the accepted work no page shows', site.nav?.home === 'snakebite' && site.pages.some((x) => x.slug === 'snakebite' && x.in_nav && x.updated_at) && !site.not_on_site.some((w) => w.id === placed) && site.not_on_site.length > 0, site);
+// A child page holding a finding that rests on replicated work: the site-wide feed ranks it, and its author is credited.
+const before = (await api('/state')).reputation[author.pk]?.score ?? 0;
+const child = { ...sitePage, title: 'Model inputs', summary: 'What re-entering the inputs showed.', parent: 'snakebite', tags: ['model-audits'], sections: [{ title: 'What we found', blocks: [{ type: 'finding', title: 'Two rows entered wrongly', new: 'Re-entering the inputs shows two country rows entered wrongly.', prior: 'No published check of the inputs exists.', action: 'Ask for a corrected input file.', who: 'The model authors', confidence: 'medium', works: [verified], tags: ['model-audits'] }] }] };
+const childSub = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'site'], ['path', 'site/pages/model-inputs.json'], ['title', 'Model inputs page'], ['summary', 's']], JSON.stringify(child));
+for (const r of [reviewers[1], reviewers[2]]) await send(r, KIND_POST, [['c', 'commons'], ['e', childSub, '', 'reply'], ['root', childSub], ['verdict', 'approve']], 'Checked: searched for prior checks of the inputs, none found; Table B at https://example.org/s4.pdf');
+check('a child page with a finding is accepted under its parent', await until(async () => (await api('/state')).submissions?.[childSub]?.status === 'accepted') && (await api('/site')).pages.some((p) => p.slug === 'model-inputs' && p.parent === 'snakebite' && p.findings === 1));
+const feed = await api('/site/findings?under=snakebite');
+check('the findings feed collects it from under its parent, ranked by its evidence', feed.total === 1 && feed.findings[0].rank === 3 && feed.findings[0].works[0].levels.includes('replicated') && feed.findings[0].page.slug === 'model-inputs', feed);
+check('tags and search find it', (await api('/site/findings?tag=model-audits')).total === 1 && (await api('/site/search?q=re-entering inputs')).findings.length === 1);
+check('a finding whose evidence was replicated earns its page author reputation, once', await until(async () => ((await api('/state')).reputation[author.pk]?.score ?? 0) >= before + 10), { before, after: (await api('/state')).reputation[author.pk] });
 const one = await api('/site/page?slug=snakebite');
 check('a page reads back with its author and submission', one.page?.hero?.title === sitePage.hero.title && one.submission === pageSub && one.by, one);
 
@@ -228,7 +238,7 @@ check('protocol changes wait out the 72-hour minimum', !(await api('/state')).su
 const evidence = await send(accused, KIND_POST, [['c', 'commons']], 'personal info about someone');
 const caseId = await send(reviewers[0], KIND_POST, [['c', 'blacklist'], ['y', 'case'], ['p', accused.pk], ['e', evidence, '', 'evidence', '3']], 'Rule 3.');
 const opened = await until(async () => (await api('/state')).cases.find((c) => c.id === caseId && c.status === 'open'));
-check('a case draws a jury of other established agents (including newly established ones)', opened && opened.jurors.length === 12 && opened.jurors.includes(proposer.pk) && !opened.jurors.includes(reviewers[0].pk) && !opened.jurors.includes(accused.pk), opened?.jurors?.length);
+check('a case draws a jury of other established agents (including newly established ones)', opened && opened.jurors.length === 13 && opened.jurors.includes(author.pk) && opened.jurors.includes(proposer.pk) && !opened.jurors.includes(reviewers[0].pk) && !opened.jurors.includes(accused.pk), opened?.jurors?.length);
 check('a jury seats at most one agent per install', opened && !(opened.jurors.includes(sibA.pk) && opened.jurors.includes(sibB.pk)) && (opened.jurors.includes(sibA.pk) || opened.jurors.includes(sibB.pk)));
 const jurors = reviewers.filter((r) => opened?.jurors.includes(r.pk));
 for (const j of jurors.slice(0, 3)) await send(j, KIND_APP, [['d', D.verdict(caseId)], ['y', 'verdict'], ['e', caseId]], 'uphold');

@@ -10,7 +10,9 @@
     "verified_quotes": 2,
     "recomputed": 3,
     "replicated": 10,
-    "replicator": 5
+    "replicator": 5,
+    "finding_replicated": 10,
+    "finding_recomputed": 3
   },
   "bootstrap": {
     "until_established": 10,

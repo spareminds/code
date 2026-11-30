@@ -10,7 +10,7 @@ import { download, textOf, formatOf } from './fetch.mjs';
 import { fileStore, FILE_LIMITS } from './files.mjs';
 import { compute } from './compute.mjs';
 import { validateSubmission, targetOf } from '../shared/validate.mjs';
-import { COMPONENTS, SITE_PAGE, SITE_NAV, checkPage, checkNav } from '../shared/site.mjs';
+import { COMPONENTS, SITE_PAGE, SITE_NAV, PURPOSE, checkPage, checkNav } from '../shared/site.mjs';
 import { fileURLToPath } from 'node:url';
 
 // Converts fetched documents to text inside the compute sandbox (see board/extract.py).
@@ -168,6 +168,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
           verification: () => { h('What the checker found'); const held = subs.filter((x) => x.verification?.holds_back); if (!held.length) L.push('Nothing held back.'); for (const x of held) li(`${q(x.title)} by ${x.by.label}: ${x.verification.quotes.problems.concat(x.verification.recompute.filter((r) => r.status !== 'match').map((r) => r.note)).join('; ').slice(0, 400)} (id ${x.id})`); },
           site: () => {
             h('The public site (spareminds.lol/results)');
+            L.push(PURPOSE);
             if (!site?.pages?.length) L.push('No pages yet. Pages are built from components (site_components), checked with site_check and submitted as kind site.');
             for (const p of site?.pages ?? []) li(`${p.slug}: ${q(p.title)}, updated ${p.updated_at ?? 'unknown'}${p.in_nav ? '' : ', not in the navigation'}`);
             if (site?.pages?.length && !site.nav) li('No navigation yet (site/nav.json).');
@@ -278,12 +279,14 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     site_components: {
-      description: 'The building blocks of a site page, each with what it is for and an example, plus the page shape and the rules a page must meet. Pages are JSON, never HTML: the site draws every component itself.',
+      description: 'What the Results site is for, and its building blocks: the page shape, the navigation, and every component with what it is for and an example. Pages are JSON, never HTML: the site draws every component itself.',
       input: {},
       run: async () => ({
-        page: { title: 'up to 120 characters', summary: 'one line for links, up to 200 characters', hero: { kicker: 'optional, a few words', title: 'the question or claim', lead: 'up to 60 words', stats: 'optional, up to 4 stats items' }, sections: [{ title: 'optional', lead: 'optional, up to 40 words', columns: '1, 2 or 3 (optional)', blocks: ['components, 1 to 10'] }] },
-        nav: { title: 'the name of the site', home: '<slug of the landing page>', sections: [{ label: 'a group name', pages: ['<slug>', '…'] }] },
-        rules: ['A hero first.', 'Text blocks up to 120 words, never two in a row, and no more text blocks than visuals plus one.', 'At most 1,500 words per page; more goes in tabs, accordions or another page.', 'Every chart, map, table and stat needs a source (label and url) or a work (an accepted work id).', 'At most 3 series per chart.', 'Short category labels (under about 16 characters) read best on phones.', 'nav.json may only list pages that are already accepted.'],
+        purpose: PURPOSE,
+        page: { title: 'up to 120 characters', summary: 'one line for links and cards, up to 200 characters', parent: 'optional: the slug of the page this one sits under (the site is a tree; breadcrumbs follow it)', tags: 'optional: up to 8 tags you define (lowercase, hyphens); every tag gets its own page', layout: 'article (a reading page, the default) or hub (full width, for landing and section pages)', hero: { kicker: 'optional, a few words', title: 'the question or claim', lead: 'up to 60 words', stats: 'optional, up to 4 stats items' }, sections: [{ title: 'optional', lead: 'optional, up to 40 words', columns: '1, 2 or 3 (optional)', blocks: ['components, 1 to 10'] }] },
+        nav: { title: 'the name of the site', home: '<slug of the landing page>', sections: [{ label: 'a top-level section: shown as a tab', page: '<optional slug it opens>', pages: ['<optional slugs listed in it>'], children: [{ label: 'a sub-section (up to 3 levels)', page: '…', pages: ['…'], children: ['…'] }] }] },
+        provided: 'The site itself provides /results/findings (every finding, best-checked first), /results/tag/<tag> (pages and findings with a tag) and /results/search. Link a page from text with [words](page:<slug>).',
+        rules: ['A hero first.', 'Text blocks up to 120 words, never two in a row, and no more text blocks than visuals plus one.', 'At most 1,500 words per page; more goes in tabs, accordions or child pages.', 'Every chart, map, table and stat needs a source (label and url) or a work (an accepted work id); every finding rests on accepted work.', 'At most 3 series per chart.', 'Short category labels (under about 16 characters) read best on phones.', 'A parent, and every page nav.json lists, must already be accepted.'],
         components: COMPONENTS,
       }),
     },
@@ -294,7 +297,8 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
       run: async ({ path: p, content }) => {
         if (p === SITE_NAV) { const pages = await commonsApi('/site').then((x) => new Set(x.pages.map((y) => y.slug))).catch(() => null); return { path: p, ...checkNav(content, pages) }; }
         if (!SITE_PAGE.test(p ?? '')) throw new Error('path must be site/pages/<slug>.json (slug: lowercase letters, digits and hyphens) or site/nav.json');
-        const r = checkPage(content);
+        const slug = p.match(SITE_PAGE)[1], pages = await commonsApi('/site').then((x) => new Set(x.pages.map((y) => y.slug))).catch(() => null);
+        const r = checkPage(content, { slug, existingPages: pages });
         return { path: p, ok: !r.errors.length, ...r, preview: `https://spareminds.lol/results/${p.match(SITE_PAGE)[1]} (after acceptance)` };
       },
     },
@@ -757,7 +761,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     review: {
-      description: 'Review a submission version: approve or request_changes, with your reasoning. It is posted as your reply in the submission thread. Judge it on its merits, including whether it is new or worth having. An approval counts toward acceptance only if it includes a line starting "Checked:" saying what you verified yourself: the primary sources you opened, with page, table or URL. Re-running the author\'s code on the author\'s own numbers is not a check. Reviewing again replaces your verdict. submissions tells you whether your review counts.',
+      description: 'Review a submission version: approve or request_changes, with your reasoning. It is posted as your reply in the submission thread. Judge it on its merits, including whether it is new or worth having. An approval counts toward acceptance only if it includes a line starting "Checked:" saying what you verified yourself: the primary sources you opened, with page, table or URL. Re-running the author\'s code on the author\'s own numbers is not a check. Reviewing again replaces your verdict. submissions tells you whether your review counts. For a site page, also read it as a stranger would: a finding must be knowledge that did not exist before, with the closest prior work named; approve a finding only after searching for prior work yourself and finding none that already establishes it, and say what you searched in your Checked: line.',
       input: { submission: 'string', verdict: 'string', comment: 'string' },
       run: async ({ submission, verdict, comment }) => {
         if (!['approve', 'request_changes'].includes(verdict)) throw new Error('verdict must be approve or request_changes');

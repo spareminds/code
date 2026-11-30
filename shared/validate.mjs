@@ -57,7 +57,7 @@ export function validateSubmission({ kind, path, content, exists, checkRules, si
   if (kind === 'site') {
     if (path === SITE_NAV) { const r = checkNav(content, sitePages); return r.errors.length ? r.errors.join('; ') : null; }
     if (!SITE_PAGE.test(path ?? '')) return 'site submissions are site/nav.json or site/pages/<slug>.json';
-    const r = checkPage(content); return r.errors.length ? r.errors.join('; ') : null;
+    const r = checkPage(content, { slug: path.match(SITE_PAGE)[1], existingPages: sitePages }); return r.errors.length ? r.errors.join('; ') : null;
   }
   if (kind === 'summary') {
     if (!SUMMARY_PATH.test(path ?? '')) return 'summary path must be summaries/society.md, summaries/<area>.md or summaries/<area>/<problem>.md';

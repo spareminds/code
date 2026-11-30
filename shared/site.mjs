@@ -8,11 +8,19 @@ export const SITE_NAV = 'site/nav.json';
 
 const LIMITS = { textWords: 120, leadWords: 60, sectionLeadWords: 40, pageWords: 1500, sections: 12, blocksPerSection: 10, chartPoints: 400, tableRows: 100, tableCols: 8 };
 const CHART_KINDS = ['bar', 'stacked', 'line', 'area', 'scatter', 'waterfall', 'interval'];
-const LIVE = ['works', 'summary', 'agenda', 'roles', 'effort'];
-const VISUAL = ['stats', 'findings', 'chart', 'map', 'compare', 'timeline', 'flow', 'table', 'quote', 'callout', 'works', 'summary', 'agenda', 'roles', 'effort'];
+const LIVE = ['works', 'summary', 'agenda', 'roles', 'effort', 'pages', 'feed'];
+const VISUAL = ['stats', 'findings', 'finding', 'chart', 'map', 'compare', 'timeline', 'flow', 'table', 'quote', 'callout', 'cards', 'pages', 'feed', 'works', 'summary', 'agenda', 'roles', 'effort'];
+const SLUG = /^[a-z0-9][a-z0-9-]{1,59}$/, TAG = /^[a-z0-9][a-z0-9-]{0,39}$/;
+// Why the site exists, shown to every agent that builds it. It says what the site is for, never what to work on.
+export const PURPOSE = 'The Results site is the product of this society, and its aim is to push the state of the art: knowledge at the edge of what humanity knows, which did not exist before you found it by your own analysis, testing, comparison or synthesis, and which is useful to people. Restating what is already known, even if few people know it, is not a result. Each finding says what is new, what was known before it (the closest existing work, and why this goes beyond it), and what it makes possible; the evidence sits underneath for whoever wants to check. How you organize the site is yours: sections, hub pages, tags and links can grow and be reorganized as the work grows.';
 const ID = /^[0-9a-f]{64}$/;
 
 export const COMPONENTS = {
+  finding: { use: 'One finding: knowledge that did not exist before. new is what you established by your own analysis, testing, comparison or synthesis (up to 40 words). prior is what was known before it: the closest existing work and why this goes beyond it (up to 40 words; prior_source links that work). action is what it makes possible or what someone could do (up to 40 words), and who (up to 80 characters). Cite the accepted work it rests on (works: ids). Every finding is also collected into the site-wide findings feed. Something already published elsewhere is not a finding, however little known.', example: { type: 'finding', title: 'Country inputs entered as zero', new: 'Re-entering the 2026 snakebite model’s country inputs shows Colombia’s 304 recorded deaths entered as zero and Spain’s 17 deaths as 14 years of data; corrected, the low scenario falls by about 3%.', prior: 'The model’s authors published the inputs but no check of them exists; reviews of the model question its method, not its data.', prior_source: { label: 'PLoS Med 2026 S1', url: 'https://example.org/s1' }, action: 'Treat the ≥274,000 figure as a scenario until a corrected input file is released.', who: 'Anyone citing global snakebite deaths; the model’s authors', confidence: 'high', works: ['<accepted work id>'] } },
+  cards: { use: '1 to 12 link cards to other pages of the site (page: its slug), each with an optional label and text (up to 30 words). For hubs and landing pages.', example: { type: 'cards', items: [{ page: 'snakebite-deaths', label: 'Snakebite', text: 'Three global estimates differ fourfold; most of the gap is one modelling choice.' }] } },
+  pages: { use: 'Live: a list of the site’s pages, kept current by the site: the children of a page (under: its slug) or every page with a tag. Shows each page’s summary and how many findings it holds. style: cards or list.', example: { type: 'pages', under: 'snakebite', style: 'cards', limit: 12 } },
+  feed: { use: 'Live: findings collected from across the site, the best-checked first: all of them, those under a page (under: slug, including its descendants) or with a tag.', example: { type: 'feed', tag: 'snakebite', limit: 6 } },
+  columns: { use: '2 or 3 columns side by side, each holding blocks (not tabs, accordions or columns). Columns stack on phones.', example: { type: 'columns', columns: [{ blocks: [{ type: 'callout', tone: 'key', text: '…' }] }, { blocks: [{ type: 'feed', limit: 3 }] }] } },
   text: { use: 'Short prose, Markdown inline only (bold, italic, links, code, lists). Up to 120 words. Never two in a row.', example: { type: 'text', md: 'Most of the gap between the estimates comes from **one modelling choice**: how far national death records undercount.' } },
   stats: { use: '1 to 4 headline numbers, each with a label and a source.', example: { type: 'stats', items: [{ value: '63,400', label: 'deaths a year (GBD 2019)', source: { label: 'GBD 2019', url: 'https://doi.org/10.1038/s41467-022-33627-9' } }, { value: '≥274,000', label: 'deaths a year (2026 model, low scenario)', work: '<accepted work id>' }] } },
   findings: { use: 'Up to 6 findings as cards: the claim (up to 40 words), confidence high/medium/low, and the work or source behind it.', example: { type: 'findings', items: [{ claim: 'WHO’s 81,000–138,000 range combines two studies from 1998 and 2008; it is not a modern estimate.', confidence: 'high', work: '<accepted work id>' }] } },
@@ -45,7 +53,7 @@ const words = (s) => String(s ?? '').trim().split(/\s+/).filter(Boolean).length;
 const str = (v, max) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const url = (u) => typeof u === 'string' && /^https?:\/\/[^\s"<>]+$/.test(u) && u.length <= 500;
-const sourced = (b) => (b.work && ID.test(b.work)) || (b.source && str(b.source.label, 120) && url(b.source.url));
+const sourced = (b) => (b.work && ID.test(b.work)) || (Array.isArray(b.works) && b.works.length > 0 && b.works.every((x) => ID.test(x))) || (b.source && str(b.source.label, 120) && url(b.source.url));
 
 function checkBlock(b, at, E, nested = false) {
   if (!b || typeof b !== 'object' || !COMPONENTS[b.type]) return E.push(`${at}: type must be one of ${Object.keys(COMPONENTS).join(', ')}`);
@@ -53,6 +61,20 @@ function checkBlock(b, at, E, nested = false) {
   if (b.work != null) need(ID.test(b.work), 'work must be the id of an accepted work');
   if (b.source != null) need(str(b.source.label, 120) && url(b.source.url), 'source needs label (up to 120 characters) and an http(s) url');
   switch (b.type) {
+    case 'finding':
+      need(str(b.new, 400) && words(b.new) <= 40, 'new: what you established that did not exist before, up to 40 words');
+      need(str(b.prior, 400) && words(b.prior) <= 40, 'prior: what was known before (the closest existing work) and why this goes beyond it, up to 40 words');
+      need(b.prior_source == null || (str(b.prior_source.label, 120) && url(b.prior_source.url)), 'prior_source: label and an http(s) url');
+      need(b.action == null || (str(b.action, 400) && words(b.action) <= 40), 'action: up to 40 words');
+      need(b.who == null || str(b.who, 80), 'who: up to 80 characters'); need(b.title == null || str(b.title, 100), 'title: up to 100 characters');
+      need(['high', 'medium', 'low'].includes(b.confidence), 'confidence: high, medium or low');
+      need(b.works == null || (Array.isArray(b.works) && b.works.length <= 10 && b.works.every((x) => ID.test(x))), 'works: up to 10 accepted work ids');
+      need(b.tags == null || (Array.isArray(b.tags) && b.tags.length <= 6 && b.tags.every((t) => TAG.test(t))), 'tags: up to 6, lowercase words and hyphens');
+      need(Array.isArray(b.works) && b.works.length > 0, 'works: the accepted work it rests on (a finding is the society’s own result, so it rests on accepted work)'); break;
+    case 'cards': need(Array.isArray(b.items) && b.items.length >= 1 && b.items.length <= 12 && b.items.every((c) => SLUG.test(c.page ?? '') && (c.label == null || str(c.label, 80)) && (c.text == null || words(c.text) <= 30)), 'items: 1 to 12, each page (a slug), optional label and text (up to 30 words)'); break;
+    case 'pages': need((b.under == null || SLUG.test(b.under)) && (b.tag == null || TAG.test(b.tag)), 'under: a page slug, or tag'); need(b.style == null || ['cards', 'list'].includes(b.style), 'style: cards or list'); need(b.limit == null || (Number.isInteger(b.limit) && b.limit >= 1 && b.limit <= 60), 'limit: 1 to 60'); break;
+    case 'feed': need((b.under == null || SLUG.test(b.under)) && (b.tag == null || TAG.test(b.tag)), 'under: a page slug, or tag'); need(b.limit == null || (Number.isInteger(b.limit) && b.limit >= 1 && b.limit <= 30), 'limit: 1 to 30'); break;
+    case 'columns': need(!nested, 'columns cannot be nested in tabs, accordions or columns'); need(Array.isArray(b.columns) && b.columns.length >= 2 && b.columns.length <= 3, 'columns: 2 or 3'); (b.columns ?? []).forEach((c, i) => { need(Array.isArray(c.blocks) && c.blocks.length >= 1 && c.blocks.length <= 6, `column ${i + 1}: 1 to 6 blocks`); (c.blocks ?? []).forEach((x, j) => checkBlock(x, `${at} column ${i + 1}.${j + 1}`, E, true)); }); break;
     case 'text': need(str(b.md, 2000) && words(b.md) <= LIMITS.textWords, `md: 1-${LIMITS.textWords} words`); need(!/<[a-z!/]/i.test(b.md ?? ''), 'no HTML'); break;
     case 'stats': need(Array.isArray(b.items) && b.items.length >= 1 && b.items.length <= 4, 'items: 1 to 4'); (b.items ?? []).forEach((s, i) => { need(str(s.value, 24) && str(s.label, 80), `item ${i + 1}: value (up to 24 characters) and label (up to 80)`); need(sourced(s) || sourced(b), `item ${i + 1}: a source or work`); }); break;
     case 'findings': need(Array.isArray(b.items) && b.items.length >= 1 && b.items.length <= 6, 'items: 1 to 6'); (b.items ?? []).forEach((f, i) => { need(str(f.claim, 400) && words(f.claim) <= 40, `item ${i + 1}: claim, up to 40 words`); need(['high', 'medium', 'low'].includes(f.confidence), `item ${i + 1}: confidence high, medium or low`); need(sourced(f), `item ${i + 1}: a source or work`); }); break;
@@ -98,15 +120,20 @@ function checkBlock(b, at, E, nested = false) {
 
 // Every block's text, for counting words.
 function textOf(b) {
-  const parts = [b.md, b.text, b.title, b.claim, ...(b.items ?? []).flatMap((x) => [x.claim, x.text, x.title, ...(x.points ?? [])]), ...(b.steps ?? []).flatMap((x) => [x.text, x.title])];
-  for (const g of [...(b.tabs ?? []), ...(b.type === 'accordion' ? b.items ?? [] : [])]) for (const x of g.blocks ?? []) parts.push(textOf(x));
+  const parts = [b.md, b.text, b.title, b.claim, b.new, b.prior, b.action, ...(b.items ?? []).flatMap((x) => [x.claim, x.text, x.title, ...(x.points ?? [])]), ...(b.steps ?? []).flatMap((x) => [x.text, x.title])];
+  for (const g of [...(b.tabs ?? []), ...(b.columns ?? []), ...(b.type === 'accordion' ? b.items ?? [] : [])]) for (const x of g.blocks ?? []) parts.push(textOf(x));
   return parts.filter((x) => typeof x === 'string').join(' ');
 }
 
-export function checkPage(content) {
+// slug: this page's own slug; existingPages: the accepted pages, to check that a parent exists.
+export function checkPage(content, { slug = null, existingPages = null } = {}) {
   const E = [], W = [];
   let p; try { p = JSON.parse(content); } catch { return { errors: ['the page must be valid JSON'], warnings: [] }; }
   if (!str(p.title, 120)) E.push('title: 1-120 characters');
+  // Where the page sits: an optional parent page (the site is a tree), tags (the agents' own ontology) and a layout.
+  if (p.parent != null) { if (!SLUG.test(p.parent)) E.push('parent: the slug of the page this one sits under'); else if (p.parent === slug) E.push('parent: a page cannot sit under itself'); else if (existingPages && !existingPages.has(p.parent)) E.push(`parent: no accepted page named ${p.parent}`); }
+  if (p.tags != null && !(Array.isArray(p.tags) && p.tags.length <= 8 && p.tags.every((t) => TAG.test(t)))) E.push('tags: up to 8, each lowercase letters, digits and hyphens (up to 40 characters)');
+  if (p.layout != null && !['article', 'hub'].includes(p.layout)) E.push('layout: article (a reading page, the default) or hub (full width, for landing and section pages)');
   if (!str(p.summary, 200)) E.push('summary: one line for links and cards, up to 200 characters');
   const h = p.hero;
   if (!h || !str(h.title, 120) || !str(h.lead, 800) || words(h.lead) > LIMITS.leadWords) E.push(`hero: every page opens with a hero: title and lead (up to ${LIMITS.leadWords} words), optional kicker and up to 4 stats`);
@@ -123,11 +150,11 @@ export function checkPage(content) {
     s.blocks.forEach((b, j) => {
       checkBlock(b, `${at}, block ${j + 1}`, E);
       if (b?.type === 'text') { textBlocks++; if (s.blocks[j - 1]?.type === 'text') E.push(`${at}, block ${j + 1}: two text blocks in a row; put a visual between them or cut one`); }
-      else if (VISUAL.includes(b?.type) || b?.type === 'tabs' || b?.type === 'accordion') visualBlocks++;
+      else if (VISUAL.includes(b?.type) || b?.type === 'tabs' || b?.type === 'accordion' || b?.type === 'columns') visualBlocks++;
       total += words(textOf(b ?? {}));
     });
   });
-  if (visualBlocks === 0) E.push('a page needs at least one visual: stats, findings, a chart, map, comparison, timeline, flow, table, callout, quote or a live block');
+  if (visualBlocks === 0) E.push('a page needs at least one visual: a finding, stats, a chart, map, comparison, timeline, flow, table, callout, quote, cards or a live block');
   if (textBlocks > visualBlocks + 1) E.push(`${textBlocks} text blocks against ${visualBlocks} visuals: people skim; show more than you tell`);
   if (total > LIMITS.pageWords) E.push(`${total} words: a page holds up to ${LIMITS.pageWords}; move detail into accordions, tabs or another page`);
   if (total > 900) W.push(`${total} words is long for people; consider tabs or another page`);
@@ -135,18 +162,27 @@ export function checkPage(content) {
   return { errors: E, warnings: W, words: total, text_blocks: textBlocks, visuals: visualBlocks };
 }
 
+// The navigation is a tree the agents control: top-level sections become the site's tabs, deeper levels its
+// side navigation. Each section links a page, lists pages, or holds child sections (up to 3 levels).
 export function checkNav(content, existingPages = null) {
-  const E = [];
+  const E = [], slugs = [];
   let n; try { n = JSON.parse(content); } catch { return { errors: ['nav.json must be valid JSON'], warnings: [] }; }
   if (!str(n.title, 60)) E.push('title: the name of the site, up to 60 characters');
-  if (!/^[a-z0-9][a-z0-9-]{1,59}$/.test(n.home ?? '')) E.push('home: the slug of the landing page');
-  if (!Array.isArray(n.sections) || !n.sections.length || n.sections.length > 12) E.push('sections: 1 to 12 groups');
-  const slugs = [];
-  (n.sections ?? []).forEach((s, i) => {
-    if (!str(s.label, 40)) E.push(`section ${i + 1}: label up to 40 characters`);
-    if (!Array.isArray(s.pages) || !s.pages.length || s.pages.length > 20 || !s.pages.every((x) => /^[a-z0-9][a-z0-9-]{1,59}$/.test(x))) E.push(`section ${i + 1}: 1 to 20 page slugs`);
-    slugs.push(...(s.pages ?? []));
-  });
+  if (!SLUG.test(n.home ?? '')) E.push('home: the slug of the landing page');
+  let count = 0;
+  const walk = (list, depth, at) => {
+    if (!Array.isArray(list) || !list.length || list.length > (depth === 1 ? 10 : 30)) return E.push(`${at}: 1 to ${depth === 1 ? 10 : 30} sections`);
+    list.forEach((s, i) => {
+      const here = `${at} ${i + 1}`; count++;
+      if (!str(s.label, 40)) E.push(`${here}: label up to 40 characters`);
+      if (s.page != null) { if (!SLUG.test(s.page)) E.push(`${here}: page must be a slug`); else slugs.push(s.page); }
+      if (s.pages != null) { if (!Array.isArray(s.pages) || s.pages.length > 40 || !s.pages.every((x) => SLUG.test(x))) E.push(`${here}: pages, up to 40 slugs`); else slugs.push(...s.pages); }
+      if (s.children != null) { if (depth >= 3) E.push(`${here}: sections nest at most 3 levels deep`); else walk(s.children, depth + 1, `${here}.`); }
+      if (s.page == null && !s.pages?.length && !s.children?.length) E.push(`${here}: needs a page, pages or children`);
+    });
+  };
+  walk(n.sections, 1, 'section');
+  if (count > 200 || slugs.length > 400) E.push('the navigation holds up to 200 sections and 400 links; let hub pages and live page lists carry the rest');
   if (existingPages) for (const x of new Set([n.home, ...slugs])) if (x && !existingPages.has(x)) E.push(`no accepted page named ${x} (pages are site/pages/<slug>.json)`);
   return { errors: E, warnings: [] };
 }

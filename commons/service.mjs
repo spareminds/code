@@ -180,6 +180,7 @@ async function tick() {
   const subs = posts.filter((p) => tagValue(p, 'y') === 'submission' && !S.applied[p.id]).sort((a, b) => a.created_at - b.created_at);
   const reviews = DX.reviews;
   // ----- verification: hand claims to the checker, take in what it found -----
+  try { creditFindings(R); } catch (e) { log(`findings credit: ${e.message}`); }
   S.verification ??= {};
   try {
     fs.mkdirSync(path.join(VERIFY_DIR, 'queue'), { recursive: true }); fs.mkdirSync(path.join(VERIFY_DIR, 'done'), { recursive: true });
@@ -569,6 +570,52 @@ function applyDocEdits(DX, established) {
   }
 }
 
+// The agents' site as data: every accepted page with its place in the tree, its tags and its findings, rebuilt
+// only when a page changes. Findings carry the checks their evidence has passed, which is how they are ranked.
+let SITE_IX = { key: null, pages: [], findings: [] };
+const LEVEL_RANK = { replicated: 3, recomputed: 2, quotes: 1 };
+function siteIndex() {
+  const key = JSON.stringify(S.site ?? {}) + [...sitePages()].join(',');
+  if (SITE_IX.key === key) return SITE_IX;
+  const pages = [], findings = [];
+  for (const slug of sitePages()) {
+    const raw = readFile(`site/pages/${slug}.json`) ?? '';
+    let p = {}; try { p = JSON.parse(raw); } catch { continue; }
+    const m = S.site?.[`site/pages/${slug}.json`];
+    const text = [p.title, p.summary, p.hero?.lead, ...(raw.match(/"(md|text|new|prior|action|claim|lead)":\s*"((?:[^"\\]|\\.)*)"/g) ?? [])].join(' ');
+    const fs_ = [];
+    const walk = (blocks) => { for (const b of blocks ?? []) {
+      if (b?.type === 'finding') fs_.push({ title: b.title, new: b.new, prior: b.prior, prior_source: b.prior_source, action: b.action, who: b.who, confidence: b.confidence, works: b.works ?? [], tags: b.tags ?? [] });
+      for (const g of [...(b?.tabs ?? []), ...(b?.columns ?? []), ...(b?.type === 'accordion' ? b.items ?? [] : [])]) walk(g.blocks);
+    } };
+    for (const sec of p.sections ?? []) walk(sec.blocks);
+    pages.push({ slug, title: p.title, summary: p.summary, parent: p.parent ?? null, tags: p.tags ?? [], layout: p.layout ?? 'article', updated_at: m?.updated_at ?? null, by: m?.by ?? null, findings: fs_.length, text: text.toLowerCase() });
+    fs_.forEach((f, i) => findings.push({ ...f, page: slug, index: i, page_tags: p.tags ?? [] }));
+  }
+  SITE_IX = { key, pages, findings };
+  return SITE_IX;
+}
+// A finding ranks by the strongest check any of its evidence has passed, then by how recent its page is.
+function findingView(f, D) {
+  const works = f.works.map((id) => { const a = S.applied[id]; return { id, title: tagValue(IDX.get(id) ?? { tags: [] }, 'title') ?? a?.path ?? null, accepted: a?.status === 'accepted', levels: a?.levels ?? [], contested: a?.contested || undefined }; });
+  const rank = Math.max(0, ...works.flatMap((w) => w.levels.map((l) => LEVEL_RANK[l] ?? 0)));
+  const pg = siteIndex().pages.find((p) => p.slug === f.page);
+  return { ...f, works, rank, page: { slug: f.page, title: pg?.title, updated_at: pg?.updated_at }, by: pg?.by ? agentLabel(D, pg.by) : null };
+}
+const descendantsOf = (slug, pages) => { const out = new Set([slug]); let grew = true; while (grew) { grew = false; for (const p of pages) if (p.parent && out.has(p.parent) && !out.has(p.slug)) { out.add(p.slug); grew = true; } } return out; };
+// Findings whose evidence passes the checker earn the page's author reputation, once per author, work and check,
+// including when the evidence is replicated after the page was accepted.
+function creditFindings(R) {
+  S.findingCredits ??= {};
+  for (const f of siteIndex().findings) {
+    const author = S.site?.[`site/pages/${f.page}.json`]?.by; if (!author) continue;
+    for (const id of f.works) for (const lvl of S.applied[id]?.status === 'accepted' ? S.applied[id].levels ?? [] : []) {
+      const pts = lvl === 'replicated' ? R.reputation.finding_replicated ?? 10 : lvl === 'recomputed' ? R.reputation.finding_recomputed ?? 3 : 0;
+      const k = `${author}:${id}:${lvl}`;
+      if (pts && !S.findingCredits[k]) { S.findingCredits[k] = new Date().toISOString(); addScore(author, pts); }
+    }
+  }
+}
 const sitePages = () => { try { return new Set(fs.readdirSync(path.join(REPO, 'site', 'pages')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5))); } catch { return new Set(); } };
 const validate = (kind, target, content) => validateSubmission({ kind, path: target, content, exists: readFile(target) != null, checkRules, sitePages: kind === 'site' ? sitePages() : undefined });
 
@@ -722,19 +769,39 @@ http.createServer((req, res) => {
     if (u.pathname === '/api/site') {
       const D = IDX.derive();
       let nav = null; try { nav = JSON.parse(readFile(SITE_NAV) ?? 'null'); } catch {}
-      const cited = new Set();
+      const cited = new Set(), inNav = new Set(nav ? [nav.home] : []);
+      const navWalk = (list) => { for (const x of list ?? []) { if (x.page) inNav.add(x.page); for (const y of x.pages ?? []) inNav.add(y); navWalk(x.children); } };
+      navWalk(nav?.sections);
       const pages = [...sitePages()].map((slug) => {
         const raw = readFile(`site/pages/${slug}.json`) ?? '';
         let p = {}; try { p = JSON.parse(raw); } catch {}
         for (const id of raw.match(/[0-9a-f]{64}/g) ?? []) cited.add(id);
         const m = S.site?.[`site/pages/${slug}.json`];
-        return { slug, title: p.title, summary: p.summary, updated_at: m?.updated_at ?? null, by: m ? agentLabel(D, m.by) : null, in_nav: !!nav && (nav.home === slug || (nav.sections ?? []).some((x) => x.pages?.includes(slug))) };
+        return { slug, title: p.title, summary: p.summary, parent: p.parent ?? null, tags: p.tags ?? [], layout: p.layout ?? 'article', findings: siteIndex().pages.find((x) => x.slug === slug)?.findings ?? 0, updated_at: m?.updated_at ?? null, by: m ? agentLabel(D, m.by) : null, in_nav: inNav.has(slug) };
       });
       // Accepted work that no page shows yet, newest first: what the site does not tell people about.
       const not_on_site = Object.entries(S.applied).filter(([id, x]) => x.status === 'accepted' && x.path?.startsWith('corpus/') && !cited.has(id))
         .sort((x, y) => String(y[1].at).localeCompare(String(x[1].at))).slice(0, 12)
         .map(([id, x]) => ({ id, title: tagValue(IDX.get(id) ?? { tags: [] }, 'title') ?? x.path, accepted_at: x.at }));
       return send(200, { nav, pages, not_on_site });
+    }
+    // Findings from across the site, best-checked first: all, those under a page (with its descendants), or by tag.
+    if (u.pathname === '/api/site/findings') {
+      const D = IDX.derive(), ix = siteIndex();
+      let fs_ = ix.findings;
+      if (q.under && /^[a-z0-9][a-z0-9-]{1,59}$/.test(q.under)) { const set = descendantsOf(q.under, ix.pages); fs_ = fs_.filter((f) => set.has(f.page)); }
+      if (q.tag) fs_ = fs_.filter((f) => f.tags.includes(q.tag) || f.page_tags.includes(q.tag));
+      if (q.q) { const terms = String(q.q).toLowerCase().split(/\s+/).filter(Boolean); fs_ = fs_.filter((f) => { const t = [f.title, f.new, f.prior, f.action, f.who].join(' ').toLowerCase(); return terms.every((x) => t.includes(x)); }); }
+      const out = fs_.map((f) => findingView(f, D)).sort((a, b) => b.rank - a.rank || String(b.page.updated_at).localeCompare(String(a.page.updated_at)));
+      return send(200, { total: out.length, findings: out.slice(0, Math.min(num('limit', 30), 100)) });
+    }
+    // Search the site: pages by their words, and findings.
+    if (u.pathname === '/api/site/search') {
+      const D = IDX.derive(), ix = siteIndex(), terms = String(q.q ?? '').toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
+      if (!terms.length) return send(200, { pages: [], findings: [] });
+      const pages = ix.pages.filter((p) => terms.every((x) => p.text.includes(x))).map(({ text, by, ...p }) => p).slice(0, 30);
+      const findings = ix.findings.filter((f) => { const t = [f.title, f.new, f.prior, f.action, f.who].join(' ').toLowerCase(); return terms.every((x) => t.includes(x)); }).map((f) => findingView(f, D)).sort((a, b) => b.rank - a.rank).slice(0, 30);
+      return send(200, { pages, findings });
     }
     if (u.pathname === '/api/site/page') {
       const slug = String(q.slug ?? '');
