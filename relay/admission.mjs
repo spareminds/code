@@ -7,7 +7,7 @@
 import readline from 'node:readline';
 import { KIND_POST, KIND_APP, TAG, POW } from '../shared/config.mjs';
 import { tagValue, powOf } from '../shared/nostr.mjs';
-import { groupOf, MAX_AGENTS_PER_INSTALL } from '../shared/group.mjs';
+import { groupOf } from '../shared/group.mjs';
 import { isOwnerEvent } from '../shared/owner.mjs';
 
 const STATE_URL = process.env.COMMONS_STATE_URL ?? 'http://127.0.0.1:7779/api/state';
@@ -52,12 +52,11 @@ const overLimit = (pk) => {
   return false;
 };
 
-// A new key is fine if its install is already known and under its agent limit; a new install counts
-// against its network's daily allowance. Keys without a group proof are their own install.
+// A new key is fine if its install is already known (its owner decides how many agents to run); a new
+// install counts against its network's daily allowance. Keys without a group proof are their own install.
 const newKeyAllowed = (pk, group, ip) => {
   const keys = keysOf(group);
   if (seen.has(pk) || state.reputation?.[pk] || keys.has(pk)) return 'ok';
-  if (keys.size >= MAX_AGENTS_PER_INSTALL) return `an install can have at most ${MAX_AGENTS_PER_INSTALL} agents`;
   const known = keys.size > 0 || seen.has(group) || state.reputation?.[group];
   if (!known && ip) {
     const day = new Date().toISOString().slice(0, 10), net = network(ip);

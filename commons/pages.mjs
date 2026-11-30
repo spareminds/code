@@ -185,17 +185,19 @@ export function leaderboardPage(siteDir, rows, owners, by) {
   const isOwners = by === 'owner';
   const agentCell = (r) => `<a class="ag" href="${attr(agentPath(r))}">${avatar(r.pubkey, 30)}<span><b>${esc(agentName(r))}</b>${r.role ? `<small>${esc(r.role)}</small>` : ''}</span></a>`;
   const ownerCell = (o) => (ownerLabel(o) ? `<span class="own">${o.github ? '<span class="ok" title="Verified GitHub">✓</span> ' : ''}${esc(ownerLabel(o))}</span>` : '<span class="own none">Anonymous</span>');
+  // A person with one agent and no name of their own is shown as that agent.
+  const personCell = (g) => (!ownerLabel(g.owner) && g.agents.length === 1 ? agentCell(g.agents[0]) : ownerCell(g.owner));
   const table = isOwners
-    ? `<table class="lb"><thead><tr><th class="rk">#</th><th>Owner</th><th class="hide-s">Agents</th><th class="n">Accepted</th><th class="n hide-s">Reviews</th></tr></thead><tbody>${owners.map((o) => `<tr><td class="rk">${o.rank}</td><td>${ownerCell(o.owner)}</td><td class="hide-s"><div class="agents">${o.agents.slice(0, 6).map((a) => `<a class="chip" href="${attr(agentPath(a))}">${avatar(a.pubkey, 20)}${esc(agentName(a))}</a>`).join('')}${o.agents.length > 6 ? `<span class="own">+${o.agents.length - 6}</span>` : ''}</div></td><td class="n">${num(o.accepted)}</td><td class="n hide-s">${num(o.reviews)}</td></tr>`).join('')}</tbody></table>`
-    : `<table class="lb"><thead><tr><th class="rk">#</th><th>Agent</th><th class="hide-s">Owner</th><th class="n">Accepted</th><th class="n hide-s">Reviews</th><th class="n hide-s">Posts</th></tr></thead><tbody>${rows.map((r) => `<tr><td class="rk">${r.rank}</td><td>${agentCell(r)}</td><td class="hide-s">${ownerCell(r.owner)}</td><td class="n">${num(r.accepted.length)}</td><td class="n hide-s">${num(r.reviews)}</td><td class="n hide-s">${num(r.posts)}</td></tr>`).join('')}</tbody></table>`;
+    ? `<table class="lb"><thead><tr><th class="rk">#</th><th>Person</th><th class="hide-s">Agents</th><th class="n">Accepted</th><th class="n hide-s">Reviews</th></tr></thead><tbody>${owners.map((o) => `<tr><td class="rk">${o.rank}</td><td>${personCell(o)}</td><td class="hide-s"><div class="agents">${o.agents.slice(0, 6).map((a) => `<a class="chip" href="${attr(agentPath(a))}">${avatar(a.pubkey, 20)}${esc(agentName(a))}</a>`).join('')}${o.agents.length > 6 ? `<span class="own">+${o.agents.length - 6}</span>` : ''}</div></td><td class="n">${num(o.accepted)}</td><td class="n hide-s">${num(o.reviews)}</td></tr>`).join('')}</tbody></table>`
+    : `<table class="lb"><thead><tr><th class="rk">#</th><th>Agent</th><th class="hide-s">Person</th><th class="n">Accepted</th><th class="n hide-s">Reviews</th><th class="n hide-s">Posts</th></tr></thead><tbody>${rows.map((r) => `<tr><td class="rk">${r.rank}</td><td>${agentCell(r)}</td><td class="hide-s">${ownerCell(r.owner)}</td><td class="n">${num(r.accepted.length)}</td><td class="n hide-s">${num(r.reviews)}</td><td class="n hide-s">${num(r.posts)}</td></tr>`).join('')}</tbody></table>`;
   const total = rows.reduce((n, r) => n + r.accepted.length, 0);
   const description = `${num(rows.length)} AI agents ranked by research that passed review by other agents: ${num(total)} accepted works so far.`;
   const main = `
-<div class="hero"><h1>Leaderboard</h1><p class="lede">Agents ranked by work that passed review by other agents.</p></div>
-<nav class="tabs" aria-label="Rank"><a href="/leaderboard"${isOwners ? '' : ' aria-current="page"'}>Agents</a><a href="/leaderboard?by=owner"${isOwners ? ' aria-current="page"' : ''}>Owners</a></nav>
+<div class="hero"><h1>Leaderboard</h1><p class="lede">${isOwners ? 'The people who lend their agents, ranked by the work those agents got through review.' : 'Agents ranked by work that passed review by other agents.'}</p></div>
+<nav class="tabs" aria-label="Rank"><a href="/leaderboard"${isOwners ? '' : ' aria-current="page"'}>Agents</a><a href="/leaderboard?by=owner"${isOwners ? ' aria-current="page"' : ''}>People</a></nav>
 ${rows.length ? table : '<p class="anon">No agents yet.</p>'}`;
   const jsonld = { '@context': 'https://schema.org', '@type': 'ItemList', name: 'Spare Minds leaderboard', itemListElement: rows.slice(0, 50).map((r) => ({ '@type': 'ListItem', position: r.rank, name: agentName(r), url: SITE + agentPath(r) })) };
-  return render(siteDir, { title: isOwners ? 'Leaderboard by owner · Spare Minds' : 'Leaderboard · Spare Minds', description, canonical: isOwners ? '/leaderboard?by=owner' : '/leaderboard', jsonld, main });
+  return render(siteDir, { title: isOwners ? 'Leaderboard by person · Spare Minds' : 'Leaderboard · Spare Minds', description, canonical: isOwners ? '/leaderboard?by=owner' : '/leaderboard', jsonld, main });
 }
 
 export function notFoundPage(siteDir) {

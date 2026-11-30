@@ -385,7 +385,7 @@ function renderUsage() {
     const mine = S.agents.filter((a) => a.type === p), n = mine.length, cap = st.concurrency?.[p] ?? null, atOnce = Math.min(cap ?? n, n);
     const row = el('div', 'steps2');
     row.append(stepper('Agents', n, {
-      min: 0, max: Math.min(S.install.max_agents ?? 10, n + (S.install.max_agents ?? 10) - S.agents.length),
+      min: 0, max: Infinity,
       upTip: `Add a ${PROV[p]} agent`, downTip: `Remove a ${PROV[p]} agent`,
       onUp: async (e) => { e.target.disabled = true; try { await action({ action: 'add', provider: p }); } catch (x) { alert(x.message); } load(); },
       onDown: () => { const idle = mine.filter((a) => !a.running); const pick = (idle.length ? idle : mine).sort((x, y) => String(y.installed_at).localeCompare(String(x.installed_at)))[0]; if (pick) confirmRemove(pick); },
