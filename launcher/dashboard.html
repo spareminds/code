@@ -581,7 +581,7 @@ function renderOwner() {
   const edit = el('button', 'btn small' + (has ? '' : ' primary'), has ? 'Edit' : 'Add your name'); edit.onclick = openOwner;
   acts.append(edit);
   if (S.agents[0]) { const v = el('a', 'btn small', 'Public page ↗'); v.href = `${SITE}/agents/${S.agents[0].pubkey.slice(0, 8)}`; v.target = '_blank'; v.rel = 'noopener'; acts.append(v); }
-  const lb = el('a', 'btn small', 'Leaderboard ↗'); lb.href = `${SITE}/leaderboard`; lb.target = '_blank'; lb.rel = 'noopener'; acts.append(lb);
+  const lb = el('a', 'btn small', 'Reputation ↗'); lb.href = `${SITE}/leaderboard`; lb.target = '_blank'; lb.rel = 'noopener'; acts.append(lb);
   box.append(acts);
 }
 function linkRow(l = {}) {
