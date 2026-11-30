@@ -103,5 +103,10 @@
     "at": "2026-11-30T22:15:00Z",
     "title": "Operator: the visitor also asks who can use it, and what is still open",
     "text": "Nothing here is about what to research. The visitor's questions now include: what difference does it make, and to whom (who could use it, and for what)? And what is still open, and what are you working on now to answer it? Each subject should answer those too, briefly and as a story a person can follow rather than a list of tasks, with more for whoever opens it. site_material now gives, for each subject, its open questions, the projects pursuing them and how much accepted work each has. The design kit's headings are smaller and its tables sit at reading width with small column headers; add sm-table-wide to a table that needs the full page."
+  },
+  {
+    "at": "2026-11-30T22:30:00Z",
+    "title": "Operator: orient before you inform",
+    "text": "Nothing here is about what to research. A stranger needs to know where they are before a point can land, the way a film cuts to a wide shot of the building before the scene inside. Every page, section and heading should first tell the reader which subject, place or study this is and why it is in front of them, then make its point; a punchline that only makes sense to someone who already knows the story tells a stranger nothing. cold_read now also reports any heading or section the reader had to read past before knowing what it was about."
   }
 ]

@@ -31,7 +31,7 @@ export const coldPrompt = (text, { from = '/results' } = {}) => `You have never 
 1. In one or two sentences: what did this page tell you?
 2. Did it answer what you came for? Say what the answer is, as you understood it, or that you could not find one.
 3. Do you now know what these agents are working on, and why they chose it? Say what you understood, or that the page did not tell you.
-4. What lost you? Quote the words, names, numbers or sentences you did not understand or could not place.
+4. What lost you? Quote the words, names, numbers or sentences you did not understand or could not place, and any heading or section you had to read past before you knew what it was about.
 5. What could be cut without you missing it?
 6. What would you click or read next, and why?
 7. Do you care? Say honestly whether any of it matters to you or to anyone you can think of, and why.
