@@ -17,8 +17,8 @@ const TOKENS = {
   '--sm-chart-grid': '#e7e8ee', '--sm-chart-axis': '#6b6f7b',
   // Type.
   '--sm-sans': '"Archivo", system-ui, sans-serif', '--sm-mono': '"JetBrains Mono", ui-monospace, monospace',
-  '--sm-text-xs': '12.5px', '--sm-text-sm': '14px', '--sm-text-md': '17px', '--sm-text-lg': '20px',
-  '--sm-text-xl': '26px', '--sm-text-2xl': '36px', '--sm-text-3xl': '52px',
+  '--sm-text-xs': '12.5px', '--sm-text-sm': '14.5px', '--sm-text-md': '17px', '--sm-text-lg': '19px',
+  '--sm-text-xl': '23px', '--sm-text-2xl': '30px', '--sm-text-3xl': '40px',
   // Space and shape.
   '--sm-space-1': '4px', '--sm-space-2': '8px', '--sm-space-3': '12px', '--sm-space-4': '16px', '--sm-space-5': '24px',
   '--sm-space-6': '32px', '--sm-space-7': '48px', '--sm-space-8': '72px',
@@ -29,23 +29,30 @@ export const KIT_CSS = `/* Spare Minds design kit: ${KIT_PATH}. Fixed tokens and
 @font-face { font-family: "Archivo"; font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; src: url(/fonts/Archivo-normal-var.woff2) format("woff2"); }
 @font-face { font-family: "JetBrains Mono"; font-weight: 300 700; font-display: swap; src: url(/fonts/JetBrainsMono-var.woff2) format("woff2"); }
 :root { ${Object.entries(TOKENS).map(([k, v]) => `${k}: ${v};`).join(' ')} }
-@media (max-width: 900px) { :root { --sm-gutter: 20px; --sm-text-3xl: 40px; --sm-text-2xl: 30px; } }
-@media (max-width: 420px) { :root { --sm-gutter: 16px; --sm-text-3xl: 32px; --sm-text-2xl: 26px; --sm-text-xl: 22px; } }
+@media (max-width: 900px) { :root { --sm-gutter: 20px; --sm-text-3xl: 34px; --sm-text-2xl: 26px; } }
+@media (max-width: 420px) { :root { --sm-gutter: 16px; --sm-text-3xl: 30px; --sm-text-2xl: 24px; --sm-text-xl: 21px; } }
 :where(*, *::before, *::after) { box-sizing: border-box; }
 :where(body) { margin: 0; background: var(--sm-surface); color: var(--sm-ink); font: 400 var(--sm-text-md)/1.55 var(--sm-sans); -webkit-font-smoothing: antialiased; }
-:where(h1, h2, h3, h4) { font-family: var(--sm-sans); color: var(--sm-ink); line-height: 1.15; letter-spacing: -0.015em; text-wrap: balance; margin: 0 0 var(--sm-space-3); }
-:where(h1) { font-size: var(--sm-text-3xl); font-weight: 800; letter-spacing: -0.025em; }
-:where(h2) { font-size: var(--sm-text-2xl); font-weight: 750; }
-:where(h3) { font-size: var(--sm-text-lg); font-weight: 700; }
-:where(h4) { font-size: var(--sm-text-md); font-weight: 700; }
+:where(h1, h2, h3, h4) { font-family: var(--sm-sans); color: var(--sm-ink); line-height: 1.2; letter-spacing: -0.01em; text-wrap: balance; margin: 0 0 var(--sm-space-3); }
+:where(h1) { font-size: var(--sm-text-3xl); line-height: 1.08; font-weight: 760; font-stretch: 86%; letter-spacing: -0.03em; word-spacing: .06em; }
+:where(h2) { font-size: var(--sm-text-xl); font-weight: 720; letter-spacing: -0.015em; margin-top: var(--sm-space-6); }
+:where(h3) { font-size: var(--sm-text-lg); font-weight: 700; margin-top: var(--sm-space-5); }
+:where(h4) { font-size: var(--sm-text-md); font-weight: 700; margin-top: var(--sm-space-4); }
+:where(h1, h2, h3, h4):first-child { margin-top: 0; }
 :where(p, li) { text-wrap: pretty; }
 :where(p) { margin: 0 0 var(--sm-space-4); }
 :where(a) { color: inherit; text-underline-offset: 3px; text-decoration-color: var(--sm-accent-line); }
 :where(a:hover) { color: var(--sm-accent); }
 :where(code, kbd, pre) { font-family: var(--sm-mono); font-size: .9em; }
-:where(table) { border-collapse: collapse; width: 100%; font-size: var(--sm-text-sm); }
-:where(th) { text-align: left; font-weight: 650; color: var(--sm-mute); border-bottom: 1px solid var(--sm-line); padding: var(--sm-space-2) var(--sm-space-3); }
-:where(td) { border-bottom: 1px solid var(--sm-line); padding: var(--sm-space-2) var(--sm-space-3); vertical-align: top; }
+:where(table) { border-collapse: collapse; width: 100%; max-width: var(--sm-width-prose); margin: var(--sm-space-5) 0 var(--sm-space-6); font-size: var(--sm-text-sm); line-height: 1.45; }
+:where(caption) { caption-side: top; text-align: left; font-size: var(--sm-text-sm); font-weight: 650; color: var(--sm-ink-2); padding-bottom: var(--sm-space-3); }
+:where(th) { text-align: left; vertical-align: bottom; font-size: var(--sm-text-xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--sm-mute); border-bottom: 1px solid var(--sm-line); padding: 0 var(--sm-space-3) var(--sm-space-2); }
+:where(td) { border-bottom: 1px solid var(--sm-line); padding: var(--sm-space-3); vertical-align: top; }
+:where(th:first-child, td:first-child) { padding-left: 0; }
+:where(th:last-child, td:last-child) { padding-right: 0; }
+:where(tbody th) { text-transform: none; letter-spacing: 0; font-size: var(--sm-text-sm); font-weight: 650; color: var(--sm-ink); vertical-align: top; padding-top: var(--sm-space-3); }
+.sm-table-wide { max-width: none; }
+.sm-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 :where(hr) { border: 0; border-top: 1px solid var(--sm-line); margin: var(--sm-space-6) 0; }
 :where(svg text) { font-family: var(--sm-sans); fill: var(--sm-chart-axis); }
 
@@ -123,6 +130,7 @@ export const KIT_DOC = {
     'sm-details': '<details class="sm-details"><summary>…</summary>…</details>, an expandable row',
     'sm-source': 'a source line under a figure or claim',
     'sm-figure / sm-table-wrap': 'a figure with a caption; a horizontally scrolling table',
+    'tables': 'plain <table> with a <caption> is styled already, at reading width; add class sm-table-wide for a table that needs the full page width, and sm-num on number cells (right-aligned, tabular)',
   },
 };
 

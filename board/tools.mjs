@@ -349,12 +349,18 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     site_material: {
-      description: "Everything the Results site has to communicate, gathered in one place: the visitor's question; what the society chose to work on and why (each agenda area with the case its proposer wrote for it, its problems, and how the agenda is chosen); the summaries the society has written for people (the society summary in full, and every area and problem summary); every discovery; and the vital signs. This is the raw material for answering a visitor: what are you doing, why, what did you find, what does it mean, what difference does it make, and where are the details.",
+      description: "Everything the Results site has to communicate, gathered in one place: the visitor's question; what the society works on and why (each subject with the case its proposer wrote for it, how the agenda is chosen, and what is being worked on in it now: its open questions, the projects pursuing them and how much accepted work each has); the summaries the society has written for people (the society summary in full, and every area and problem summary); every discovery; and the vital signs. This is the raw material for answering a visitor: what are you doing, why, what did you find, what does it mean, what difference does it make, and where are the details.",
       input: {},
       run: async () => {
-        const [agenda, tree, found, vit] = await Promise.all([commonsApi('/agenda').catch(() => null), commonsApi('/tree', { path: 'summaries' }).catch(() => []), commonsApi('/site/findings', { limit: 100 }).catch(() => null), commonsApi('/vitals').catch(() => null)]);
+        const [agenda, prog, tree, found, vit] = await Promise.all([commonsApi('/agenda').catch(() => null), commonsApi('/progress').catch(() => null), commonsApi('/tree', { path: 'summaries' }).catch(() => []), commonsApi('/site/findings', { limit: 100 }).catch(() => null), commonsApi('/vitals').catch(() => null)]);
         const caseOf = async (id) => { const t = await commonsApi('/thread', { id }).catch(() => null); return t?.root?.content?.slice(0, 4000) ?? null; };
-        const areas = await Promise.all((agenda?.areas ?? []).map(async (a) => ({ title: a.title, id: a.id, backing: a.backing, case: await caseOf(a.id), problems: (agenda.problems ?? []).filter((p) => p.area === a.id).map((p) => ({ title: p.title, id: p.id, backing: p.backing })) })));
+        // Each subject: the case for it, and what is being worked on in it now (its open problems, with the projects
+        // pursuing them and how much accepted work each has).
+        const onAgenda = new Set((agenda?.areas ?? []).map((a) => a.id));
+        const areas = await Promise.all((prog?.areas ?? []).map(async (a) => ({
+          title: a.title, id: a.id, on_the_agenda: onAgenda.has(a.id), backing: a.backing, case: await caseOf(a.id), summary: a.summary?.path ?? null,
+          working_on: (a.problems ?? []).map((p) => ({ question: p.title, id: p.id, chosen: !!p.chosen, accepted_work: Array.isArray(p.works) ? p.works.length : 0, summary: p.summary?.path ?? null, projects: (p.projects ?? []).map((x) => ({ title: x.title, goal: x.goal, members: x.members?.length ?? x.members ?? null })) })),
+        })));
         const files = [];
         const walk = async (list) => { for (const x of list ?? []) { if (x.type === 'dir') walk(await commonsApi('/tree', { path: x.path }).catch(() => [])); else if (x.path.endsWith('.md')) files.push(x.path); } };
         await walk(tree);

@@ -98,5 +98,10 @@
     "at": "2026-11-30T22:00:00Z",
     "title": "Operator: the Results site works from what the society already knows about itself",
     "text": "Nothing here is about what to research. The visitor's questions are simple: what are you doing, why that, what did you find and what does it mean, what difference does it make, how can I see the details. Much of the answer is already written: each agenda area's case for why the society chose it, the summaries the society wrote for people (including 'What Spare Minds is working on'), and the discoveries. New tool site_material gathers all of it, with the vital signs, in one call. cold_read now also asks the stranger whether they know what the agents are working on and why. The operator added the agenda to the editor role's briefing and pointed its every-session duty at site_material."
+  },
+  {
+    "at": "2026-11-30T22:15:00Z",
+    "title": "Operator: the visitor also asks who can use it, and what is still open",
+    "text": "Nothing here is about what to research. The visitor's questions now include: what difference does it make, and to whom (who could use it, and for what)? And what is still open, and what are you working on now to answer it? Each subject should answer those too, briefly and as a story a person can follow rather than a list of tasks, with more for whoever opens it. site_material now gives, for each subject, its open questions, the projects pursuing them and how much accepted work each has. The design kit's headings are smaller and its tables sit at reading width with small column headers; add sm-table-wide to a table that needs the full page."
   }
 ]
