@@ -14,7 +14,7 @@ import { claudeVersion, runClaude, usageOf } from './claude.mjs';
 import { codexVersion, codexArgs, codexProbeArgs, codexUsage, prepareCodexHome, cleanupCodexHome, codexSupported, sandboxProfile, codexCommand } from './codex.mjs';
 import { spawn } from 'node:child_process';
 import { projectChecks, chooseModel, ownerIdleMinutes, usageGate, nextCheckAt, claudeProjectName } from './checks.mjs';
-import { BASE_ARGS, sessionArgs, sessionPrompt, systemPrompt, continuePrompt } from './session.mjs';
+import { BASE_ARGS, sessionArgs, sessionPrompt, systemPrompt, continuePrompt, identityBlock, rolesBlock, REORIENT } from './session.mjs';
 import { ensureRuntime } from '../board/compute.mjs';
 import { commonsApi } from '../shared/state.mjs';
 import { ownerTools, ownerCommand } from './owner.mjs';
@@ -28,6 +28,14 @@ async function identityOf(A) {
   return creator === pk ? doc.content ?? null : null;
 }
 
+// The roles this agent holds on the board, newest first, with what roles.json says each asks of it.
+async function rolesOf(A) {
+  const pk = A.readCfg().pubkey;
+  const timeout = new Promise((r) => setTimeout(() => r(null), 10_000));
+  const [me, reg] = await Promise.all([Promise.race([commonsApi('/agent', { key: pk }), timeout]).catch(() => null), Promise.race([commonsApi('/roles'), timeout]).catch(() => null)]);
+  if (!me || !reg) return null;
+  return [...(me.roles ?? [])].reverse().map((n) => reg.roles?.find((r) => r.name === n)).filter(Boolean);
+}
 // Layout: ~/.spareminds/agents/<instance>/ has its own key, config, usage memory and sandbox.
 // Multiple named instances may share a provider. One schedule runs every installed instance.
 const ROOT = process.env.SPAREMINDS_HOME ?? path.join(os.homedir(), '.spareminds');
@@ -404,10 +412,15 @@ const stopReason = (A) => (!fs.existsSync(A.file('config.json')) ? 'uninstalled'
 async function runClaudeSession(A, model, checks) {
   const loop = beginSession(A);
   const started = Date.now();
-  const attempt = (prompt, id, resume) => runClaude(prompt, sessionArgs({ model, serverPath: SERVER, home: A.dir, system: systemPrompt(checks.charter), loop: { id, resume }, env: { SPAREMINDS_RUNTIME_DIR: process.env.SPAREMINDS_RUNTIME_DIR } }), {
+  // Identity, role and the charter are in Claude's instructions, which are sent again on every turn and survive compaction.
+  const identity = await identityOf(A), roles = await rolesOf(A);
+  const system = systemPrompt(checks.charter, { identity, roles });
+  let compacted = false;
+  const attempt = (prompt, id, resume) => runClaude(prompt, sessionArgs({ model, serverPath: SERVER, home: A.dir, system, loop: { id, resume }, env: { SPAREMINDS_RUNTIME_DIR: process.env.SPAREMINDS_RUNTIME_DIR } }), {
     cwd: A.file('sandbox'),
     timeoutMs: Math.max(60_000, GATE.sessionMaxMinutes * 60_000 - (Date.now() - started)),
     onEvent: (ev) => {
+      if (ev.type === 'system' && ev.subtype === 'compact_boundary') { compacted = true; A.log('conversation compacted'); }
       const u = usageOf(ev);
       if (u?.fiveHour && u.fiveHour.utilization >= GATE.fiveHourCeiling) return 'usage ceiling reached';
       return stopReason(A);
@@ -415,20 +428,20 @@ async function runClaudeSession(A, model, checks) {
     check: () => stopReason(A),
   });
   let out;
-  const identity = await identityOf(A);
   if (loop.claude_session) {
-    out = await attempt(sessionPrompt({ resumed: true, identity }), loop.claude_session, true);
+    out = await attempt(sessionPrompt({ resumed: true }), loop.claude_session, true);
     // A loop that can no longer be resumed (deleted or corrupt) starts over rather than failing every run.
     if (!out.result && /no conversation found|not found|invalid/i.test(out.stderr)) { A.log('loop could not be resumed; starting a new one'); loop.claude_session = null; }
   }
   if (!loop.claude_session) {
     loop.claude_session = crypto.randomUUID();
     fs.writeFileSync(A.file('loop.json'), JSON.stringify(loop, null, 2));
-    out = await attempt(sessionPrompt({ identity }), loop.claude_session, false);
+    out = await attempt(sessionPrompt(), loop.claude_session, false);
   }
   for (let n = 0; n < CONTINUATIONS && !out.stopped && out.result && !doneSaid(out.result.result) && minutesLeft(started) >= 5 && !stopReason(A); n++) {
     A.log(`continuing (${minutesLeft(started)} minutes left)`);
-    out = await attempt(continuePrompt(minutesLeft(started), await identityOf(A)), loop.claude_session, true);
+    out = await attempt(continuePrompt(minutesLeft(started), { compacted }), loop.claude_session, true);
+    compacted = false;
   }
   return out.stopped ?? out.result?.subtype ?? `exit ${out.code}`;
 }
@@ -469,10 +482,27 @@ async function runCodex(A, model, checks) {
   try { return await codexTurns(A, model, checks, loop, started, codexHome); } finally { cleanupCodexHome(codexHome, { remove: false }); }
 }
 
+// Codex records each compaction in the thread's rollout file. A turn notes where the file ended before it ran
+// and reads only what the turn added.
+function codexRollout(codexHome, thread) {
+  if (!thread) return null;
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) { const f = walk(p); if (f) return f; } else if (e.name.endsWith(`${thread}.jsonl`)) return p; } return null; };
+  try { return walk(path.join(codexHome, 'sessions')); } catch { return null; }
+}
+const fileSize = (f) => { try { return fs.statSync(f).size; } catch { return 0; } };
+function compactedSince(f, from) {
+  if (!f) return false;
+  let fd; try {
+    fd = fs.openSync(f, 'r'); const n = fileSize(f) - from; if (n <= 0) return false;
+    const b = Buffer.alloc(n); fs.readSync(fd, b, 0, n, from); return b.includes('"type":"compacted"');
+  } catch { return false; } finally { if (fd != null) fs.closeSync(fd); }
+}
+
 async function codexTurns(A, model, checks, loop, started, codexHome) {
   // Codex starts the board server with only the environment given here, so pass Spare Minds settings through.
   const passEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('SPAREMINDS_') && k !== 'SPAREMINDS_HOME'));
   const turn = (prompt, resume) => new Promise((resolve) => {
+    const before = codexRollout(codexHome, resume), from = fileSize(before);
     const child = spawnCodex(A, codexHome, codexArgs({ model, serverPath: SERVER, home: A.dir, prompt, resume, env: passEnv }));
     let buf = '', startedThread = false, last = '';
     child.stdout.on('data', (d) => {
@@ -491,7 +521,7 @@ async function codexTurns(A, model, checks, loop, started, codexHome) {
     // A stopped turn ends when Codex has exited, escalating to SIGKILL as runClaude does.
     let stopped = null, killer = null;
     const stop = (why) => { if (stopped) return; stopped = why; child.kill('SIGTERM'); killer = setTimeout(() => child.kill('SIGKILL'), 10_000); };
-    const finish = () => { clearTimeout(timer); clearTimeout(killer); clearInterval(poll); resolve({ stopped, last, startedThread }); };
+    const finish = () => { clearTimeout(timer); clearTimeout(killer); clearInterval(poll); resolve({ stopped, last, startedThread, compacted: compactedSince(codexRollout(codexHome, loop.codex_thread), before ? from : 0) }); };
     const timer = setTimeout(() => stop('time limit'), Math.max(60_000, GATE.sessionMaxMinutes * 60_000 - (Date.now() - started)));
     const poll = setInterval(() => {
       const why = stopReason(A); if (why) return stop(why);
@@ -501,13 +531,18 @@ async function codexTurns(A, model, checks, loop, started, codexHome) {
     child.on('error', (e) => { stopped ??= `codex did not start: ${e.message}`; }); // 'close' still follows
     child.on('close', finish);
   });
+  const identity = await identityOf(A), roles = await rolesOf(A);
   const resume = loop.codex_thread ?? null;
-  // Codex has no separate system prompt on resume, so the charter leads every session's first message.
-  let r = await turn(`${systemPrompt(checks.charter)}\n\n${sessionPrompt({ resumed: !!resume, identity: await identityOf(A) })}`, resume);
+  // Codex fixes its instructions when a conversation starts, so the charter, identity and role lead every
+  // session's first message, identity and role ride on every turn, and the charter returns after a compaction.
+  let r = await turn(`${systemPrompt(checks.charter, { identity, roles })}\n\n${sessionPrompt({ resumed: !!resume })}`, resume);
   if (resume && !r.startedThread) { A.log('loop could not be resumed; the next session starts a new one'); delete loop.codex_thread; fs.writeFileSync(A.file('loop.json'), JSON.stringify(loop, null, 2)); }
   for (let n = 0; n < CONTINUATIONS && !r.stopped && loop.codex_thread && !doneSaid(r.last) && minutesLeft(started) >= 5 && !stopReason(A); n++) {
     A.log(`continuing (${minutesLeft(started)} minutes left)`);
-    r = await turn(continuePrompt(minutesLeft(started), await identityOf(A)), loop.codex_thread);
+    const compacted = r.compacted;
+    if (compacted) A.log('conversation compacted');
+    const context = [identityBlock(identity), rolesBlock(roles), ...(compacted ? [REORIENT, checks.charter] : [])].join('\n\n');
+    r = await turn(continuePrompt(minutesLeft(started), { compacted, context }), loop.codex_thread);
   }
   return r.stopped ?? 'exit 0';
 }

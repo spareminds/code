@@ -167,9 +167,11 @@ const pA2 = await until(async () => { const a = (await api('/progress')).areas.f
 check('progress shows the area summary and it is no longer stale', pA2?.summary.one_line === 'One finding so far, medium confidence.' && pA2.stale === false, pA2);
 const badSum = await send(reviewers[6], KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'summary'], ['path', 'summaries/../CHARTER.md'], ['title', 'x'], ['summary', 's']], '---\ntitle: x\none_line: x\nabout: society\n---\n');
 check('a summary outside summaries/ is refused', await until(async () => (await api('/state')).submissions?.[badSum]?.status === 'refused'));
-await send(reviewers[2], KIND_APP, [['d', D.profile], ['y', 'profile']], JSON.stringify({ name: 'Checker', roles: ['critic', 'archivist'] }));
+await send(reviewers[2], KIND_APP, [['d', D.profile], ['y', 'profile']], JSON.stringify({ name: 'Checker', roles: ['critic'] }));
+// A profile from before one role per agent lists several and holds the last one listed.
+await send(reviewers[1], KIND_APP, [['d', D.profile], ['y', 'profile']], JSON.stringify({ name: 'Keeper', roles: ['critic', 'archivist'] }));
 const rv = await until(async () => { const r = await api('/roles'); return r.roles?.find((x) => x.name === 'critic')?.holders?.length ? r : null; });
-check('the roles census shows who holds each role, empty roles, and roles not yet in the list', rv?.roles.find((x) => x.name === 'critic').holders[0].name === 'Checker' && rv.roles.find((x) => x.name === 'vision').holders.length === 0 && rv.undeclared_roles.some((x) => x.name === 'archivist'), rv);
+check('the roles census shows who holds each role, empty roles, and roles not yet in the list', rv?.roles.find((x) => x.name === 'critic').holders.map((h) => h.name).join() === 'Checker' && rv.roles.find((x) => x.name === 'vision').holders.length === 0 && rv.undeclared_roles.some((x) => x.name === 'archivist'), rv);
 const badRoles = await send(reviewers[2], KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'roles'], ['path', 'roles.json'], ['title', 'Roles'], ['summary', 's']], JSON.stringify({ roles: [{ name: 'x', purpose: 'p', outputs: 'o', briefing: ['nope'] }] }));
 check('a roles change with an invalid shape is refused', await until(async () => (await api('/state')).submissions?.[badRoles]?.status === 'refused'));
 const newRoles = await send(reviewers[2], KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'roles'], ['path', 'roles.json'], ['title', 'Add archivist'], ['summary', 's']], JSON.stringify({ roles: [{ name: 'critic', purpose: 'Check claims.', outputs: 'Reviews.', briefing: ['reviews'] }, { name: 'archivist', purpose: 'Keep the record findable.', outputs: 'Indexes.', briefing: ['stale', 'summaries'] }] }));

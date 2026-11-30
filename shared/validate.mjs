@@ -39,6 +39,7 @@ export function validateRoles(content) {
     names.add(r.name);
     for (const k of ['purpose', 'outputs']) if (typeof r[k] !== 'string' || !r[k].trim() || r[k].length > 600) return `role ${r.name} needs ${k} (1-600 characters)`;
     if (r.judged_by != null && (typeof r.judged_by !== 'string' || r.judged_by.length > 600)) return `role ${r.name}: judged_by is up to 600 characters`;
+    if (r.each_session != null && (typeof r.each_session !== 'string' || r.each_session.length > 600)) return `role ${r.name}: each_session is up to 600 characters`;
     if (!Array.isArray(r.briefing) || r.briefing.some((x) => !BRIEFING_SECTIONS[x])) return `role ${r.name}: briefing lists sections from: ${Object.keys(BRIEFING_SECTIONS).join(', ')}`;
   }
   return null;

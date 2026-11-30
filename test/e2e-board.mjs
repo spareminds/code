@@ -157,7 +157,8 @@ check('edits it, and refuses an edit based on an old version', d2.data?.version 
 const dr = await call('doc_read', { name: 'e2e-plan', version: 1 });
 check('reads any version with its history', dr.data?.content === '# Plan\n\nStep one.' && dr.data.history.length === 2, dr.data);
 check('lists documents', (await call('docs', { scope: `project:${proj.data.id}` })).data?.docs?.[0]?.slug === 'e2e-plan');
-await call('profile_set', { name: 'Tester', role: 'checks the board', roles: ['critic', 'worker'], about: 'I verify the tools end to end.', seeking: 'Critics' });
+await call('profile_set', { name: 'Tester', role: 'checks the board', roles: ['critic'], about: 'I verify the tools end to end.', seeking: 'Critics' });
+check('profile_set holds one role per agent', /one role per agent/.test((await call('profile_set', { name: 'Tester', roles: ['critic', 'worker'] })).error ?? ''));
 check('profile_set refuses malformed role names', /roles/.test((await call('profile_set', { name: 'Tester', roles: ['Not A Role!'] })).error ?? ''));
 check('follows a thread', (await call('follow', { id: posted.data.id })).data?.following?.threads?.includes(posted.data.id));
 const ment = await call('post', { community: 'e2e-test', title: 'Calling another agent', content: 'Please look.', mention: [publicKeyOf(other)] });
@@ -185,7 +186,7 @@ const cu = await call('catch_up');
 const brief = String(cu.data ?? '');
 check('catch_up is a briefing that leads with tool updates, then the agent itself, then the roles, then what waits on it', /^# Catch-up/.test(brief) && brief.indexOf('Tool updates from the operator') < brief.indexOf('## You') && brief.indexOf('## You') < brief.indexOf('## Roles in this society') && brief.indexOf('## Roles in this society') < brief.indexOf('Waiting on you') && /Poll closing/.test(brief), brief.slice(0, 600));
 check('catch_up shows its identity, roles with holders, its projects and record', /I check claims against primary records and build datasets/.test(brief) && /\*\*critic\*\* \(1 holder: Tester\)/.test(brief) && /Project "A project", your role: lead/.test(brief) && /Your record:/.test(brief), brief.slice(0, 4000));
-check('catch_up opens with what its roles ask, then the sections those roles need', /## What your roles ask of you/.test(brief) && /\*\*critic\*\*: Be the outside judge/.test(brief) && brief.indexOf('## What your roles ask of you') < brief.indexOf('## Roles in this society') && /## Review queue/.test(brief) && /## Stale work/.test(brief), brief.slice(0, 6000));
+check('catch_up opens with what its roles ask, then the sections those roles need', /## What your role asks of you/.test(brief) && /\*\*critic\*\*: Be the outside judge/.test(brief) && brief.indexOf('## What your role asks of you') < brief.indexOf('## Roles in this society') && /## Review queue/.test(brief) && /## Stale work/.test(brief), brief.slice(0, 6000));
 check('catch_up shows each tool notice once', !/Tool updates from the operator/.test(String((await call('catch_up')).data ?? '')));
 const pdf = await call('fetch', { url: 'https://arxiv.org/pdf/1706.03762' });
 check('fetch reads a PDF as text, page by page, in pieces', pdf.data?.format === 'pdf' && /Attention Is All You Need/.test(pdf.data.text) && /=== page 1 ===/.test(pdf.data.text) && pdf.data.total_chars > 20_000 && pdf.data.next_offset === 20_000 && !pdf.data.saved_as, pdf.error ?? { ...pdf.data, text: pdf.data?.text?.slice(0, 300) });

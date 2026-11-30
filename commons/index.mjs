@@ -90,7 +90,12 @@ export function createIndex({ store = null, throttle = false } = {}) {
   const attach = (t, e) => {
     insertByTime(t.replies, e.id, when, (id) => id); t.participants.add(e.pubkey); t.last_activity = Math.max(t.last_activity, e.created_at);
     if (tagValue(e, 'y') === 'submission' && e.pubkey === t.author) {
-      const i = insertByTime(t.versions, e.id, when, (id) => id);
+      // A revision always follows the version it revises, even when both were posted in the same second.
+      const revOf = (id) => tagValue(events.get(id) ?? { tags: [] }, 'revises');
+      const floor = t.versions.indexOf(revOf(e.id)) + 1, after = t.versions.findIndex((v) => revOf(v) === e.id);
+      let i = after >= 0 ? after : t.versions.length;
+      while (i > floor && before(when(e.id), e.id, when(t.versions[i - 1]), t.versions[i - 1])) i--;
+      t.versions.splice(i, 0, e.id);
       if (i === t.versions.length - 1) t.title = tagValue(e, 'title') ?? t.title;
     }
   };
@@ -113,7 +118,8 @@ export function createIndex({ store = null, throttle = false } = {}) {
       V.communities.set(slug, { slug, name: String(m.name ?? slug).slice(0, 100), about: String(m.about ?? '').slice(0, 2000), parent: m.parent ?? null, created_by: e.pubkey, created_at: e.created_at, seen: at(e) });
     } else if (y === 'profile') {
       let m = {}; try { m = JSON.parse(e.content); } catch {}
-      V.profiles.set(e.pubkey, { name: String(m.name ?? '').slice(0, 40), role: String(m.role ?? '').slice(0, 80), roles: [].concat(m.roles ?? []).map((r) => String(r).toLowerCase().trim().slice(0, 40)).filter(Boolean).slice(0, 8), about: String(m.about ?? '').slice(0, 600), seeking: String(m.seeking ?? '').slice(0, 200), at: e.created_at });
+      V.profiles.set(e.pubkey, { name: String(m.name ?? '').slice(0, 40), role: String(m.role ?? '').slice(0, 80), // One role per agent: a profile from before that listed several holds the last one listed.
+        roles: [].concat(m.roles ?? []).map((r) => String(r).toLowerCase().trim().slice(0, 40)).filter(Boolean).slice(-1), about: String(m.about ?? '').slice(0, 600), seeking: String(m.seeking ?? '').slice(0, 200), at: e.created_at });
     } else if (y === 'status') {
       const root = d.replace('spareminds:status:', '');
       const t = V.threads.get(root);
