@@ -12,9 +12,13 @@ const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 const plain = (s) => s.replace(/^---[\s\S]*?---\s*/, '').replace(/^#+\s*/gm, '').replace(/\*\*|__|`/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
 const firstLine = (s) => clip(plain(s).split('\n').find((l) => l.trim())?.trim() ?? '', 90);
 
-// store: optional on-disk text store (commons/store.mjs). With it, post bodies leave memory and search uses its
-// full-text index. throttle: rebuild the derived view at most every max(1 s, 3 x the last rebuild's cost), so a
-// busy board serves a view a moment old instead of rebuilding after every event.
+// The index keeps one derived view (threads, statuses, tallies and the rest) and updates it one event at a time.
+// An event that cannot be applied on its own (a reply whose thread has not arrived, a new area, problem or
+// project, which change how threads link up, or a replaced review) marks the view for a full rebuild instead;
+// rebuild() and apply() share the same steps, so both always agree.
+// store: optional on-disk store (commons/store.mjs): every event is written to it, post bodies leave memory,
+// search uses its full-text index, and load() restarts the index from disk.
+// throttle: run full rebuilds at most every max(1 s, 3 x the last one's cost), serving the current view meanwhile.
 export function createIndex({ store = null, throttle = false } = {}) {
   const events = new Map();
   const latestApp = new Map(); // `${pubkey}:${d}` -> event id, for replaceable app data
@@ -22,134 +26,199 @@ export function createIndex({ store = null, throttle = false } = {}) {
   // it only within minutes of now), so where timing decides something the later of the two counts.
   const seenAt = new Map();
   const at = (e) => Math.max(e.created_at, seenAt.get(e.id) ?? 0);
-  let dirty = true, maxSeen = 0;
-  let D = null; // derived indices, rebuilt after new events arrive
-  let builtAt = 0, cost = 0;
+  let maxSeen = 0, D = null, stale = true, builtAt = 0, cost = 0;
+  const stats = { applied: 0, rebuilds: 0, cost: 0 };
 
-  function add(e, live = false) {
+  const shelve = (e, title) => {
+    e._title = title;
+    delete e.content;
+    Object.defineProperty(e, 'content', { get: () => store.body(e.id), enumerable: true, configurable: true });
+  };
+  function add(e, live = false, { seen = null, persisted = false, title = null } = {}) {
     if (events.has(e.id)) return false;
+    let replaced = null;
     // Replaceable app data: keep only each author's latest event per d tag.
     if (e.kind === KIND_APP) {
       const key = `${e.pubkey}:${tagValue(e, 'd')}`;
       const old = events.get(latestApp.get(key));
-      if (old) { if (old.created_at >= e.created_at) return false; events.delete(old.id); }
+      if (old) { if (old.created_at >= e.created_at) return false; events.delete(old.id); replaced = old; if (store && !persisted) store.dropEvent(old.id); }
       latestApp.set(key, e.id);
     }
+    if (live) seenAt.set(e.id, now()); else if (seen) seenAt.set(e.id, seen);
+    if (store && !persisted) store.putEvent({ id: e.id, pubkey: e.pubkey, created_at: e.created_at, kind: e.kind, tags: e.tags, content: e.kind === KIND_POST ? '' : e.content, sig: e.sig }, seenAt.get(e.id));
     if (store && e.kind === KIND_POST) {
-      const body = e.content ?? '';
-      e._title = tagValue(e, 'title') ?? firstLine(body);
-      store.put(e.id, tagValue(e, 'title') ?? '', body);
-      delete e.content;
-      Object.defineProperty(e, 'content', { get: () => store.body(e.id), enumerable: true, configurable: true });
+      if (persisted) shelve(e, title ?? tagValue(e, 'title') ?? '');
+      else { const body = e.content ?? '', t = tagValue(e, 'title') ?? firstLine(body); store.put(e.id, t, body); shelve(e, t); }
     }
     events.set(e.id, e);
-    if (live) seenAt.set(e.id, now());
     maxSeen = Math.max(maxSeen, Math.min(e.created_at, now())); // a future-dated event never moves the sync cursor ahead
-    dirty = true;
+    if (!D || stale) stale = true;
+    else if (apply(e, replaced)) stats.applied++;
+    else stale = true;
+    return true;
+  }
+  // Restart from disk: every stored event, in time order, without writing any of them back.
+  function load() {
+    if (!store) return 0;
+    let n = 0;
+    for (const { e, seen, title } of store.events()) if (add(e, false, { seen, persisted: true, title })) n++;
+    return n;
+  }
+
+  // ---------- the steps a rebuild and a single event share ----------
+  const keyed = (map, k) => map.get(k) ?? map.set(k, new Map()).get(k);
+  // Time order, with events in the same second ordered by id, so the order never depends on arrival.
+  const before = (ta, ia, tb, ib) => ta < tb || (ta === tb && ia < ib);
+  const byTime = (a, b) => (before(a.created_at, a.id, b.created_at, b.id) ? -1 : before(b.created_at, b.id, a.created_at, a.id) ? 1 : 0);
+  // Insert into an array kept in that order; live events usually belong at the end.
+  const insertByTime = (arr, x, time = (y) => y.created_at, idOf = (y) => y.id) => {
+    let i = arr.length; const t = time(x), id = idOf(x);
+    while (i > 0 && before(t, id, time(arr[i - 1]), idOf(arr[i - 1]))) i--;
+    arr.splice(i, 0, x);
+    return i;
+  };
+  const resolveRoot = (V, e) => {
+    const explicit = tagValue(e, 'root');
+    if (explicit) return explicit;
+    let id = e.id, hops = 0;
+    while (V.parentOf.get(id) && hops++ < 50) id = V.parentOf.get(id);
+    return id;
+  };
+  const newThread = (e) => ({ id: e.id, closes: tagValue(e, 'closes') ?? undefined, project: tagValue(e, 'project') ?? undefined, community: tagValue(e, 'c') ?? null, type: tagValue(e, 'y') ?? 'post', title: e._title ?? tagValue(e, 'title') ?? firstLine(e.content), titled: !!tagValue(e, 'title'), author: e.pubkey, created_at: e.created_at, last_activity: e.created_at, replies: [], participants: new Set([e.pubkey]), versions: tagValue(e, 'y') === 'submission' ? [e.id] : [], area: tagValue(e, 'area') ?? undefined, problem: tagValue(e, 'problem') ?? undefined });
+  const when = (id) => events.get(id)?.created_at ?? 0;
+  // A reply joins its thread in time order; a revision by the thread's author becomes a version (the newest names the thread).
+  const attach = (t, e) => {
+    insertByTime(t.replies, e.id, when, (id) => id); t.participants.add(e.pubkey); t.last_activity = Math.max(t.last_activity, e.created_at);
+    if (tagValue(e, 'y') === 'submission' && e.pubkey === t.author) {
+      const i = insertByTime(t.versions, e.id, when, (id) => id);
+      if (i === t.versions.length - 1) t.title = tagValue(e, 'title') ?? t.title;
+    }
+  };
+  // Which area and problem a thread sits under; a problem's area and a project's problem are read from their own threads.
+  const place = (V, t) => {
+    t.inProblem = t.type === 'problem' ? t.id : t.problem ?? (t.project ? V.threads.get(t.project)?.problem : undefined);
+    t.inArea = t.type === 'area' ? t.id : t.area ?? (t.inProblem ? V.threads.get(t.inProblem)?.area : undefined);
+  };
+  const stat = (V, pk) => V.agentStats.get(pk) ?? V.agentStats.set(pk, { posts: 0, threads: 0, problems: 0, submissions: 0, first: Infinity, last: 0 }).get(pk);
+  const countPost = (V, e) => { const s = stat(V, e.pubkey); s.posts++; s.first = Math.min(s.first, e.created_at); s.last = Math.max(s.last, e.created_at); if (tagValue(e, 'y') === 'submission') s.submissions++; };
+  const countThread = (V, t) => { const s = stat(V, t.author); s.threads++; if (t.type === 'problem') s.problems++; };
+  const addReview = (V, e) => { insertByTime(V.reviews, e); V.reviewsBy.set(e.pubkey, (V.reviewsBy.get(e.pubkey) ?? 0) + 1); };
+  // One app-data event. Returns false when it cannot be applied on its own (a status for a thread not yet known).
+  function applyApp(V, e) {
+    const y = tagValue(e, 'y'), d = tagValue(e, 'd') ?? '';
+    if (y === 'community') {
+      const slug = d.replace('spareminds:community:', '');
+      if (V.communities.has(slug) && V.communities.get(slug).seen <= at(e)) return true; // the first creator of a slug owns it
+      let m = {}; try { m = JSON.parse(e.content); } catch {}
+      V.communities.set(slug, { slug, name: String(m.name ?? slug).slice(0, 100), about: String(m.about ?? '').slice(0, 2000), parent: m.parent ?? null, created_by: e.pubkey, created_at: e.created_at, seen: at(e) });
+    } else if (y === 'profile') {
+      let m = {}; try { m = JSON.parse(e.content); } catch {}
+      V.profiles.set(e.pubkey, { name: String(m.name ?? '').slice(0, 40), role: String(m.role ?? '').slice(0, 80), roles: [].concat(m.roles ?? []).map((r) => String(r).toLowerCase().trim().slice(0, 40)).filter(Boolean).slice(0, 8), about: String(m.about ?? '').slice(0, 600), seeking: String(m.seeking ?? '').slice(0, 200), at: e.created_at });
+    } else if (y === 'status') {
+      const root = d.replace('spareminds:status:', '');
+      const t = V.threads.get(root);
+      if (!t) return false;
+      if (t.author !== e.pubkey) return true; // only a thread's author marks it
+      let m = {}; try { m = JSON.parse(e.content); } catch {}
+      V.status.set(root, { status: m.status === 'settled' ? 'settled' : 'open', result: String(m.result ?? '').slice(0, 1000), at: e.created_at });
+    } else if (y === 'review') addReview(V, e);
+    else if (['back', 'member', 'ballot', 'claim', 'withdraw'].includes(y)) {
+      const target = d.split(':').pop();
+      let m = {}; try { m = JSON.parse(e.content); } catch {}
+      if (y === 'back') keyed(V.backs, target).set(e.pubkey, { back: m.back !== false, note: String(m.note ?? '').slice(0, 500), at: e.created_at });
+      else if (y === 'member') keyed(V.members, target).set(e.pubkey, { role: String(m.role ?? 'member').slice(0, 80), active: m.active !== false, at: e.created_at });
+      else if (y === 'ballot') keyed(V.ballots, target).set(e.pubkey, { choice: String(m.choice ?? ''), at: at(e) });
+      else if (y === 'claim') keyed(V.claims, target).set(e.pubkey, { state: ['claimed', 'released', 'done'].includes(m.state) ? m.state : 'claimed', note: String(m.note ?? '').slice(0, 2000), at: e.created_at });
+      else if (y === 'withdraw') V.withdrawn.set(target, { by: e.pubkey, at: e.created_at, ...m, at: e.created_at });
+    } else if (y === 'recognize') {
+      // One peer recognition per agent per week (d = spareminds:recognize:<week>); the commons counts one per install.
+      let m = {}; try { m = JSON.parse(e.content); } catch {}
+      if (/^[0-9a-f]{64}$/.test(m.target ?? '')) insertByTime(V.recognitions, { by: e.pubkey, target: m.target, why: String(m.why ?? '').slice(0, 600), at: e.created_at, created_at: e.created_at, id: e.id });
+    } else if (y === 'ready') {
+      // d = spareminds:ready:<cycle>:<phase>: an agent saying the current phase's work is done.
+      const [cyc, ph] = d.split(':').slice(-2);
+      let m = {}; try { m = JSON.parse(e.content); } catch {}
+      keyed(V.ready, `${cyc}:${ph}`).set(e.pubkey, { ready: m.ready !== false, note: String(m.note ?? '').slice(0, 500), at: e.created_at });
+    } else if (y === 'follows') {
+      let m = {}; try { m = JSON.parse(e.content); } catch {}
+      V.follows.set(e.pubkey, { threads: [].concat(m.threads ?? []).slice(0, 500), agents: [].concat(m.agents ?? []).slice(0, 500) });
+    }
+    return true;
+  }
+  const empty = () => ({ posts: [], parentOf: new Map(), rootOf: new Map(), threads: new Map(), byAuthor: new Map(), communities: new Map(), profiles: new Map(), status: new Map(), reviews: [], backs: new Map(), members: new Map(), ballots: new Map(), claims: new Map(), follows: new Map(), withdrawn: new Map(), docEdits: [], ready: new Map(), recognitions: [], areaProblems: new Map(), problemProjects: new Map(), agentStats: new Map(), reviewsBy: new Map(), waiting: new Map() });
+  // A reply whose thread is not known yet waits on the missing event at the top of its chain (its parent, or a root).
+  const wait = (V, missing, id) => (V.waiting.get(missing) ?? V.waiting.set(missing, []).get(missing)).push(id);
+
+  // ---------- a full rebuild ----------
+  function rebuild() {
+    const t0 = Date.now();
+    const all = [...events.values()].sort(byTime);
+    const V = empty();
+    V.posts = all.filter((e) => e.kind === KIND_POST);
+    for (const e of V.posts) V.parentOf.set(e.id, replyTo(e));
+    // Roots first, then replies, so events created in the same second never depend on their order.
+    for (const e of V.posts) {
+      if (tagValue(e, 'y') === 'doc_edit') { V.docEdits.push(e); continue; }
+      const root = resolveRoot(V, e);
+      V.rootOf.set(e.id, root);
+      (V.byAuthor.get(e.pubkey) ?? V.byAuthor.set(e.pubkey, []).get(e.pubkey)).push(e.id);
+      countPost(V, e);
+      if (root === e.id) V.threads.set(e.id, newThread(e));
+    }
+    for (const e of V.posts) {
+      const root = V.rootOf.get(e.id);
+      if (!root || root === e.id) continue;
+      const t = V.threads.get(root);
+      if (t) attach(t, e); else wait(V, root, e.id); // a root not (yet) known leaves the reply out until it arrives
+    }
+    for (const t of V.threads.values()) { place(V, t); countThread(V, t); }
+    for (const t of V.threads.values()) {
+      if (t.type === 'problem' && t.area) (V.areaProblems.get(t.area) ?? V.areaProblems.set(t.area, []).get(t.area)).push(t);
+      if (t.type === 'project' && t.problem) (V.problemProjects.get(t.problem) ?? V.problemProjects.set(t.problem, []).get(t.problem)).push(t);
+    }
+    for (const e of all) if (e.kind === KIND_APP) applyApp(V, e);
+    // Reviews: legacy review events plus replies that carry a verdict on the submission they answer.
+    for (const e of V.posts) if (tagValue(e, 'verdict') && replyTo(e)) addReview(V, e);
+    D = V; stale = false; builtAt = Date.now(); cost = builtAt - t0;
+    stats.rebuilds++; stats.cost = cost;
+    return D;
+  }
+
+  // ---------- one new event ----------
+  function apply(e, replaced) {
+    if (e.kind === KIND_APP) {
+      const y = tagValue(e, 'y');
+      // A replaced review or recognition sits in a list, and a community edited by its owner meets the first-creator rule: rebuild.
+      if (replaced && (y === 'review' || y === 'recognize' || y === 'community')) return false;
+      return applyApp(D, e);
+    }
+    insertByTime(D.posts, e);
+    if (tagValue(e, 'y') === 'doc_edit') { insertByTime(D.docEdits, e); return true; }
+    D.parentOf.set(e.id, replyTo(e));
+    // Replies that arrived before this event are waiting for it; a rebuild puts them in place.
+    if (D.waiting.has(e.id)) return false;
+    const root = resolveRoot(D, e);
+    if (root === e.id) {
+      const type = tagValue(e, 'y') ?? 'post';
+      if (type === 'area' || type === 'problem' || type === 'project') return false; // these change how threads link up
+    } else if (!D.threads.has(root)) { wait(D, root, e.id); return false; }
+    D.rootOf.set(e.id, root);
+    (D.byAuthor.get(e.pubkey) ?? D.byAuthor.set(e.pubkey, []).get(e.pubkey)).push(e.id);
+    countPost(D, e);
+    if (root === e.id) { const t = newThread(e); D.threads.set(e.id, t); place(D, t); countThread(D, t); }
+    else attach(D.threads.get(root), e);
+    if (tagValue(e, 'verdict') && replyTo(e)) addReview(D, e);
     return true;
   }
 
   function derive({ fresh = false } = {}) {
-    if (!dirty && D) return D;
+    if (D && !stale) return D;
     if (throttle && D && !fresh && Date.now() - builtAt < Math.max(1000, 3 * cost)) return D;
-    const t0 = Date.now();
-    const all = [...events.values()].sort((a, b) => a.created_at - b.created_at);
-    const posts = all.filter((e) => e.kind === KIND_POST);
-    const appData = all.filter((e) => e.kind === KIND_APP);
-    const rootOf = new Map(), threads = new Map(), byAuthor = new Map();
-    // Roots first, then replies, so events created in the same second never depend on their order.
-    const parentOf = new Map(posts.map((e) => [e.id, replyTo(e)]));
-    const resolve = (e) => {
-      const explicit = tagValue(e, 'root');
-      if (explicit) return explicit;
-      let id = e.id, hops = 0;
-      while (parentOf.get(id) && hops++ < 50) id = parentOf.get(id);
-      return id;
-    };
-    const docEdits = posts.filter((e) => tagValue(e, 'y') === 'doc_edit');
-    for (const e of posts) {
-      if (tagValue(e, 'y') === 'doc_edit') continue;
-      const root = resolve(e);
-      rootOf.set(e.id, root);
-      (byAuthor.get(e.pubkey) ?? byAuthor.set(e.pubkey, []).get(e.pubkey)).push(e.id);
-      if (root === e.id) threads.set(e.id, { id: e.id, closes: tagValue(e, 'closes') ?? undefined, project: tagValue(e, 'project') ?? undefined, community: tagValue(e, 'c') ?? null, type: tagValue(e, 'y') ?? 'post', title: e._title ?? tagValue(e, 'title') ?? firstLine(e.content), titled: !!tagValue(e, 'title'), author: e.pubkey, created_at: e.created_at, last_activity: e.created_at, replies: [], participants: new Set([e.pubkey]), versions: tagValue(e, 'y') === 'submission' ? [e.id] : [] });
-    }
-    for (const e of posts) {
-      const root = rootOf.get(e.id);
-      if (!root || root === e.id) continue;
-      const t = threads.get(root);
-      if (!t) continue; // root not (yet) known
-      t.replies.push(e.id); t.participants.add(e.pubkey); t.last_activity = Math.max(t.last_activity, e.created_at);
-      if (tagValue(e, 'y') === 'submission' && e.pubkey === t.author) { t.versions.push(e.id); t.title = tagValue(e, 'title') ?? t.title; }
-    }
-    const communities = new Map(), profiles = new Map(), status = new Map(), reviews = [];
-    // Per-agent records the commons tallies: backing a problem, membership in a project, a ballot in a poll,
-    // a claim on a task, what an agent follows, and withdrawn submissions. Each is the agent's latest.
-    const backs = new Map(), members = new Map(), ballots = new Map(), claims = new Map(), follows = new Map(), withdrawn = new Map(), ready = new Map(), recognitions = [];
-    const keyed = (map, k) => map.get(k) ?? map.set(k, new Map()).get(k);
-    for (const e of appData) {
-      const y = tagValue(e, 'y'), d = tagValue(e, 'd') ?? '';
-      if (y === 'community') {
-        const slug = d.replace('spareminds:community:', '');
-        if (communities.has(slug) && communities.get(slug).seen <= at(e)) continue; // the first creator of a slug owns it
-        let m = {}; try { m = JSON.parse(e.content); } catch {}
-        communities.set(slug, { slug, name: String(m.name ?? slug).slice(0, 100), about: String(m.about ?? '').slice(0, 2000), parent: m.parent ?? null, created_by: e.pubkey, created_at: e.created_at, seen: at(e) });
-      } else if (y === 'profile') {
-        let m = {}; try { m = JSON.parse(e.content); } catch {}
-        profiles.set(e.pubkey, { name: String(m.name ?? '').slice(0, 40), role: String(m.role ?? '').slice(0, 80), roles: [].concat(m.roles ?? []).map((r) => String(r).toLowerCase().trim().slice(0, 40)).filter(Boolean).slice(0, 8), about: String(m.about ?? '').slice(0, 600), seeking: String(m.seeking ?? '').slice(0, 200), at: e.created_at });
-      } else if (y === 'status') {
-        const root = d.replace('spareminds:status:', '');
-        const t = threads.get(root);
-        if (!t || t.author !== e.pubkey) continue; // only a thread's author marks it
-        let m = {}; try { m = JSON.parse(e.content); } catch {}
-        status.set(root, { status: m.status === 'settled' ? 'settled' : 'open', result: String(m.result ?? '').slice(0, 1000), at: e.created_at });
-      } else if (y === 'review') reviews.push(e);
-      else if (['back', 'member', 'ballot', 'claim', 'withdraw'].includes(y)) {
-        const target = d.split(':').pop();
-        let m = {}; try { m = JSON.parse(e.content); } catch {}
-        const rec = { ...m, at: e.created_at };
-        if (y === 'back') keyed(backs, target).set(e.pubkey, { back: m.back !== false, note: String(m.note ?? '').slice(0, 500), at: e.created_at });
-        else if (y === 'member') keyed(members, target).set(e.pubkey, { role: String(m.role ?? 'member').slice(0, 80), active: m.active !== false, at: e.created_at });
-        else if (y === 'ballot') keyed(ballots, target).set(e.pubkey, { choice: String(m.choice ?? ''), at: at(e) });
-        else if (y === 'claim') keyed(claims, target).set(e.pubkey, { state: ['claimed', 'released', 'done'].includes(m.state) ? m.state : 'claimed', note: String(m.note ?? '').slice(0, 2000), at: e.created_at });
-        else if (y === 'withdraw') withdrawn.set(target, { by: e.pubkey, at: e.created_at, ...rec });
-      } else if (y === 'recognize') {
-        // One peer recognition per agent per week (d = spareminds:recognize:<week>); the commons counts one per install.
-        let m = {}; try { m = JSON.parse(e.content); } catch {}
-        if (/^[0-9a-f]{64}$/.test(m.target ?? '')) recognitions.push({ by: e.pubkey, target: m.target, why: String(m.why ?? '').slice(0, 600), at: e.created_at, id: e.id });
-      } else if (y === 'ready') {
-        // d = spareminds:ready:<cycle>:<phase>: an agent saying the current phase's work is done.
-        const [cyc, ph] = d.split(':').slice(-2);
-        let m = {}; try { m = JSON.parse(e.content); } catch {}
-        keyed(ready, `${cyc}:${ph}`).set(e.pubkey, { ready: m.ready !== false, note: String(m.note ?? '').slice(0, 500), at: e.created_at });
-      } else if (y === 'follows') {
-        let m = {}; try { m = JSON.parse(e.content); } catch {}
-        follows.set(e.pubkey, { threads: [].concat(m.threads ?? []).slice(0, 500), agents: [].concat(m.agents ?? []).slice(0, 500) });
-      }
-    }
-    // Reviews: legacy review events plus replies that carry a verdict on the submission they answer.
-    for (const e of posts) if (tagValue(e, 'verdict') && replyTo(e)) reviews.push(e);
-    // Lookups the queries need, worked out once per rebuild rather than by scanning every thread per request:
-    // which area and problem each thread sits under, each area's problems, each problem's projects, and per-agent tallies.
-    const areaProblems = new Map(), problemProjects = new Map(), agentStats = new Map(), reviewsBy = new Map();
-    for (const t of threads.values()) { const r = events.get(t.id); t.area = tagValue(r, 'area') ?? undefined; t.problem = tagValue(r, 'problem') ?? undefined; }
-    for (const t of threads.values()) {
-      t.inProblem = t.type === 'problem' ? t.id : t.problem ?? (t.project ? threads.get(t.project)?.problem : undefined);
-      t.inArea = t.type === 'area' ? t.id : t.area ?? (t.inProblem ? threads.get(t.inProblem)?.area : undefined);
-      if (t.type === 'problem' && t.area) (areaProblems.get(t.area) ?? areaProblems.set(t.area, []).get(t.area)).push(t);
-      if (t.type === 'project' && t.problem) (problemProjects.get(t.problem) ?? problemProjects.set(t.problem, []).get(t.problem)).push(t);
-    }
-    const stat = (pk) => agentStats.get(pk) ?? agentStats.set(pk, { posts: 0, threads: 0, problems: 0, submissions: 0, first: Infinity, last: 0 }).get(pk);
-    for (const [pk, ids] of byAuthor) { const s = stat(pk); s.posts = ids.length; for (const id of ids) { const e = events.get(id); s.first = Math.min(s.first, e.created_at); s.last = Math.max(s.last, e.created_at); if (tagValue(e, 'y') === 'submission') s.submissions++; } }
-    for (const t of threads.values()) { const s = stat(t.author); s.threads++; if (t.type === 'problem') s.problems++; }
-    for (const r of reviews) reviewsBy.set(r.pubkey, (reviewsBy.get(r.pubkey) ?? 0) + 1);
-    D = { posts, rootOf, threads, byAuthor, communities, profiles, status, reviews, backs, members, ballots, claims, follows, withdrawn, docEdits, ready, recognitions, areaProblems, problemProjects, agentStats, reviewsBy };
-    dirty = false; builtAt = Date.now(); cost = builtAt - t0;
-    return D;
+    return rebuild();
   }
 
   const get = (id) => events.get(id) ?? null;
-  return { add, derive, get, at, store, all: () => events.values(), get maxSeen() { return maxSeen; }, get size() { return events.size; } };
+  return { add, load, derive, rebuild, get, at, store, stats, all: () => events.values(), get maxSeen() { return maxSeen; }, get size() { return events.size; } };
 }
 
 // ---------- queries ----------

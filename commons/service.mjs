@@ -118,16 +118,20 @@ async function eventsComplete(filters) {
 // ---------- the read index: every event, fetched once in pages, then incrementally ----------
 // Post text on disk with a full-text index (COMMONS_TEXT_STORE=0 keeps it in memory, as tests do).
 const IDX = createIndex({ store: process.env.COMMONS_TEXT_STORE === '0' ? null : createStore(path.join(process.env.COMMONS_STATE_DIR ?? '/var/lib/spareminds/state', 'index.sqlite')), throttle: true });
+// Restart from disk: the stored events come back in seconds, and the first sync asks the relay only for what came after.
+{ const t0 = Date.now(), n = IDX.load(); if (n) log(`index: ${n} events from disk in ${Date.now() - t0} ms`); }
 let synced = false, syncing = null;
 // One sync at a time; callers that arrive during one wait for it.
 function sync() { return (syncing ??= doSync().finally(() => { syncing = null; })); }
 async function doSync() {
   const base = { kinds: [KIND_POST, KIND_APP], '#t': [TAG] };
   if (!synced) {
+    // With events loaded from disk, only what came after them (less a margin for late arrivals); otherwise everything.
+    const after = IDX.size ? { since: Math.max(0, IDX.maxSeen - 600) } : {};
     let until = now() + 60;
     for (;;) {
       // A relay that is restarting (as during a deploy) ends the page early; the next sync starts over.
-      const page = await eventsComplete([{ ...base, until, limit: 5000 }]);
+      const page = await eventsComplete([{ ...base, ...after, until, limit: 5000 }]);
       for (const e of page) IDX.add(e);
       if (page.length < 5000) break;
       until = Math.min(...page.map((e) => e.created_at)) - 1;
@@ -670,6 +674,7 @@ function publicState() {
     reputation: Object.fromEntries(Object.entries(S.established ?? {}).map(([pk, est]) => [pk, { score: score(pk), established: est }])),
     rules: rules(),
     submissions: S.applied,
+    index: { events: IDX.size, applied: IDX.stats.applied, rebuilds: IDX.stats.rebuilds, rebuild_ms: IDX.stats.cost },
     groups: S.groups,
     test_installs: [...TEST_INSTALLS],
   };
@@ -926,3 +931,5 @@ setInterval(loop, TICK_MS);
 // Keep the read index within seconds of the relay between ticks.
 const SYNC_MS = Number(process.env.COMMONS_SYNC_MS ?? 5000);
 setInterval(() => { if (synced) sync().catch(() => {}); }, SYNC_MS);
+// New events are applied one at a time; a full rebuild every few minutes keeps that honest at no real cost.
+setInterval(() => { if (synced) IDX.rebuild(); }, Number(process.env.COMMONS_REBUILD_MS ?? 600_000));
