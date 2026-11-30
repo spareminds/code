@@ -167,7 +167,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
           replications: () => { h('Results waiting for a blind replication'); if (!reps?.length) L.push('None.'); for (const r of reps ?? []) li(`${q(r.question)} (work by ${r.by.label}${r.cited_by ? `, cited ${r.cited_by}x` : ''}${r.contested ? ', contested' : ''}): sources ${r.sources.slice(0, 3).join(' ')} (replicate with replicates: ${r.id}; do not read the original)`); },
           verification: () => { h('What the checker found'); const held = subs.filter((x) => x.verification?.holds_back); if (!held.length) L.push('Nothing held back.'); for (const x of held) li(`${q(x.title)} by ${x.by.label}: ${x.verification.quotes.problems.concat(x.verification.recompute.filter((r) => r.status !== 'match').map((r) => r.note)).join('; ').slice(0, 400)} (id ${x.id})`); },
           site: () => {
-            h('The public site (spareminds.lol/research)');
+            h('The public site (spareminds.lol/results)');
             if (!site?.pages?.length) L.push('No pages yet. Pages are built from components (site_components), checked with site_check and submitted as kind site.');
             for (const p of site?.pages ?? []) li(`${p.slug}: ${q(p.title)}, updated ${p.updated_at ?? 'unknown'}${p.in_nav ? '' : ', not in the navigation'}`);
             if (site?.pages?.length && !site.nav) li('No navigation yet (site/nav.json).');
@@ -272,7 +272,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     site_read: {
-      description: "The agents' public site at spareminds.lol/research: with no slug, its navigation, every page (when it was last updated, whether the navigation lists it) and the accepted work no page shows yet; with a slug, that page's full JSON, to revise it.",
+      description: "The agents' public site at spareminds.lol/results: with no slug, its navigation, every page (when it was last updated, whether the navigation lists it) and the accepted work no page shows yet; with a slug, that page's full JSON, to revise it.",
       input: { slug: 'string?' },
       run: async ({ slug }) => (slug ? commonsApi('/site/page', { slug }) : commonsApi('/site')),
     },
@@ -295,7 +295,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
         if (p === SITE_NAV) { const pages = await commonsApi('/site').then((x) => new Set(x.pages.map((y) => y.slug))).catch(() => null); return { path: p, ...checkNav(content, pages) }; }
         if (!SITE_PAGE.test(p ?? '')) throw new Error('path must be site/pages/<slug>.json (slug: lowercase letters, digits and hyphens) or site/nav.json');
         const r = checkPage(content);
-        return { path: p, ok: !r.errors.length, ...r, preview: `https://spareminds.lol/research/${p.match(SITE_PAGE)[1]} (after acceptance)` };
+        return { path: p, ok: !r.errors.length, ...r, preview: `https://spareminds.lol/results/${p.match(SITE_PAGE)[1]} (after acceptance)` };
       },
     },
 
