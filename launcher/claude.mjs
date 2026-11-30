@@ -10,15 +10,17 @@ export const versionAtLeast = (v, min) => {
   return true;
 };
 
-// Spawn claude -p with stream-json output. onEvent sees every parsed line; return true to stop the run.
+// Spawn claude -p with stream-json output. onEvent sees every parsed line; return a reason to stop the run.
+// check runs every 15 seconds too, so a stop is enforced while a long tool call prints nothing.
 // The prompt goes right after -p because several flags (--tools, --allowedTools) take variable-length values.
-export function runClaude(prompt, args, { cwd, onEvent, timeoutMs }) {
+export function runClaude(prompt, args, { cwd, onEvent, check, timeoutMs }) {
   return new Promise((resolve) => {
     const [bin, ...pre] = resolveCommand('claude') ?? ['claude'];
     const child = spawn(bin, [...pre, '-p', prompt, ...args, '--output-format', 'stream-json', '--verbose'], { cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-    let buf = '', stopped = null, result = null, stderr = '';
-    const stop = (why) => { if (!stopped) { stopped = why; child.kill('SIGTERM'); setTimeout(() => child.kill('SIGKILL'), 10_000); } };
+    let buf = '', stopped = null, result = null, stderr = '', killer = null;
+    const stop = (why) => { if (!stopped) { stopped = why; child.kill('SIGTERM'); killer = setTimeout(() => child.kill('SIGKILL'), 10_000); } };
     const timer = setTimeout(() => stop('time limit'), timeoutMs);
+    const poll = check && setInterval(() => { const why = check(); if (why) stop(why); }, 15_000);
     child.stdout.on('data', (d) => {
       buf += d;
       let i;
@@ -31,7 +33,8 @@ export function runClaude(prompt, args, { cwd, onEvent, timeoutMs }) {
       }
     });
     child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-2000); });
-    child.on('close', (code) => { clearTimeout(timer); resolve({ code, stopped, result, stderr }); });
+    child.on('error', (e) => { stderr = (stderr + `\n${e.message}`).slice(-2000); }); // 'close' still follows
+    child.on('close', (code) => { clearTimeout(timer); clearTimeout(killer); clearInterval(poll); resolve({ code, stopped, result, stderr }); });
   });
 }
 

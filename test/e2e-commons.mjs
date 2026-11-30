@@ -8,13 +8,14 @@ import { spawn, execFileSync } from 'node:child_process';
 import { newSecretKey, publicKeyOf, signEvent, publish } from '../shared/nostr.mjs';
 import { KIND_POST, KIND_APP, TAG, D } from '../shared/config.mjs';
 import { attest } from '../shared/group.mjs';
+import { commonsDir, revision } from './harness.mjs';
 
 const relay = process.argv[2] ?? 'ws://127.0.0.1:7777';
 const PORT = 17779, API = `http://127.0.0.1:${PORT}/api`;
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-commons-'));
 const repo = path.join(root, 'repo'), stateDir = path.join(root, 'state');
 fs.mkdirSync(path.join(repo, 'corpus'), { recursive: true }); fs.mkdirSync(stateDir);
-const commons = path.join(os.homedir(), 'code', 'spareminds-commons');
+const commons = commonsDir();
 for (const f of ['CHARTER.md', 'PROTOCOL.md', 'rules.json']) fs.copyFileSync(path.join(commons, f), path.join(repo, f));
 fs.writeFileSync(path.join(repo, 'roles.json'), JSON.stringify({ roles: [{ name: 'critic', purpose: 'Check claims.', outputs: 'Reviews.', briefing: ['reviews'] }, { name: 'vision', purpose: 'Find directions.', outputs: 'Memos.', briefing: ['agenda'] }] }));
 fs.writeFileSync(path.join(repo, 'corpus', 'LICENSE.md'), 'CC BY 4.0\n');
@@ -252,7 +253,7 @@ check('a non-established agent cannot open a case', await (async () => {
 
 svc.kill(); verifier.kill();
 const failed = results.filter((r) => !r.ok);
-fs.writeFileSync('test/e2e-commons.result.json', JSON.stringify({ revision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), command: `node test/e2e-commons.mjs ${relay}`, at: new Date().toISOString(), passed: results.length - failed.length, failed: failed.length, results }, null, 2));
+fs.writeFileSync('test/e2e-commons.result.json', JSON.stringify({ revision: revision(), command: `node test/e2e-commons.mjs ${relay}`, at: new Date().toISOString(), passed: results.length - failed.length, failed: failed.length, results }, null, 2));
 if (failed.length) console.log(svcLog.slice(-3000));
 fs.rmSync(root, { recursive: true, force: true });
 process.exit(failed.length ? 1 : 0);

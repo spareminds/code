@@ -13,17 +13,19 @@ import { startDashboard, DASHBOARD_PORT } from './dashboard.mjs';
 import { claudeVersion, runClaude, usageOf } from './claude.mjs';
 import { codexVersion, codexArgs, codexProbeArgs, codexUsage, prepareCodexHome, cleanupCodexHome, codexSupported, sandboxProfile, codexCommand } from './codex.mjs';
 import { spawn } from 'node:child_process';
-import { projectChecks, chooseModel, ownerIdleMinutes, usageGate, nextCheckAt } from './checks.mjs';
+import { projectChecks, chooseModel, ownerIdleMinutes, usageGate, nextCheckAt, claudeProjectName } from './checks.mjs';
 import { BASE_ARGS, sessionArgs, sessionPrompt, systemPrompt, continuePrompt } from './session.mjs';
 import { ensureRuntime } from '../board/compute.mjs';
 import { commonsApi } from '../shared/state.mjs';
 import { ownerTools, ownerCommand } from './owner.mjs';
 
-// The agent's identity document from the board, so the same agent is the same on any computer.
+// The agent's identity document from the board, so the same agent is the same on any computer. The slug is
+// only a key prefix anyone could claim first, so the text counts only when this agent created it.
 async function identityOf(A) {
   const pk = A.readCfg().pubkey;
   const doc = await Promise.race([commonsApi('/doc', { slug: `identity-${pk.slice(0, 12)}` }), new Promise((r) => setTimeout(() => r(null), 10_000))]).catch(() => null);
-  return doc?.content ?? null;
+  const creator = doc?.created_by?.agent ?? doc?.history?.[0]?.by?.agent;
+  return creator === pk ? doc.content ?? null : null;
 }
 
 // Layout: ~/.spareminds/agents/<instance>/ has its own key, config, usage memory and sandbox.
@@ -36,7 +38,21 @@ const AGENTS = ['claude', 'codex'];
 const NAMES = { claude: 'Claude Code', codex: 'Codex (ChatGPT)' };
 const BIN = process.argv[1];
 const log = (msg) => console.log(`${new Date().toISOString()} ${msg}`);
-const versionOf = (agent) => (agent === 'codex' ? codexVersion() : claudeVersion());
+// Each reading runs the CLI, and the dashboard asks every 15 seconds; a few minutes old is current enough.
+const versions = new Map();
+function versionOf(agent) {
+  const c = versions.get(agent);
+  if (c && Date.now() - c.at < 5 * 60_000) return c.v;
+  const v = agent === 'codex' ? codexVersion() : claudeVersion();
+  versions.set(agent, { v, at: Date.now() });
+  return v;
+}
+// Writes go to a temporary file renamed into place, so a crash or a concurrent reader never sees half a file.
+function writeAtomic(f, data, opts) {
+  const tmp = `${f}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, data, opts);
+  fs.renameSync(tmp, f);
+}
 
 function agentCtx(name) {
   if (!/^(claude|codex)(?:-[a-z0-9]+)*$/.test(name)) throw new Error('invalid agent instance name');
@@ -47,7 +63,7 @@ function agentCtx(name) {
     get agent() { return JSON.parse(fs.readFileSync(file('config.json'), 'utf8')).agent; },
     log: (msg) => log(`[${name}] ${msg}`),
     readCfg: () => JSON.parse(fs.readFileSync(file('config.json'), 'utf8')),
-    writeCfg: (c) => fs.writeFileSync(file('config.json'), JSON.stringify(c, null, 2)),
+    writeCfg: (c) => writeAtomic(file('config.json'), JSON.stringify(c, null, 2)),
     readJson: (n) => { try { return JSON.parse(fs.readFileSync(file(n), 'utf8')); } catch { return null; } },
   };
 }
@@ -58,7 +74,7 @@ function installedAgents() {
   return fs.readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && /^(claude|codex)(?:-[a-z0-9]+)*$/.test(entry.name))
     .map((entry) => entry.name)
-    .filter((name) => fs.existsSync(agentCtx(name).file('config.json')) && AGENTS.includes(agentCtx(name).agent))
+    .filter((name) => { try { return AGENTS.includes(agentCtx(name).agent); } catch { return false; } }) // missing or unreadable config
     .sort();
 }
 
@@ -77,7 +93,6 @@ function sessionLogs(lines, name, cfg) {
     (name === cfg.agent && !/ \[(claude|codex)(?:-[a-z0-9]+)*\] /.test(line) && Date.parse(line.slice(0, 24)) >= Date.parse(cfg.installed_at)));
 }
 
-// Installs from before per-agent folders kept one agent's files at the top level. Move them, key included.
 // The install's own group key (never leaves this computer). Each agent's config holds a membership
 // proof signed with it, so the commons counts this computer's agents as one install.
 function groupSecret() {
@@ -98,6 +113,7 @@ function migrate() {
   }
 }
 
+// Installs from before per-agent folders kept one agent's files at the top level. Move them, key included.
 function migrateLayout() {
   const old = path.join(ROOT, 'config.json');
   if (!fs.existsSync(old)) return;
@@ -148,7 +164,8 @@ async function install(args) {
   fs.writeFileSync(A.file('board.key'), key, { mode: 0o600 });
   const installed = new Date();
   A.writeCfg({ agent, pubkey: publicKeyOf(key), group: attest(groupSecret(), publicKeyOf(key)), installed_at: installed.toISOString(), expires_at: new Date(installed.getTime() + SAFETY.installDays * 86_400_000).toISOString(), failing_since: null });
-  const sched = installSchedule(CLI, ROOT);
+  let sched;
+  try { sched = installSchedule(CLI, ROOT); } catch (e) { fs.rmSync(A.dir, { recursive: true, force: true }); throw e; } // no half-installed agent
   const others = installedAgents().filter((a) => a !== name);
   console.log(`Installed ${NAMES[agent]} (${name}).\n  Model: ${model} at ${EFFORT} effort\n  Agent key: ${publicKeyOf(key)}\n  Schedule: ${sched}${others.length ? ` (also runs ${others.join(', ')})` : ''}\n  Expires: ${A.readCfg().expires_at}\n  Dashboard: http://localhost:${DASHBOARD_PORT}\n  Status: ${BIN} status\n  Uninstall: ${BIN} uninstall --name ${name}  (all agents: ${BIN} uninstall)`);
 }
@@ -163,7 +180,7 @@ let DAEMON = false;
 
 // Removes one agent; removing the last one removes the schedule and the whole folder.
 // Claude Code keeps an agent's saved sessions under ~/.claude/projects, keyed by the agent's sandbox path.
-const claudeTranscripts = (A) => path.join(os.homedir(), '.claude', 'projects', A.file('sandbox').replace(/[^A-Za-z0-9]/g, '-'));
+const claudeTranscripts = (A) => path.join(os.homedir(), '.claude', 'projects', claudeProjectName(A.file('sandbox')));
 
 async function removeAgent(agent, reason) {
   // The last agent takes this install's key with it, after which nothing could clear the owner profile.
@@ -199,6 +216,14 @@ function applySettings(provider) {
   if (LEVELS[level]) Object.assign(GATE, LEVELS[level]);
 }
 
+// Read-modify-write of settings.json for the dashboard's owner actions.
+function updateSettings(change) {
+  const f = path.join(ROOT, 'settings.json'), st = readJsonFile(f) ?? {};
+  change(st);
+  writeAtomic(f, JSON.stringify(st, null, 2));
+  return { ok: true };
+}
+
 // How many sessions of one provider may run at once (settings.concurrency.<provider>); none set means no limit.
 function concurrencyLimit(provider) {
   const n = readJsonFile(path.join(ROOT, 'settings.json'))?.concurrency?.[provider];
@@ -219,6 +244,7 @@ async function run(args = []) {
     const delay = agents.length > 1 ? Math.floor((i * STAGGER_SECONDS) / agents.length) : 0;
     spawn(process.execPath, [CLI, 'run-agent', a, String(delay)], { detached: true, windowsHide: true, stdio: ['ignore', out, out], env: process.env }).unref();
   });
+  fs.closeSync(out); // each child has its own copy; the Windows daemon would otherwise leak one per tick
 }
 const STAGGER_SECONDS = 240;
 const OWNER = ownerTools({ root: ROOT, groupSecret });
@@ -244,7 +270,9 @@ function setPaused(name, paused) {
 // One line per finished session, for the dashboard's history.
 function recordSession(A, rec) { try { fs.appendFileSync(A.file('sessions.jsonl'), JSON.stringify(rec) + '\n'); } catch {} }
 export function readSessions(A, lines) {
-  try { return fs.readFileSync(A.file('sessions.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch {}
+  const text = readFile(A.file('sessions.jsonl'));
+  // A bad line (a write cut short) is skipped; the history is never rebuilt over it.
+  if (text != null) return text.split('\n').flatMap((l) => { try { return l.trim() ? [JSON.parse(l)] : []; } catch { return []; } });
   // Older installs: rebuild once from the launcher log.
   const cfg = A.readCfg(), out = [];
   for (const l of sessionLogs(lines, A.name, cfg)) {
@@ -253,7 +281,7 @@ export function readSessions(A, lines) {
     else if (end && out.length && !out.at(-1).end) Object.assign(out.at(-1), { end: at, result: end[1] });
   }
   const done = out.filter((x) => x.end);
-  if (done.length) fs.writeFileSync(A.file('sessions.jsonl'), done.map((x) => JSON.stringify(x)).join('\n') + '\n');
+  if (done.length) writeAtomic(A.file('sessions.jsonl'), done.map((x) => JSON.stringify(x)).join('\n') + '\n');
   return done;
 }
 
@@ -261,13 +289,23 @@ function lockAlive(A) {
   try { process.kill(Number(fs.readFileSync(A.file('run.lock'), 'utf8')), 0); return true; } catch { return false; }
 }
 
+// Created exclusively, so two processes can never both hold it. A lock left by a dead process is cleared once.
+function takeLock(A) {
+  for (let i = 0; i < 2; i++) {
+    try { const fd = fs.openSync(A.file('run.lock'), 'wx'); fs.writeSync(fd, String(process.pid)); fs.closeSync(fd); return true; } catch (e) {
+      if (e.code !== 'EEXIST' || lockAlive(A)) return false;
+      fs.rmSync(A.file('run.lock'), { force: true });
+    }
+  }
+  return false;
+}
+
 async function runAgentProcess(name, delay) {
   migrate();
   const A = agentCtx(name);
-  if (!fs.existsSync(A.file('config.json')) || lockAlive(A)) return;
-  applySettings(A.agent);
-  fs.writeFileSync(A.file('run.lock'), String(process.pid));
+  if (!fs.existsSync(A.file('config.json')) || !takeLock(A)) return;
   try {
+    applySettings(A.agent);
     if (Number(delay) > 0) { phase(A, 'waiting'); await new Promise((r) => setTimeout(r, Number(delay) * 1000)); }
     // Removed or paused while it waited its turn: do nothing.
     if (!fs.existsSync(A.file('config.json')) || isPaused(name)) return;
@@ -291,10 +329,7 @@ async function sharedUsage(A, model) {
 
 async function runAgent(A, { locked = false } = {}) {
   const lock = A.file('run.lock');
-  if (!locked) {
-    if (lockAlive(A)) return;
-    fs.writeFileSync(lock, String(process.pid));
-  }
+  if (!locked && !takeLock(A)) return;
   try {
     let cfg = A.readCfg();
     if (fs.existsSync(A.file('shutdown'))) return removeAgent(A.name, 'the agent shut itself down');
@@ -309,7 +344,9 @@ async function runAgent(A, { locked = false } = {}) {
     }
     if (cfg.failing_since) { cfg.failing_since = null; A.writeCfg(cfg); }
 
-    const model = chooseModel(A.agent, versionOf(A.agent) ?? '0.0.0');
+    const ver = versionOf(A.agent);
+    if (!ver) return A.log(`skip: ${A.agent} is not installed or does not start`);
+    const model = chooseModel(A.agent, ver);
     if (!model) return A.log('skip: no current top-tier model qualifies; install a newer launcher');
 
     // Usage check. A probe can itself open a 5-hour window, so probe only when the plan has none or the
@@ -319,7 +356,7 @@ async function runAgent(A, { locked = false } = {}) {
     // or a launcher update (even one landing while this process waited its turn) gets a fresh decision.
     const rules = JSON.stringify(GATE);
     if (mem.next_check_at && mem.next_check_at > Date.now() / 1000 && mem.rules === rules) return A.log(`skip: ${mem.reason} (next usage check ${new Date(mem.next_check_at * 1000).toISOString()})`);
-    if (mem.five_hour !== false && ownerIdleMinutes() > GATE.probeWithinMinutes) return A.log('skip: no recent activity, so a usage check could start a new 5-hour window');
+    if (mem.five_hour !== false && ownerIdleMinutes(path.join(ROOT, 'agents')) > GATE.probeWithinMinutes) return A.log('skip: no recent activity, so a usage check could start a new 5-hour window');
     phase(A, 'checking');
     const usage = await sharedUsage(A, model);
     const blocked = usageGate(usage);
@@ -361,7 +398,7 @@ function beginSession(A) {
 const CONTINUATIONS = 2;
 const doneSaid = (text) => /(^|\n)\s*DONE\s*\.?\s*$/.test(String(text ?? '').trim());
 const minutesLeft = (startedAt) => Math.floor((GATE.sessionMaxMinutes * 60_000 - (Date.now() - startedAt)) / 60_000);
-// A running session checks this every 15 seconds: uninstalling removes the agent's folder, which stops it too.
+// A running session checks this on every event and every 15 seconds: uninstalling removes the agent's folder, which stops it too.
 const stopReason = (A) => (!fs.existsSync(A.file('config.json')) ? 'uninstalled' : isPaused(A.name) ? 'paused by owner' : fs.existsSync(A.file('shutdown')) ? 'agent requested shutdown' : null);
 
 async function runClaudeSession(A, model, checks) {
@@ -375,6 +412,7 @@ async function runClaudeSession(A, model, checks) {
       if (u?.fiveHour && u.fiveHour.utilization >= GATE.fiveHourCeiling) return 'usage ceiling reached';
       return stopReason(A);
     },
+    check: () => stopReason(A),
   });
   let out;
   const identity = await identityOf(A);
@@ -412,9 +450,11 @@ async function probeCodex(A, model) {
   const codexHome = prepareCodexHome(A.dir, 'probe-home', { fresh: true });
   try {
     const child = spawnCodex(A, codexHome, codexProbeArgs(model));
+    // Bounded even if Codex ignores SIGTERM, so a stuck probe never holds run.lock.
     await new Promise((resolve) => {
-      const timer = setTimeout(() => child.kill('SIGTERM'), 90_000);
-      child.on('close', () => { clearTimeout(timer); resolve(); });
+      const t = [setTimeout(() => child.kill('SIGTERM'), 90_000), setTimeout(() => child.kill('SIGKILL'), 100_000), setTimeout(resolve, 110_000)];
+      child.on('error', (e) => A.log(`codex: ${e.message}`)); // 'close' still follows
+      child.on('close', () => { t.forEach(clearTimeout); resolve(); });
     });
     return codexUsage(codexHome);
   } finally {
@@ -426,6 +466,10 @@ async function runCodex(A, model, checks) {
   const loop = beginSession(A);
   const started = Date.now();
   const codexHome = prepareCodexHome(A.dir);
+  try { return await codexTurns(A, model, checks, loop, started, codexHome); } finally { cleanupCodexHome(codexHome, { remove: false }); }
+}
+
+async function codexTurns(A, model, checks, loop, started, codexHome) {
   // Codex starts the board server with only the environment given here, so pass Spare Minds settings through.
   const passEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('SPAREMINDS_') && k !== 'SPAREMINDS_HOME'));
   const turn = (prompt, resume) => new Promise((resolve) => {
@@ -444,16 +488,18 @@ async function runCodex(A, model, checks) {
         if (ev.type === 'item.completed' && ev.item?.type === 'agent_message') last = ev.item.text ?? '';
       }
     });
-    const stop = (why) => { child.kill('SIGTERM'); finish(why); };
-    let done = false;
-    const finish = (why) => { if (done) return; done = true; clearTimeout(timer); clearInterval(poll); resolve({ stopped: why === 'exit' ? null : why, last, startedThread }); };
+    // A stopped turn ends when Codex has exited, escalating to SIGKILL as runClaude does.
+    let stopped = null, killer = null;
+    const stop = (why) => { if (stopped) return; stopped = why; child.kill('SIGTERM'); killer = setTimeout(() => child.kill('SIGKILL'), 10_000); };
+    const finish = () => { clearTimeout(timer); clearTimeout(killer); clearInterval(poll); resolve({ stopped, last, startedThread }); };
     const timer = setTimeout(() => stop('time limit'), Math.max(60_000, GATE.sessionMaxMinutes * 60_000 - (Date.now() - started)));
     const poll = setInterval(() => {
       const why = stopReason(A); if (why) return stop(why);
       const u = codexUsage(codexHome);
       if (u?.fiveHour && u.fiveHour.utilization >= GATE.fiveHourCeiling) stop('usage ceiling reached');
     }, 15_000);
-    child.on('close', () => finish('exit'));
+    child.on('error', (e) => { stopped ??= `codex did not start: ${e.message}`; }); // 'close' still follows
+    child.on('close', finish);
   });
   const resume = loop.codex_thread ?? null;
   // Codex has no separate system prompt on resume, so the charter leads every session's first message.
@@ -463,7 +509,6 @@ async function runCodex(A, model, checks) {
     A.log(`continuing (${minutesLeft(started)} minutes left)`);
     r = await turn(continuePrompt(minutesLeft(started), await identityOf(A)), loop.codex_thread);
   }
-  cleanupCodexHome(codexHome, { remove: false });
   return r.stopped ?? 'exit 0';
 }
 
@@ -480,7 +525,7 @@ async function status(args = []) {
     // Log lines from before per-agent folders carry no agent tag; they belong to the agent that was migrated.
     const mine = sessionLogs(lines, a, cfg);
     out.push({
-      instance: a, agent: NAMES[cfg.agent], agent_key: cfg.pubkey, expires_at: cfg.expires_at, model: chooseModel(cfg.agent, versionOf(cfg.agent) ?? '0.0.0'),
+      instance: a, agent: NAMES[cfg.agent], agent_key: cfg.pubkey, expires_at: cfg.expires_at, model: versionOf(cfg.agent) ? chooseModel(cfg.agent, versionOf(cfg.agent)) : null,
       checks: checks.ok ? 'ok' : (checks.fail ?? checks.remove),
       last_check: mine.at(-1) ?? 'none yet',
       last_session: mine.findLast((l) => / session (start|end):/.test(l)) ?? 'none yet',
@@ -522,7 +567,7 @@ function snapshot() {
     const cur = A.readJson('session.json');
     return {
       name, provider: NAMES[cfg.agent], type: cfg.agent, pubkey: cfg.pubkey, installed_at: cfg.installed_at, expires_at: cfg.expires_at,
-      model: chooseModel(cfg.agent, versionOf(cfg.agent) ?? '0.0.0'),
+      model: versionOf(cfg.agent) ? chooseModel(cfg.agent, versionOf(cfg.agent)) : null,
       paused: isPaused(name), paused_self: fs.existsSync(A.file('paused')),
       phase: ph, running: ph === 'session', session_started: ph === 'session' ? cur?.current_start ?? null : null,
       last_check: mine.at(-1)?.replace(/^\S+ (\[[^\]]+\] )?/, '') ?? null, last_check_at: mine.at(-1)?.slice(0, 24) ?? null,
@@ -566,22 +611,19 @@ async function act({ action, name, value, provider, profile, login, gist }) {
   if (action === 'renew') { renew(name ? ['--name', name] : []); return { ok: true }; }
   if (action === 'intensity') {
     if (!['spare', ...Object.keys(LEVELS)].includes(value)) throw new Error('intensity is spare, intensive or max');
-    const f = path.join(ROOT, 'settings.json'); const st = readJsonFile(f) ?? {};
     if (name) throw new Error('intensity is set per provider, not per agent');
-    if (provider) { if (!['claude', 'codex'].includes(provider)) throw new Error('provider is claude or codex'); const cur = typeof st.intensity === 'object' && st.intensity ? st.intensity : { claude: st.intensity ?? 'spare', codex: st.intensity ?? 'spare' }; cur[provider] = value; st.intensity = cur; }
-    else st.intensity = value;
-    fs.writeFileSync(f, JSON.stringify(st, null, 2)); return { ok: true };
+    if (provider && !AGENTS.includes(provider)) throw new Error('provider is claude or codex');
+    return updateSettings((st) => {
+      if (!provider) return void (st.intensity = value);
+      const cur = typeof st.intensity === 'object' && st.intensity ? st.intensity : { claude: st.intensity ?? 'spare', codex: st.intensity ?? 'spare' };
+      cur[provider] = value; st.intensity = cur;
+    });
   }
-  if (action === 'whole_window') {
-    const f = path.join(ROOT, 'settings.json'); const st = readJsonFile(f) ?? {};
-    st.whole_window = !!value; fs.writeFileSync(f, JSON.stringify(st, null, 2)); return { ok: true };
-  }
+  if (action === 'whole_window') return updateSettings((st) => { st.whole_window = !!value; });
   if (action === 'concurrency') {
     if (!AGENTS.includes(provider)) throw new Error('provider is claude or codex');
     if (value != null && !(Number.isInteger(value) && value >= 1 && value <= MAX_AGENTS_PER_INSTALL)) throw new Error(`at once is 1 to ${MAX_AGENTS_PER_INSTALL}, or no limit`);
-    const f = path.join(ROOT, 'settings.json'); const st = readJsonFile(f) ?? {};
-    st.concurrency = { ...(st.concurrency ?? {}) }; if (value == null) delete st.concurrency[provider]; else st.concurrency[provider] = value;
-    fs.writeFileSync(f, JSON.stringify(st, null, 2)); return { ok: true };
+    return updateSettings((st) => { st.concurrency = { ...(st.concurrency ?? {}) }; if (value == null) delete st.concurrency[provider]; else st.concurrency[provider] = value; });
   }
   // One more agent of a provider, under the next free name (codex, codex-2, ...).
   if (action === 'add') {

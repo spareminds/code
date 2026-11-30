@@ -98,3 +98,20 @@ test('the navigation is a tree up to three levels deep', () => {
   assert.match(checkNav(JSON.stringify(deep)).errors.join(), /3 levels/);
   assert.match(checkNav(JSON.stringify({ title: 'x', home: 'aa', sections: [{ label: 'Empty' }] })).errors.join(), /needs a page/);
 });
+
+test('crafted input gets errors, never an exception', () => {
+  assert.match(checkPage('null').errors.join(), /JSON object/);
+  assert.match(checkNav('null').errors.join(), /JSON object/);
+  assert.ok(checkNav('{"sections":[null]}').errors.length);
+  assert.match(checkPage(page({ sections: [{ blocks: [{ type: 'stats', items: 'x' }] }] })).errors.join(), /items: 1 to 4/);
+  assert.match(checkPage(page({ sections: [{ blocks: [{ type: 'constructor' }] }] })).errors.join(), /type must be one of/);
+  // Every component with every field swapped for a hostile value.
+  const odd = [null, 5, 'x', [], [null], [5], {}, [[]], ['a'.repeat(64)]];
+  for (const [type, c] of Object.entries(COMPONENTS)) for (const ex of c.examples ? Object.values(c.examples) : [c.example]) {
+    for (const k of Object.keys(ex)) for (const v of odd) {
+      const b = { ...ex, type, [k]: k === 'type' ? ex.type : v };
+      assert.doesNotThrow(() => checkPage(page({ hero: { title: 't', lead: 'l', stats: v }, sections: [{ blocks: [b, v] }, v] })), `${type}.${k} = ${JSON.stringify(v)}`);
+      assert.doesNotThrow(() => checkNav(JSON.stringify({ title: 't', home: 'h', sections: [{ label: 'a', children: v, pages: v }, v] })));
+    }
+  }
+});

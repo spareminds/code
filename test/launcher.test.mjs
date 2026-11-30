@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { usageGate, nextCheckAt, chooseModel } from '../launcher/checks.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { usageGate, nextCheckAt, chooseModel, ownerIdleMinutes, claudeProjectName } from '../launcher/checks.mjs';
+import { xml, shq, unitq } from '../launcher/schedule.mjs';
 import { GATE, INTENSIVE, MAX } from '../shared/config.mjs';
 
 const now = Date.now() / 1000;
@@ -29,6 +34,39 @@ test('refuses when usage numbers are missing', () => {
 test('plans with only a weekly window are gated on weekly pace alone', () => {
   assert.equal(usageGate({ sevenDay: week(0.5, 0.2) }), null);
   assert.match(usageGate({ sevenDay: week(0.5, 0.48) }), /weekly/);
+  // Claude reports the missing window as null rather than leaving it out.
+  assert.equal(usageGate({ fiveHour: null, sevenDay: week(0.5, 0.2) }), null);
+  assert.match(usageGate({ fiveHour: null, sevenDay: week(0.5, 0.48) }), /weekly/);
+});
+
+test("the agents' own saved Claude sessions never count as the owner being active", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-idle-'));
+  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  try {
+    process.env.HOME = process.env.USERPROFILE = home;
+    const agents = path.join(home, '.spareminds', 'agents');
+    const mine = path.join(home, '.claude', 'projects', claudeProjectName(path.join(agents, 'claude', 'sandbox')));
+    const owner = path.join(home, '.claude', 'projects', '-work-app');
+    for (const d of [mine, owner]) fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(mine, 's.jsonl'), '{}');
+    fs.writeFileSync(path.join(owner, 's.jsonl'), '{}');
+    const old = new Date(Date.now() - 3 * 3600_000);
+    fs.utimesSync(path.join(owner, 's.jsonl'), old, old);
+    assert.ok(ownerIdleMinutes() < 1);
+    assert.ok(Math.abs(ownerIdleMinutes(agents) - 180) < 1);
+  } finally {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('schedule files quote paths for their own format', () => {
+  assert.equal(xml('a&b<c>'), 'a&amp;b&lt;c&gt;');
+  assert.equal(unitq('/x y/%h "q"\\'), '"/x y/%%h \\"q\\"\\\\"');
+  if (process.platform !== 'win32') {
+    const odd = `/tmp/it's "$HOME" \`id\` $(x)`;
+    assert.equal(execFileSync('sh', ['-c', `printf %s ${shq(odd)}`], { encoding: 'utf8' }), odd);
+  }
 });
 
 test('never picks a model the CLI cannot run, and never one for the wrong agent', () => {

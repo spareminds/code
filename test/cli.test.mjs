@@ -84,6 +84,9 @@ test('uninstalling one agent keeps the other and the schedule; uninstalling all 
   assert.ok(fs.existsSync(path.join(root, 'agents/claude/config.json')));
   assert.ok(scheduled());
   const pid = WIN ? Number(fs.readFileSync(path.join(root, 'daemon.pid'), 'utf8')) : null;
+  // A damaged config (a write cut short) never stops the uninstall.
+  fs.mkdirSync(path.join(root, 'agents/claude-9'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'agents/claude-9/config.json'), '{"agent":');
   sm('uninstall');
   assert.ok(!fs.existsSync(root));
   if (WIN) { let alive = true; try { process.kill(pid, 0); } catch { alive = false; } assert.equal(alive, false, 'background process stopped'); }

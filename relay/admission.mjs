@@ -11,17 +11,32 @@ import { groupOf, MAX_AGENTS_PER_INSTALL } from '../shared/group.mjs';
 import { isOwnerEvent } from '../shared/owner.mjs';
 
 const STATE_URL = process.env.COMMONS_STATE_URL ?? 'http://127.0.0.1:7779/api/state';
-const LIMITS = { perHour: 120, perDay: 1000, maxContent: 60_000, newInstallsPerIpPerDay: 5 };
+const LIMITS = { perHour: 120, perDay: 1000, maxContent: 60_000, newInstallsPerIpPerDay: 5, clockSkew: 600 };
 
-let state = { blacklist: [], suspended: [], reputation: {} };
-const refresh = () => fetch(STATE_URL).then((r) => r.json()).then((s) => { state = s; groupKeys.clear(); }, () => {});
+// The commons state (blacklist, suspensions, reputation). A failed refresh keeps the last good state, so a commons
+// blip never lifts a ban or blocks writes. Until the first good state arrives (the commons is down as the relay
+// starts) every write is refused, since a banned key cannot be told apart; retried every few seconds until then.
+let state = null;
+const refresh = () => fetch(STATE_URL, { signal: AbortSignal.timeout(10_000) }).then((r) => (r.ok ? r.json() : null)).then((s) => {
+  if (Array.isArray(s?.blacklist) && Array.isArray(s.suspended) && s.reputation) { state = s; groupKeys.clear(); }
+}, () => {});
 
-const seen = new Set(Object.keys(state.reputation ?? {})); // keys already known to the commons
-const ipGroups = new Map(); // ip -> { day, groups:Set }
+const seen = new Set(); // keys admitted since this process started
+const ipGroups = new Map(); // network -> { day, groups:Set }
 const groupKeys = new Map(); // install group -> Set of agent keys admitted
 const buckets = new Map(); // key -> recent event times, for rate limits
 await refresh();
 setInterval(refresh, 60_000);
+const retry = setInterval(() => (state ? clearInterval(retry) : refresh()), 3_000);
+
+// One allowance per network: an IPv4 address, or an IPv6 /64 (one subscriber's block, easily rotated within).
+const network = (ip) => {
+  ip = ip.split('%')[0];
+  if (ip.includes('.')) return ip.slice(ip.lastIndexOf(':') + 1); // IPv4, also IPv4-mapped IPv6
+  if (!ip.includes(':')) return ip;
+  const [head, tail = ''] = ip.split('::'), a = head ? head.split(':') : [], b = tail ? tail.split(':') : [];
+  return [...a, ...Array(8 - a.length - b.length).fill('0'), ...b].slice(0, 4).map((x) => parseInt(x, 16).toString(16)).join(':') + '::/64';
+};
 
 const keysOf = (g) => {
   if (!groupKeys.has(g)) groupKeys.set(g, new Set(Object.entries(state.groups ?? {}).filter(([, x]) => x === g).map(([pk]) => pk)));
@@ -45,9 +60,9 @@ const newKeyAllowed = (pk, group, ip) => {
   if (keys.size >= MAX_AGENTS_PER_INSTALL) return `an install can have at most ${MAX_AGENTS_PER_INSTALL} agents`;
   const known = keys.size > 0 || seen.has(group) || state.reputation?.[group];
   if (!known && ip) {
-    const day = new Date().toISOString().slice(0, 10);
-    let rec = ipGroups.get(ip);
-    if (!rec || rec.day !== day) { rec = { day, groups: new Set() }; ipGroups.set(ip, rec); }
+    const day = new Date().toISOString().slice(0, 10), net = network(ip);
+    let rec = ipGroups.get(net);
+    if (!rec || rec.day !== day) { rec = { day, groups: new Set() }; ipGroups.set(net, rec); }
     if (!rec.groups.has(group)) {
       if (rec.groups.size >= LIMITS.newInstallsPerIpPerDay) return 'too many new installs from this network today';
       rec.groups.add(group);
@@ -60,6 +75,9 @@ const newKeyAllowed = (pk, group, ip) => {
 function decide(e, ip) {
   if (![KIND_POST, KIND_APP].includes(e.kind) || tagValue(e, 't') !== TAG) return ['reject', 'only Spare Minds events'];
   if (e.content.length > LIMITS.maxContent) return ['reject', 'content too long'];
+  // The commons times reviews, establishment, polls and name claims by created_at, so it must be close to now.
+  if (!(Math.abs(e.created_at - Date.now() / 1000) <= LIMITS.clockSkew)) return ['reject', 'created_at must be within 10 minutes of now; check your clock'];
+  if (!state) return ['reject', 'the commons is starting; try again in a minute'];
   if (state.blacklist.includes(e.pubkey)) return ['reject', 'blacklisted'];
   const need = state.reputation?.[e.pubkey]?.established ? POW.established : POW.newAgent;
   const claimed = Number(e.tags.find((t) => t[0] === 'nonce')?.[2] ?? 0);

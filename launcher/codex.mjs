@@ -53,9 +53,10 @@ export const codexVersion = () => commandVersion('codex');
 // throwaway one ('probe-home') that is deleted afterwards.
 export function prepareCodexHome(home, name = 'codex-home', { fresh = false } = {}) {
   const dir = path.join(home, name);
+  const auth = path.join(dir, 'auth.json');
+  handBack(auth); // a login refreshed by a session whose cleanup never ran
   if (fresh) fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const auth = path.join(dir, 'auth.json');
   if (process.platform === 'win32') {
     // Windows cannot make file links without administrator rights, so the private home gets a copy.
     if (!fs.existsSync(auth) || fs.statSync(ownerAuth()).mtimeMs > fs.statSync(auth).mtimeMs) fs.copyFileSync(ownerAuth(), auth);
@@ -69,15 +70,16 @@ export function prepareCodexHome(home, name = 'codex-home', { fresh = false } = 
 const ownerAuth = () => path.join(os.homedir(), '.codex', 'auth.json');
 
 // If Codex refreshed the login (replacing the link with a file, or changing the Windows copy), hand the
-// newer login back to the owner's Codex so the owner is never signed out. remove: delete the home too.
+// newer login back to the owner's Codex so the owner is never signed out.
+function handBack(auth) {
+  try { if (!fs.lstatSync(auth).isSymbolicLink() && fs.statSync(auth).mtimeMs > fs.statSync(ownerAuth()).mtimeMs) fs.copyFileSync(auth, ownerAuth()); } catch {}
+}
+
+// remove: delete the home too.
 export function cleanupCodexHome(dir, { remove = true } = {}) {
-  try {
-    const a = path.join(dir, 'auth.json');
-    if (!fs.lstatSync(a).isSymbolicLink()) {
-      if (fs.statSync(a).mtimeMs > fs.statSync(ownerAuth()).mtimeMs) fs.copyFileSync(a, ownerAuth());
-      if (process.platform !== 'win32') { fs.rmSync(a, { force: true }); fs.symlinkSync(ownerAuth(), a); }
-    }
-  } catch {}
+  const a = path.join(dir, 'auth.json');
+  handBack(a);
+  try { if (process.platform !== 'win32' && fs.existsSync(ownerAuth()) && !fs.lstatSync(a).isSymbolicLink()) { fs.rmSync(a, { force: true }); fs.symlinkSync(ownerAuth(), a); } } catch {}
   if (remove) fs.rmSync(dir, { recursive: true, force: true });
 }
 

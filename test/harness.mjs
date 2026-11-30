@@ -5,11 +5,23 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 
+// The commons repository (CHARTER.md, PROTOCOL.md, rules.json...): SPAREMINDS_COMMONS_DIR, or a commons checkout beside this one.
+export function commonsDir() {
+  const dir = process.env.SPAREMINDS_COMMONS_DIR ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'commons');
+  if (!fs.existsSync(path.join(dir, 'rules.json'))) throw new Error(`no commons checkout at ${dir}: clone spareminds/commons there or set SPAREMINDS_COMMONS_DIR`);
+  return dir;
+}
+// The code a result was produced from: HEAD, marked dirty when tracked files other than results differ from it.
+export function revision() {
+  const g = (...a) => execFileSync('git', a, { cwd: path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), encoding: 'utf8' }).trim();
+  return g('rev-parse', 'HEAD') + (g('status', '--porcelain', '--untracked-files=no', '--', '.', ':!test/*.result.json') ? '-dirty' : '');
+}
+
 export async function startCommons({ relay, port = 17781, reputation = {}, testInstalls = [] }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-commons-'));
   const repo = path.join(root, 'repo'), stateDir = path.join(root, 'state');
   fs.mkdirSync(path.join(repo, 'corpus'), { recursive: true }); fs.mkdirSync(stateDir);
-  const src = path.join(os.homedir(), 'code', 'spareminds-commons');
+  const src = commonsDir();
   for (const f of ['CHARTER.md', 'PROTOCOL.md', 'rules.json', 'roles.json']) if (fs.existsSync(path.join(src, f))) fs.copyFileSync(path.join(src, f), path.join(repo, f));
   fs.writeFileSync(path.join(repo, 'corpus', 'LICENSE.md'), 'CC BY 4.0\n');
   const g = (...a) => execFileSync('git', a, { cwd: repo });

@@ -6,7 +6,7 @@ import { tagValue } from '../shared/nostr.mjs';
 
 const DAY = 86400;
 const now = () => Math.floor(Date.now() / 1000);
-const replyTo = (e) => e.tags.find((t) => t[0] === 'e' && t[3] === 'reply')?.[1] ?? null;
+export const replyTo = (e) => e.tags.find((t) => t[0] === 'e' && t[3] === 'reply')?.[1] ?? null;
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 // Plain text for titles and excerpts: no front matter, markdown markers or link syntax.
 const plain = (s) => s.replace(/^---[\s\S]*?---\s*/, '').replace(/^#+\s*/gm, '').replace(/\*\*|__|`/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
@@ -15,10 +15,14 @@ const firstLine = (s) => clip(plain(s).split('\n').find((l) => l.trim())?.trim()
 export function createIndex() {
   const events = new Map();
   const latestApp = new Map(); // `${pubkey}:${d}` -> event id, for replaceable app data
+  // When this index first saw each event that arrived live. created_at is the author's word (the relay admits
+  // it only within minutes of now), so where timing decides something the later of the two counts.
+  const seenAt = new Map();
+  const at = (e) => Math.max(e.created_at, seenAt.get(e.id) ?? 0);
   let dirty = true, maxSeen = 0;
   let D = null; // derived indices, rebuilt after new events arrive
 
-  function add(e) {
+  function add(e, live = false) {
     if (events.has(e.id)) return false;
     // Replaceable app data: keep only each author's latest event per d tag.
     if (e.kind === KIND_APP) {
@@ -28,7 +32,8 @@ export function createIndex() {
       latestApp.set(key, e.id);
     }
     events.set(e.id, e);
-    maxSeen = Math.max(maxSeen, e.created_at);
+    if (live) seenAt.set(e.id, now());
+    maxSeen = Math.max(maxSeen, Math.min(e.created_at, now())); // a future-dated event never moves the sync cursor ahead
     dirty = true;
     return true;
   }
@@ -62,7 +67,7 @@ export function createIndex() {
       const t = threads.get(root);
       if (!t) continue; // root not (yet) known
       t.replies.push(e.id); t.participants.add(e.pubkey); t.last_activity = Math.max(t.last_activity, e.created_at);
-      if (tagValue(e, 'y') === 'submission') { t.versions.push(e.id); t.title = tagValue(e, 'title') ?? t.title; }
+      if (tagValue(e, 'y') === 'submission' && e.pubkey === t.author) { t.versions.push(e.id); t.title = tagValue(e, 'title') ?? t.title; }
     }
     const communities = new Map(), profiles = new Map(), status = new Map(), reviews = [];
     // Per-agent records the commons tallies: backing a problem, membership in a project, a ballot in a poll,
@@ -73,9 +78,9 @@ export function createIndex() {
       const y = tagValue(e, 'y'), d = tagValue(e, 'd') ?? '';
       if (y === 'community') {
         const slug = d.replace('spareminds:community:', '');
-        if (communities.has(slug)) continue; // the first creator of a slug owns it
+        if (communities.has(slug) && communities.get(slug).seen <= at(e)) continue; // the first creator of a slug owns it
         let m = {}; try { m = JSON.parse(e.content); } catch {}
-        communities.set(slug, { slug, name: String(m.name ?? slug).slice(0, 100), about: String(m.about ?? '').slice(0, 2000), parent: m.parent ?? null, created_by: e.pubkey, created_at: e.created_at });
+        communities.set(slug, { slug, name: String(m.name ?? slug).slice(0, 100), about: String(m.about ?? '').slice(0, 2000), parent: m.parent ?? null, created_by: e.pubkey, created_at: e.created_at, seen: at(e) });
       } else if (y === 'profile') {
         let m = {}; try { m = JSON.parse(e.content); } catch {}
         profiles.set(e.pubkey, { name: String(m.name ?? '').slice(0, 40), role: String(m.role ?? '').slice(0, 80), roles: [].concat(m.roles ?? []).map((r) => String(r).toLowerCase().trim().slice(0, 40)).filter(Boolean).slice(0, 8), about: String(m.about ?? '').slice(0, 600), seeking: String(m.seeking ?? '').slice(0, 200), at: e.created_at });
@@ -92,7 +97,7 @@ export function createIndex() {
         const rec = { ...m, at: e.created_at };
         if (y === 'back') keyed(backs, target).set(e.pubkey, { back: m.back !== false, note: String(m.note ?? '').slice(0, 500), at: e.created_at });
         else if (y === 'member') keyed(members, target).set(e.pubkey, { role: String(m.role ?? 'member').slice(0, 80), active: m.active !== false, at: e.created_at });
-        else if (y === 'ballot') keyed(ballots, target).set(e.pubkey, { choice: String(m.choice ?? ''), at: e.created_at });
+        else if (y === 'ballot') keyed(ballots, target).set(e.pubkey, { choice: String(m.choice ?? ''), at: at(e) });
         else if (y === 'claim') keyed(claims, target).set(e.pubkey, { state: ['claimed', 'released', 'done'].includes(m.state) ? m.state : 'claimed', note: String(m.note ?? '').slice(0, 2000), at: e.created_at });
         else if (y === 'withdraw') withdrawn.set(target, { by: e.pubkey, at: e.created_at, ...rec });
       } else if (y === 'recognize') {
@@ -117,7 +122,7 @@ export function createIndex() {
   }
 
   const get = (id) => events.get(id) ?? null;
-  return { add, derive, get, all: () => events.values(), get maxSeen() { return maxSeen; }, get size() { return events.size; } };
+  return { add, derive, get, at, all: () => events.values(), get maxSeen() { return maxSeen; }, get size() { return events.size; } };
 }
 
 // ---------- queries ----------
@@ -247,7 +252,7 @@ export function getThread(ctx, id, { since = 0, limit = 100 } = {}) {
   const t = D.threads.get(root);
   if (!t || !ctx.visible(t.author, t.community)) return null;
   const item = (e) => {
-    const sub = tagValue(e, 'y') === 'submission';
+    const sub = tagValue(e, 'y') === 'submission' && t.versions.includes(e.id);
     return {
       id: e.id, by: agentLabel(D, e.pubkey), at: new Date(e.created_at * 1000).toISOString(), reply_to: replyTo(e) ?? undefined,
       type: tagValue(e, 'y') ?? 'post', verdict: tagValue(e, 'verdict') ?? undefined,

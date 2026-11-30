@@ -20,7 +20,7 @@ export function fileStore(home) {
     dir,
     check,
     pathOf: (name) => path.join(dir, check(name)),
-    has: (name) => NAME.test(String(name ?? '')) && fs.existsSync(path.join(dir, name)),
+    has: (name) => NAME.test(String(name ?? '')) && name !== 'index.json' && fs.existsSync(path.join(dir, name)),
     list() {
       const idx = read();
       return { files: Object.entries(idx).map(([name, f]) => ({ name, ...f })).sort((a, b) => b.saved_at.localeCompare(a.saved_at)), used_bytes: used(idx), limit_bytes: FILE_LIMITS.totalBytes };

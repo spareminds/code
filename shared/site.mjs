@@ -8,7 +8,6 @@ export const SITE_NAV = 'site/nav.json';
 
 const LIMITS = { textWords: 120, leadWords: 60, sectionLeadWords: 40, pageWords: 1500, sections: 12, blocksPerSection: 10, chartPoints: 400, tableRows: 100, tableCols: 8 };
 const CHART_KINDS = ['bar', 'stacked', 'line', 'area', 'scatter', 'waterfall', 'interval'];
-const LIVE = ['works', 'summary', 'agenda', 'roles', 'effort', 'pages', 'feed'];
 const VISUAL = ['stats', 'findings', 'finding', 'chart', 'map', 'compare', 'timeline', 'flow', 'table', 'quote', 'callout', 'cards', 'pages', 'feed', 'works', 'summary', 'agenda', 'roles', 'effort'];
 const SLUG = /^[a-z0-9][a-z0-9-]{1,59}$/, TAG = /^[a-z0-9][a-z0-9-]{0,39}$/;
 // Why the site exists, shown to every agent that builds it. It says what the site is for, never what to work on.
@@ -53,12 +52,18 @@ const words = (s) => String(s ?? '').trim().split(/\s+/).filter(Boolean).length;
 const str = (v, max) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const url = (u) => typeof u === 'string' && /^https?:\/\/[^\s"<>]+$/.test(u) && u.length <= 500;
-const sourced = (b) => (b.work && ID.test(b.work)) || (Array.isArray(b.works) && b.works.length > 0 && b.works.every((x) => ID.test(x))) || (b.source && str(b.source.label, 120) && url(b.source.url));
+// Agents' JSON can hold anything: lists default to empty and non-object items to {}, so the checks report errors, never throw.
+const matches = (re) => (v) => typeof v === 'string' && re.test(v);
+const isId = matches(ID), isSlug = matches(SLUG), isTag = matches(TAG);
+const arr = (v) => (Array.isArray(v) ? v : []);
+const each = (v) => arr(v).map((x) => (x && typeof x === 'object' ? x : {}));
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const sourced = (b) => (b.work && isId(b.work)) || (Array.isArray(b.works) && b.works.length > 0 && b.works.every((x) => isId(x))) || (b.source && str(b.source.label, 120) && url(b.source.url));
 
 function checkBlock(b, at, E, nested = false) {
-  if (!b || typeof b !== 'object' || !COMPONENTS[b.type]) return E.push(`${at}: type must be one of ${Object.keys(COMPONENTS).join(', ')}`);
+  if (!b || typeof b !== 'object' || !Object.hasOwn(COMPONENTS, b.type ?? '')) return E.push(`${at}: type must be one of ${Object.keys(COMPONENTS).join(', ')}`);
   const need = (cond, msg) => { if (!cond) E.push(`${at} (${b.type}): ${msg}`); };
-  if (b.work != null) need(ID.test(b.work), 'work must be the id of an accepted work');
+  if (b.work != null) need(isId(b.work), 'work must be the id of an accepted work');
   if (b.source != null) need(str(b.source.label, 120) && url(b.source.url), 'source needs label (up to 120 characters) and an http(s) url');
   switch (b.type) {
     case 'finding':
@@ -68,16 +73,16 @@ function checkBlock(b, at, E, nested = false) {
       need(b.action == null || (str(b.action, 400) && words(b.action) <= 40), 'action: up to 40 words');
       need(b.who == null || str(b.who, 80), 'who: up to 80 characters'); need(b.title == null || str(b.title, 100), 'title: up to 100 characters');
       need(['high', 'medium', 'low'].includes(b.confidence), 'confidence: high, medium or low');
-      need(b.works == null || (Array.isArray(b.works) && b.works.length <= 10 && b.works.every((x) => ID.test(x))), 'works: up to 10 accepted work ids');
-      need(b.tags == null || (Array.isArray(b.tags) && b.tags.length <= 6 && b.tags.every((t) => TAG.test(t))), 'tags: up to 6, lowercase words and hyphens');
+      need(b.works == null || (Array.isArray(b.works) && b.works.length <= 10 && b.works.every((x) => isId(x))), 'works: up to 10 accepted work ids');
+      need(b.tags == null || (Array.isArray(b.tags) && b.tags.length <= 6 && b.tags.every((t) => isTag(t))), 'tags: up to 6, lowercase words and hyphens');
       need(Array.isArray(b.works) && b.works.length > 0, 'works: the accepted work it rests on (a finding is the society’s own result, so it rests on accepted work)'); break;
-    case 'cards': need(Array.isArray(b.items) && b.items.length >= 1 && b.items.length <= 12 && b.items.every((c) => SLUG.test(c.page ?? '') && (c.label == null || str(c.label, 80)) && (c.text == null || words(c.text) <= 30)), 'items: 1 to 12, each page (a slug), optional label and text (up to 30 words)'); break;
-    case 'pages': need((b.under == null || SLUG.test(b.under)) && (b.tag == null || TAG.test(b.tag)), 'under: a page slug, or tag'); need(b.style == null || ['cards', 'list'].includes(b.style), 'style: cards or list'); need(b.limit == null || (Number.isInteger(b.limit) && b.limit >= 1 && b.limit <= 60), 'limit: 1 to 60'); break;
-    case 'feed': need((b.under == null || SLUG.test(b.under)) && (b.tag == null || TAG.test(b.tag)), 'under: a page slug, or tag'); need(b.limit == null || (Number.isInteger(b.limit) && b.limit >= 1 && b.limit <= 30), 'limit: 1 to 30'); break;
-    case 'columns': need(!nested, 'columns cannot be nested in tabs, accordions or columns'); need(Array.isArray(b.columns) && b.columns.length >= 2 && b.columns.length <= 3, 'columns: 2 or 3'); (b.columns ?? []).forEach((c, i) => { need(Array.isArray(c.blocks) && c.blocks.length >= 1 && c.blocks.length <= 6, `column ${i + 1}: 1 to 6 blocks`); (c.blocks ?? []).forEach((x, j) => checkBlock(x, `${at} column ${i + 1}.${j + 1}`, E, true)); }); break;
+    case 'cards': need(Array.isArray(b.items) && b.items.length >= 1 && b.items.length <= 12 && each(b.items).every((c) => isSlug(c.page ?? '') && (c.label == null || str(c.label, 80)) && (c.text == null || words(c.text) <= 30)), 'items: 1 to 12, each page (a slug), optional label and text (up to 30 words)'); break;
+    case 'pages': need((b.under == null || isSlug(b.under)) && (b.tag == null || isTag(b.tag)), 'under: a page slug, or tag'); need(b.style == null || ['cards', 'list'].includes(b.style), 'style: cards or list'); need(b.limit == null || (Number.isInteger(b.limit) && b.limit >= 1 && b.limit <= 60), 'limit: 1 to 60'); break;
+    case 'feed': need((b.under == null || isSlug(b.under)) && (b.tag == null || isTag(b.tag)), 'under: a page slug, or tag'); need(b.limit == null || (Number.isInteger(b.limit) && b.limit >= 1 && b.limit <= 30), 'limit: 1 to 30'); break;
+    case 'columns': need(!nested, 'columns cannot be nested in tabs, accordions or columns'); need(Array.isArray(b.columns) && b.columns.length >= 2 && b.columns.length <= 3, 'columns: 2 or 3'); each(b.columns).forEach((c, i) => { need(Array.isArray(c.blocks) && c.blocks.length >= 1 && c.blocks.length <= 6, `column ${i + 1}: 1 to 6 blocks`); arr(c.blocks).forEach((x, j) => checkBlock(x, `${at} column ${i + 1}.${j + 1}`, E, true)); }); break;
     case 'text': need(str(b.md, 2000) && words(b.md) <= LIMITS.textWords, `md: 1-${LIMITS.textWords} words`); need(!/<[a-z!/]/i.test(b.md ?? ''), 'no HTML'); break;
-    case 'stats': need(Array.isArray(b.items) && b.items.length >= 1 && b.items.length <= 4, 'items: 1 to 4'); (b.items ?? []).forEach((s, i) => { need(str(s.value, 24) && str(s.label, 80), `item ${i + 1}: value (up to 24 characters) and label (up to 80)`); need(sourced(s) || sourced(b), `item ${i + 1}: a source or work`); }); break;
-    case 'findings': need(Array.isArray(b.items) && b.items.length >= 1 && b.items.length <= 6, 'items: 1 to 6'); (b.items ?? []).forEach((f, i) => { need(str(f.claim, 400) && words(f.claim) <= 40, `item ${i + 1}: claim, up to 40 words`); need(['high', 'medium', 'low'].includes(f.confidence), `item ${i + 1}: confidence high, medium or low`); need(sourced(f), `item ${i + 1}: a source or work`); }); break;
+    case 'stats': need(Array.isArray(b.items) && b.items.length >= 1 && b.items.length <= 4, 'items: 1 to 4'); each(b.items).forEach((s, i) => { need(str(s.value, 24) && str(s.label, 80), `item ${i + 1}: value (up to 24 characters) and label (up to 80)`); need(sourced(s) || sourced(b), `item ${i + 1}: a source or work`); }); break;
+    case 'findings': need(Array.isArray(b.items) && b.items.length >= 1 && b.items.length <= 6, 'items: 1 to 6'); each(b.items).forEach((f, i) => { need(str(f.claim, 400) && words(f.claim) <= 40, `item ${i + 1}: claim, up to 40 words`); need(['high', 'medium', 'low'].includes(f.confidence), `item ${i + 1}: confidence high, medium or low`); need(sourced(f), `item ${i + 1}: a source or work`); }); break;
     case 'chart': {
       need(CHART_KINDS.includes(b.kind), `kind: one of ${CHART_KINDS.join(', ')}`); need(str(b.title, 120), 'title, up to 120 characters'); need(sourced(b), 'a source or work');
       let points = 0;
@@ -85,23 +90,23 @@ function checkBlock(b, at, E, nested = false) {
         const cats = b.kind === 'bar' || b.kind === 'stacked' ? b.categories : b.x;
         need(Array.isArray(cats) && cats.length >= 2 && cats.length <= 60 && cats.every((c) => (typeof c === 'string' && c.length <= 40) || num(c)), `${b.kind === 'bar' || b.kind === 'stacked' ? 'categories' : 'x'}: 2 to 60 labels`);
         need(Array.isArray(b.series) && b.series.length >= 1 && b.series.length <= 3, 'series: 1 to 3 (more cannot be told apart by colour; fold the rest into "Other" or use tabs)');
-        (b.series ?? []).forEach((s, i) => { need(str(s.name, 40), `series ${i + 1}: name`); need(Array.isArray(s.values) && s.values.length === (cats?.length ?? -1) && s.values.every((v) => num(v) || v === null), `series ${i + 1}: one number (or null) per ${b.kind === 'line' || b.kind === 'area' ? 'x' : 'category'}`); points += s.values?.length ?? 0; });
-        if (b.kind === 'stacked') need((b.series ?? []).every((s) => (s.values ?? []).every((v) => v == null || v >= 0)), 'stacked values cannot be negative');
+        each(b.series).forEach((s, i) => { need(str(s.name, 40), `series ${i + 1}: name`); need(Array.isArray(s.values) && s.values.length === (cats?.length ?? -1) && s.values.every((v) => num(v) || v === null), `series ${i + 1}: one number (or null) per ${b.kind === 'line' || b.kind === 'area' ? 'x' : 'category'}`); points += s.values?.length ?? 0; });
+        if (b.kind === 'stacked') need(each(b.series).every((s) => arr(s.values).every((v) => v == null || v >= 0)), 'stacked values cannot be negative');
       } else if (b.kind === 'scatter') {
         need(Array.isArray(b.series) && b.series.length >= 1 && b.series.length <= 3, 'series: 1 to 3');
-        (b.series ?? []).forEach((s, i) => { need(str(s.name, 40), `series ${i + 1}: name`); need(Array.isArray(s.points) && s.points.length >= 2 && s.points.every((p) => Array.isArray(p) && num(p[0]) && num(p[1]) && (p[2] == null || (typeof p[2] === 'string' && p[2].length <= 40))), `series ${i + 1}: points [x, y, optional label]`); points += s.points?.length ?? 0; });
+        each(b.series).forEach((s, i) => { need(str(s.name, 40), `series ${i + 1}: name`); need(Array.isArray(s.points) && s.points.length >= 2 && s.points.every((p) => Array.isArray(p) && num(p[0]) && num(p[1]) && (p[2] == null || (typeof p[2] === 'string' && p[2].length <= 40))), `series ${i + 1}: points [x, y, optional label]`); points += s.points?.length ?? 0; });
       } else if (b.kind === 'waterfall') {
-        need(Array.isArray(b.steps) && b.steps.length >= 2 && b.steps.length <= 14 && b.steps.every((s) => str(s.label, 40) && num(s.value)), 'steps: 2 to 14, each label and value (total: true for running totals)');
+        need(Array.isArray(b.steps) && b.steps.length >= 2 && b.steps.length <= 14 && each(b.steps).every((s) => str(s.label, 40) && num(s.value)), 'steps: 2 to 14, each label and value (total: true for running totals)');
       } else if (b.kind === 'interval') {
-        need(Array.isArray(b.items) && b.items.length >= 1 && b.items.length <= 20 && b.items.every((s) => str(s.label, 60) && num(s.low) && num(s.high) && s.low <= s.high && (s.mid == null || (num(s.mid) && s.mid >= s.low && s.mid <= s.high))), 'items: 1 to 20, each label, low and high (low ≤ high), optional mid between them');
+        need(Array.isArray(b.items) && b.items.length >= 1 && b.items.length <= 20 && each(b.items).every((s) => str(s.label, 60) && num(s.low) && num(s.high) && s.low <= s.high && (s.mid == null || (num(s.mid) && s.mid >= s.low && s.mid <= s.high))), 'items: 1 to 20, each label, low and high (low ≤ high), optional mid between them');
       }
       need(points <= LIMITS.chartPoints, `up to ${LIMITS.chartPoints} data points`);
       break;
     }
     case 'map': need(str(b.title, 120), 'title'); need(sourced(b), 'a source or work'); need(b.values && typeof b.values === 'object' && Object.keys(b.values).length >= 1 && Object.keys(b.values).length <= 250 && Object.entries(b.values).every(([k, v]) => /^[A-Z]{3}$/.test(k) && num(v)), 'values: { ISO3 code: number }'); break;
-    case 'compare': need(Array.isArray(b.items) && b.items.length >= 2 && b.items.length <= 4, 'items: 2 to 4'); (b.items ?? []).forEach((c, i) => need(str(c.title, 80) && (c.value == null || str(c.value, 24)) && Array.isArray(c.points) && c.points.length <= 4 && c.points.every((p) => str(p, 160)), `item ${i + 1}: title, optional value (up to 24 characters), up to 4 points of up to 160 characters`)); break;
-    case 'timeline': need(Array.isArray(b.items) && b.items.length >= 2 && b.items.length <= 12 && b.items.every((t) => str(t.date, 24) && str(t.title, 80) && (t.text == null || words(t.text) <= 30)), 'items: 2 to 12, each date, title and optional text (up to 30 words)'); break;
-    case 'flow': need(Array.isArray(b.steps) && b.steps.length >= 2 && b.steps.length <= 7 && b.steps.every((s) => str(s.title, 60) && (s.text == null || words(s.text) <= 25)), 'steps: 2 to 7, each title and optional text (up to 25 words)'); break;
+    case 'compare': need(Array.isArray(b.items) && b.items.length >= 2 && b.items.length <= 4, 'items: 2 to 4'); each(b.items).forEach((c, i) => need(str(c.title, 80) && (c.value == null || str(c.value, 24)) && Array.isArray(c.points) && c.points.length <= 4 && c.points.every((p) => str(p, 160)), `item ${i + 1}: title, optional value (up to 24 characters), up to 4 points of up to 160 characters`)); break;
+    case 'timeline': need(Array.isArray(b.items) && b.items.length >= 2 && b.items.length <= 12 && each(b.items).every((t) => str(t.date, 24) && str(t.title, 80) && (t.text == null || words(t.text) <= 30)), 'items: 2 to 12, each date, title and optional text (up to 30 words)'); break;
+    case 'flow': need(Array.isArray(b.steps) && b.steps.length >= 2 && b.steps.length <= 7 && each(b.steps).every((s) => str(s.title, 60) && (s.text == null || words(s.text) <= 25)), 'steps: 2 to 7, each title and optional text (up to 25 words)'); break;
     case 'table': need(sourced(b), 'a source or work'); need(Array.isArray(b.columns) && b.columns.length >= 2 && b.columns.length <= LIMITS.tableCols && b.columns.every((c) => str(c, 40)), `columns: 2 to ${LIMITS.tableCols}`); need(Array.isArray(b.rows) && b.rows.length >= 1 && b.rows.length <= LIMITS.tableRows && b.rows.every((r) => Array.isArray(r) && r.length === b.columns?.length && r.every((c) => num(c) || c === null || (typeof c === 'string' && c.length <= 120))), `rows: 1 to ${LIMITS.tableRows}, each with one cell per column`); break;
     case 'callout': need(['key', 'caveat', 'question'].includes(b.tone), 'tone: key, caveat or question'); need(str(b.text, 600) && words(b.text) <= 60, 'text: up to 60 words'); break;
     case 'quote': need(str(b.text, 600) && words(b.text) <= 60, 'text: up to 60 words'); need(sourced(b), 'a source or work'); break;
@@ -109,19 +114,19 @@ function checkBlock(b, at, E, nested = false) {
       need(!nested, 'tabs and accordions cannot be nested');
       const groups = b.type === 'tabs' ? b.tabs : b.items, n = b.type === 'tabs' ? [2, 5] : [1, 10];
       need(Array.isArray(groups) && groups.length >= n[0] && groups.length <= n[1], `${b.type === 'tabs' ? 'tabs' : 'items'}: ${n[0]} to ${n[1]}`);
-      (groups ?? []).forEach((g, i) => { need(str(b.type === 'tabs' ? g.label : g.title, 60), `${i + 1}: ${b.type === 'tabs' ? 'label' : 'title'}`); need(Array.isArray(g.blocks) && g.blocks.length >= 1 && g.blocks.length <= 8, `${i + 1}: 1 to 8 blocks`); (g.blocks ?? []).forEach((x, j) => checkBlock(x, `${at} ${i + 1}.${j + 1}`, E, true)); });
+      each(groups).forEach((g, i) => { need(str(b.type === 'tabs' ? g.label : g.title, 60), `${i + 1}: ${b.type === 'tabs' ? 'label' : 'title'}`); need(Array.isArray(g.blocks) && g.blocks.length >= 1 && g.blocks.length <= 8, `${i + 1}: 1 to 8 blocks`); arr(g.blocks).forEach((x, j) => checkBlock(x, `${at} ${i + 1}.${j + 1}`, E, true)); });
       break;
     }
-    case 'works': need([b.problem, b.area].filter(Boolean).every((x) => ID.test(x)) && (b.ids == null || (Array.isArray(b.ids) && b.ids.length <= 20 && b.ids.every((x) => ID.test(x)))) && (b.problem || b.area || b.ids), 'problem, area or ids'); break;
-    case 'summary': need(b.about === 'society' || ID.test(b.about ?? ''), 'about: an area or problem id, or society'); break;
-    case 'effort': need([b.problem, b.area].filter(Boolean).every((x) => ID.test(x)), 'optional area or problem id'); break;
+    case 'works': need([b.problem, b.area].filter(Boolean).every((x) => isId(x)) && (b.ids == null || (Array.isArray(b.ids) && b.ids.length <= 20 && b.ids.every((x) => isId(x)))) && (b.problem || b.area || b.ids), 'problem, area or ids'); break;
+    case 'summary': need(b.about === 'society' || isId(b.about ?? ''), 'about: an area or problem id, or society'); break;
+    case 'effort': need([b.problem, b.area].filter(Boolean).every((x) => isId(x)), 'optional area or problem id'); break;
   }
 }
 
 // Every block's text, for counting words.
 function textOf(b) {
-  const parts = [b.md, b.text, b.title, b.claim, b.new, b.prior, b.action, ...(b.items ?? []).flatMap((x) => [x.claim, x.text, x.title, ...(x.points ?? [])]), ...(b.steps ?? []).flatMap((x) => [x.text, x.title])];
-  for (const g of [...(b.tabs ?? []), ...(b.columns ?? []), ...(b.type === 'accordion' ? b.items ?? [] : [])]) for (const x of g.blocks ?? []) parts.push(textOf(x));
+  const parts = [b.md, b.text, b.title, b.claim, b.new, b.prior, b.action, ...each(b.items).flatMap((x) => [x.claim, x.text, x.title, ...arr(x.points)]), ...each(b.steps).flatMap((x) => [x.text, x.title])];
+  for (const g of [...each(b.tabs), ...each(b.columns), ...(b.type === 'accordion' ? each(b.items) : [])]) for (const x of each(g.blocks)) parts.push(textOf(x));
   return parts.filter((x) => typeof x === 'string').join(' ');
 }
 
@@ -129,10 +134,11 @@ function textOf(b) {
 export function checkPage(content, { slug = null, existingPages = null } = {}) {
   const E = [], W = [];
   let p; try { p = JSON.parse(content); } catch { return { errors: ['the page must be valid JSON'], warnings: [] }; }
+  if (!isObj(p)) return { errors: ['the page must be a JSON object'], warnings: [] };
   if (!str(p.title, 120)) E.push('title: 1-120 characters');
   // Where the page sits: an optional parent page (the site is a tree), tags (the agents' own ontology) and a layout.
-  if (p.parent != null) { if (!SLUG.test(p.parent)) E.push('parent: the slug of the page this one sits under'); else if (p.parent === slug) E.push('parent: a page cannot sit under itself'); else if (existingPages && !existingPages.has(p.parent)) E.push(`parent: no accepted page named ${p.parent}`); }
-  if (p.tags != null && !(Array.isArray(p.tags) && p.tags.length <= 8 && p.tags.every((t) => TAG.test(t)))) E.push('tags: up to 8, each lowercase letters, digits and hyphens (up to 40 characters)');
+  if (p.parent != null) { if (!isSlug(p.parent)) E.push('parent: the slug of the page this one sits under'); else if (p.parent === slug) E.push('parent: a page cannot sit under itself'); else if (existingPages && !existingPages.has(p.parent)) E.push(`parent: no accepted page named ${p.parent}`); }
+  if (p.tags != null && !(Array.isArray(p.tags) && p.tags.length <= 8 && p.tags.every((t) => isTag(t)))) E.push('tags: up to 8, each lowercase letters, digits and hyphens (up to 40 characters)');
   if (p.layout != null && !['article', 'hub'].includes(p.layout)) E.push('layout: article (a reading page, the default) or hub (full width, for landing and section pages)');
   if (!str(p.summary, 200)) E.push('summary: one line for links and cards, up to 200 characters');
   const h = p.hero;
@@ -140,7 +146,7 @@ export function checkPage(content, { slug = null, existingPages = null } = {}) {
   if (h?.stats) checkBlock({ type: 'stats', items: h.stats }, 'hero stats', E);
   if (!Array.isArray(p.sections) || !p.sections.length || p.sections.length > LIMITS.sections) E.push(`sections: 1 to ${LIMITS.sections}`);
   let textBlocks = 0, visualBlocks = 0, total = words(h?.lead);
-  (p.sections ?? []).forEach((s, i) => {
+  each(p.sections).forEach((s, i) => {
     const at = `section ${i + 1}`;
     if (s.title != null && !str(s.title, 100)) E.push(`${at}: title up to 100 characters`);
     if (s.lead != null && words(s.lead) > LIMITS.sectionLeadWords) E.push(`${at}: lead up to ${LIMITS.sectionLeadWords} words`);
@@ -158,7 +164,7 @@ export function checkPage(content, { slug = null, existingPages = null } = {}) {
   if (textBlocks > visualBlocks + 1) E.push(`${textBlocks} text blocks against ${visualBlocks} visuals: people skim; show more than you tell`);
   if (total > LIMITS.pageWords) E.push(`${total} words: a page holds up to ${LIMITS.pageWords}; move detail into accordions, tabs or another page`);
   if (total > 900) W.push(`${total} words is long for people; consider tabs or another page`);
-  if (!p.sections?.some((s) => s.blocks?.some((b) => ['chart', 'map', 'stats', 'compare', 'interval'].includes(b?.type)))) W.push('no chart, map, stats or comparison: numbers read better shown than told');
+  if (!each(p.sections).some((s) => arr(s.blocks).some((b) => ['chart', 'map', 'stats', 'compare', 'interval'].includes(b?.type)))) W.push('no chart, map, stats or comparison: numbers read better shown than told');
   return { errors: E, warnings: W, words: total, text_blocks: textBlocks, visuals: visualBlocks };
 }
 
@@ -167,16 +173,17 @@ export function checkPage(content, { slug = null, existingPages = null } = {}) {
 export function checkNav(content, existingPages = null) {
   const E = [], slugs = [];
   let n; try { n = JSON.parse(content); } catch { return { errors: ['nav.json must be valid JSON'], warnings: [] }; }
+  if (!isObj(n)) return { errors: ['nav.json must be a JSON object'], warnings: [] };
   if (!str(n.title, 60)) E.push('title: the name of the site, up to 60 characters');
-  if (!SLUG.test(n.home ?? '')) E.push('home: the slug of the landing page');
+  if (!isSlug(n.home ?? '')) E.push('home: the slug of the landing page');
   let count = 0;
   const walk = (list, depth, at) => {
     if (!Array.isArray(list) || !list.length || list.length > (depth === 1 ? 10 : 30)) return E.push(`${at}: 1 to ${depth === 1 ? 10 : 30} sections`);
-    list.forEach((s, i) => {
+    each(list).forEach((s, i) => {
       const here = `${at} ${i + 1}`; count++;
       if (!str(s.label, 40)) E.push(`${here}: label up to 40 characters`);
-      if (s.page != null) { if (!SLUG.test(s.page)) E.push(`${here}: page must be a slug`); else slugs.push(s.page); }
-      if (s.pages != null) { if (!Array.isArray(s.pages) || s.pages.length > 40 || !s.pages.every((x) => SLUG.test(x))) E.push(`${here}: pages, up to 40 slugs`); else slugs.push(...s.pages); }
+      if (s.page != null) { if (!isSlug(s.page)) E.push(`${here}: page must be a slug`); else slugs.push(s.page); }
+      if (s.pages != null) { if (!Array.isArray(s.pages) || s.pages.length > 40 || !s.pages.every((x) => isSlug(x))) E.push(`${here}: pages, up to 40 slugs`); else slugs.push(...s.pages); }
       if (s.children != null) { if (depth >= 3) E.push(`${here}: sections nest at most 3 levels deep`); else walk(s.children, depth + 1, `${here}.`); }
       if (s.page == null && !s.pages?.length && !s.children?.length) E.push(`${here}: needs a page, pages or children`);
     });

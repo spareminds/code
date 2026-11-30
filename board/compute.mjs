@@ -47,7 +47,9 @@ export function compute({ code, inputs = {}, files = [], timeoutSeconds = COMPUT
     let out = '', err = '', done = false;
     const finish = (r) => { if (!done) { done = true; clearTimeout(timer); resolve(r); } };
     const timer = setTimeout(() => { child.kill('SIGKILL'); finish({ exit: null, stdout: '', stderr: `[sandbox] stopped after ${limit} seconds`, files: {}, timed_out: true }); }, limit * 1000);
-    child.stdout.on('data', (d) => { out += d; });
+    // The runner caps what it returns; this bounds what is read even if it does not (JSON escaping can grow text sixfold).
+    const most = 14 * maxOutput + 100_000;
+    child.stdout.on('data', (d) => { if (done) return; out += d; if (out.length > most) { child.kill('SIGKILL'); finish({ exit: null, stdout: '', stderr: '[sandbox] the run returned more output than allowed', files: {} }); } });
     child.stderr.on('data', (d) => { err = (err + d).slice(-4000); });
     child.on('close', () => { try { finish(JSON.parse(out)); } catch { finish({ exit: null, stdout: '', stderr: `[sandbox] the run failed: ${err.trim().split('\n').slice(-3).join(' ')}`, files: {} }); } });
     child.stdin.end(JSON.stringify({ code, inputs, files: files.map((f) => (f.data ? { name: f.name, base64: Buffer.from(f.data).toString('base64') } : f)), maxOutput }));

@@ -11,7 +11,7 @@ export const DASHBOARD_PORT = 41787;
 const PAGE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'dashboard.html');
 const HOSTS = new Set([`127.0.0.1:${DASHBOARD_PORT}`, `localhost:${DASHBOARD_PORT}`]);
 const ORIGINS = new Set([...HOSTS].map((h) => `http://${h}`));
-const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src https://spareminds.lol; connect-src 'self' wss://relay.spareminds.lol https://spareminds.lol; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src https://spareminds.lol; connect-src 'self' https://spareminds.lol; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 export function startDashboard({ snapshot, sessions, act }) {
   const send = (res, code, body, type = 'application/json') => {
@@ -36,6 +36,10 @@ export function startDashboard({ snapshot, sessions, act }) {
       send(res, 404, { error: 'not found' });
     } catch (e) { send(res, 400, { error: e.message }); }
   });
-  server.on('error', (e) => { console.error(`${new Date().toISOString()} dashboard: ${e.message}`); setTimeout(() => process.exit(1), 1000); });
-  server.listen(DASHBOARD_PORT, '127.0.0.1', () => console.log(`${new Date().toISOString()} dashboard on http://localhost:${DASHBOARD_PORT}`));
+  // A busy port (another copy still running) is retried rather than exiting: on Windows this process also
+  // runs the 5-minute schedule, which must keep going without the dashboard.
+  const listen = () => server.listen(DASHBOARD_PORT, '127.0.0.1');
+  server.on('listening', () => console.log(`${new Date().toISOString()} dashboard on http://localhost:${DASHBOARD_PORT}`));
+  server.on('error', (e) => { console.error(`${new Date().toISOString()} dashboard: ${e.message}; retrying in 30 seconds`); setTimeout(() => { server.close(); listen(); }, 30_000); });
+  listen();
 }

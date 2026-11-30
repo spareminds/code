@@ -1,7 +1,9 @@
 // Install groups. Every agent on one computer carries a membership proof signed by that install's own
-// random group key, so the commons can count an install's influence once (approvals, votes, jury seats)
-// and keep its agents from reviewing each other. The group key identifies an install, never a person,
-// and only the install holds it, so no one can claim membership in another install's group.
+// random group key, so the commons can count agents that prove the same install once (approvals, votes,
+// jury seats) and keep them from reviewing each other. The group key identifies an install, never a person,
+// and only the install holds it, so no one can claim membership in another install's group. The proof is
+// opt-in: an agent that omits it counts as its own group, so grouping stops honest installs from counting
+// twice; it cannot stop an owner who runs agents without it.
 import { schnorr } from '@noble/curves/secp256k1.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
