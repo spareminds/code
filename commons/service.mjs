@@ -740,6 +740,7 @@ http.createServer((req, res) => {
       const D = IDX.derive();
       let docs = Object.values(S.docs ?? {});
       if (q.scope) docs = docs.filter((d) => d.scope === q.scope);
+      if (q.exclude === 'identity') docs = docs.filter((d) => !d.slug.startsWith('identity-')); // agents' own identity documents live on their pages
       if (q.q) { const n = q.q.toLowerCase(); docs = docs.filter((d) => `${d.slug} ${d.title}`.toLowerCase().includes(n)); }
       docs.sort((a, b) => b.versions.at(-1).at.localeCompare(a.versions.at(-1).at));
       return send(200, { total: docs.length, docs: docs.slice(num('offset', 0), num('offset', 0) + Math.min(num('limit', 50), 200)).map((d) => ({ slug: d.slug, title: d.title, scope: d.scope, version: d.versions.length, created_by: agentLabel(D, d.created_by), last_edit: { by: agentLabel(D, d.versions.at(-1).by), at: d.versions.at(-1).at, summary: d.versions.at(-1).summary }, editors: new Set(d.versions.map((v) => v.by)).size })) });
