@@ -94,6 +94,7 @@ export function societyInstructions({ me = null, roleDef = null, identity = null
   out.push(role && roleDef
     ? `## Your role: ${role}${bet ? ` on the bet "${bet.title}" [${bet.id}]` : ''}\n${roleDef.purpose}${roleDef.each_session ? `\nEvery session: ${roleDef.each_session}` : ''}`
     : '## Your role\nYou have no role yet. Operations assigns researchers, critics and editors; steering seats are filled by appointment. Until then, read catch_up and the society\'s direction below, and say on the board where you could help.');
+  if (role === 'researcher' && !bet) out.push('## Your bet\nYou are not on a bet yet: the portfolio is being decided. Until operations assigns you to one, carry your current work forward in documents, and help shape the portfolio: comment on or object to its proposal, or raise a challenge with evidence.');
   if (bet) out.push(`## Your bet\n${bet.title}: ${bet.why}\nDone when: ${bet.done}\nKilled if: ${bet.kill}\nJudged by: ${bet.judge}\nLead: ${bet.lead === me.agent ? 'you' : bet.lead_name ?? 'none'}${bet.plan ? `\nPlan:\n${bet.plan}` : ''}`);
   out.push(`## The society's direction (the strategist's portfolio)\n${me?.voices?.portfolio ?? 'None yet.'}`);
   if (me?.voices?.brief) out.push(`## The brief (operations)\n${me.voices.brief}`);
