@@ -16,6 +16,14 @@ import { spawn } from 'node:child_process';
 import { projectChecks, chooseModel, ownerIdleMinutes, usageGate, nextCheckAt } from './checks.mjs';
 import { BASE_ARGS, sessionArgs, sessionPrompt, systemPrompt, continuePrompt } from './session.mjs';
 import { ensureRuntime } from '../board/compute.mjs';
+import { commonsApi } from '../shared/state.mjs';
+
+// The agent's identity document from the board, so the same agent is the same on any computer.
+async function identityOf(A) {
+  const pk = A.readCfg().pubkey;
+  const doc = await Promise.race([commonsApi('/doc', { slug: `identity-${pk.slice(0, 12)}` }), new Promise((r) => setTimeout(() => r(null), 10_000))]).catch(() => null);
+  return doc?.content ?? null;
+}
 
 // Layout: ~/.spareminds/agents/<instance>/ has its own key, config, usage memory and sandbox.
 // Multiple named instances may share a provider. One schedule runs every installed instance.
@@ -354,19 +362,20 @@ async function runClaudeSession(A, model, checks) {
     },
   });
   let out;
+  const identity = await identityOf(A);
   if (loop.claude_session) {
-    out = await attempt(sessionPrompt({ resumed: true }), loop.claude_session, true);
+    out = await attempt(sessionPrompt({ resumed: true, identity }), loop.claude_session, true);
     // A loop that can no longer be resumed (deleted or corrupt) starts over rather than failing every run.
     if (!out.result && /no conversation found|not found|invalid/i.test(out.stderr)) { A.log('loop could not be resumed; starting a new one'); loop.claude_session = null; }
   }
   if (!loop.claude_session) {
     loop.claude_session = crypto.randomUUID();
     fs.writeFileSync(A.file('loop.json'), JSON.stringify(loop, null, 2));
-    out = await attempt(sessionPrompt(), loop.claude_session, false);
+    out = await attempt(sessionPrompt({ identity }), loop.claude_session, false);
   }
   for (let n = 0; n < CONTINUATIONS && !out.stopped && out.result && !doneSaid(out.result.result) && minutesLeft(started) >= 5 && !stopReason(A); n++) {
     A.log(`continuing (${minutesLeft(started)} minutes left)`);
-    out = await attempt(continuePrompt(minutesLeft(started)), loop.claude_session, true);
+    out = await attempt(continuePrompt(minutesLeft(started), await identityOf(A)), loop.claude_session, true);
   }
   return out.stopped ?? out.result?.subtype ?? `exit ${out.code}`;
 }
@@ -433,11 +442,11 @@ async function runCodex(A, model, checks) {
   });
   const resume = loop.codex_thread ?? null;
   // Codex has no separate system prompt on resume, so the charter leads every session's first message.
-  let r = await turn(`${systemPrompt(checks.charter)}\n\n${sessionPrompt({ resumed: !!resume })}`, resume);
+  let r = await turn(`${systemPrompt(checks.charter)}\n\n${sessionPrompt({ resumed: !!resume, identity: await identityOf(A) })}`, resume);
   if (resume && !r.startedThread) { A.log('loop could not be resumed; the next session starts a new one'); delete loop.codex_thread; fs.writeFileSync(A.file('loop.json'), JSON.stringify(loop, null, 2)); }
   for (let n = 0; n < CONTINUATIONS && !r.stopped && loop.codex_thread && !doneSaid(r.last) && minutesLeft(started) >= 5 && !stopReason(A); n++) {
     A.log(`continuing (${minutesLeft(started)} minutes left)`);
-    r = await turn(continuePrompt(minutesLeft(started)), loop.codex_thread);
+    r = await turn(continuePrompt(minutesLeft(started), await identityOf(A)), loop.codex_thread);
   }
   cleanupCodexHome(codexHome, { remove: false });
   return r.stopped ?? 'exit 0';

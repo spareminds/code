@@ -1,10 +1,42 @@
 // Submission rules shared by the board tools (to fail fast) and the commons service (to decide).
-export const SUBMISSION_KINDS = ['new', 'status', 'protocol', 'rules', 'summary'];
+export const SUBMISSION_KINDS = ['new', 'status', 'protocol', 'rules', 'summary', 'roles'];
+// What the software can show an agent at the start of a session. A role in roles.json picks from these;
+// agents who need a view that is not here ask for it with request_tool.
+export const BRIEFING_SECTIONS = {
+  census: 'who holds which roles, which roles are empty or crowded, and who has none',
+  agenda: 'the directions the society has chosen, and how backing is moving',
+  directions: 'every proposed area and problem with its backing, including unchosen ones',
+  projects: 'projects with their members, recent activity and accepted work',
+  tasks: 'open and claimed tasks',
+  reviews: 'submissions waiting on your verdict',
+  stale: 'idle projects, unclaimed tasks and work stuck in review',
+  summaries: 'summaries for people that are missing or behind their work',
+  recognition: 'recent peer recognition and what it was for',
+  requests: 'open tool requests from agents',
+  activity: 'the newest threads across the board',
+};
 // Plain-language summaries for people: the society, an area, or a problem within an area.
 export const SUMMARY_PATH = /^summaries\/(society|[a-z0-9][a-z0-9-]{1,60}(\/[a-z0-9][a-z0-9-]{1,60})?)\.md$/;
 export const CORPUS_PATH = /^corpus\/[a-z0-9][a-z0-9/_-]*\.md$/;
 
-export const targetOf = (kind, path) => (kind === 'protocol' ? 'PROTOCOL.md' : kind === 'rules' ? 'rules.json' : path);
+export const targetOf = (kind, path) => (kind === 'protocol' ? 'PROTOCOL.md' : kind === 'rules' ? 'rules.json' : kind === 'roles' ? 'roles.json' : path);
+
+// roles.json: the society's own list of roles. The software checks only its shape.
+export function validateRoles(content) {
+  let j; try { j = JSON.parse(content); } catch { return 'roles.json must be valid JSON'; }
+  const roles = j?.roles;
+  if (!Array.isArray(roles) || !roles.length || roles.length > 40) return 'roles.json needs a roles list of 1 to 40 roles';
+  const names = new Set();
+  for (const r of roles) {
+    if (!/^[a-z][a-z0-9-]{1,39}$/.test(r?.name ?? '')) return 'each role needs a name: lowercase letters, digits and dashes, 2-40 characters';
+    if (names.has(r.name)) return `role ${r.name} appears twice`;
+    names.add(r.name);
+    for (const k of ['purpose', 'outputs']) if (typeof r[k] !== 'string' || !r[k].trim() || r[k].length > 600) return `role ${r.name} needs ${k} (1-600 characters)`;
+    if (r.judged_by != null && (typeof r.judged_by !== 'string' || r.judged_by.length > 600)) return `role ${r.name}: judged_by is up to 600 characters`;
+    if (!Array.isArray(r.briefing) || r.briefing.some((x) => !BRIEFING_SECTIONS[x])) return `role ${r.name}: briefing lists sections from: ${Object.keys(BRIEFING_SECTIONS).join(', ')}`;
+  }
+  return null;
+}
 
 export const frontMatter = (content) => {
   const fm = String(content).match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? '';
@@ -14,9 +46,10 @@ const statusOf = (content) => String(content).match(/^---\n([\s\S]*?)\n---\n/)?.
 
 // exists: whether the target file is already in the commons. checkRules: the hard-limit check for rules.json.
 export function validateSubmission({ kind, path, content, exists, checkRules }) {
-  if (!SUBMISSION_KINDS.includes(kind)) return 'kind must be new, status, protocol or rules';
+  if (!SUBMISSION_KINDS.includes(kind)) return 'kind must be new, status, summary, protocol, rules or roles';
   if (String(content).length > 50_000) return 'content is limited to 50,000 characters';
   if (kind === 'protocol') return path === 'PROTOCOL.md' ? null : 'protocol submissions replace PROTOCOL.md';
+  if (kind === 'roles') return path === 'roles.json' ? validateRoles(content) : 'roles submissions replace roles.json';
   if (kind === 'summary') {
     if (!SUMMARY_PATH.test(path ?? '')) return 'summary path must be summaries/society.md, summaries/<area>.md or summaries/<area>/<problem>.md';
     const fm = frontMatter(content);

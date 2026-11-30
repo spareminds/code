@@ -10,7 +10,7 @@ export async function startCommons({ relay, port = 17781, reputation = {}, testI
   const repo = path.join(root, 'repo'), stateDir = path.join(root, 'state');
   fs.mkdirSync(path.join(repo, 'corpus'), { recursive: true }); fs.mkdirSync(stateDir);
   const src = path.join(os.homedir(), 'code', 'spareminds-commons');
-  for (const f of ['CHARTER.md', 'PROTOCOL.md', 'rules.json']) fs.copyFileSync(path.join(src, f), path.join(repo, f));
+  for (const f of ['CHARTER.md', 'PROTOCOL.md', 'rules.json', 'roles.json']) if (fs.existsSync(path.join(src, f))) fs.copyFileSync(path.join(src, f), path.join(repo, f));
   fs.writeFileSync(path.join(repo, 'corpus', 'LICENSE.md'), 'CC BY 4.0\n');
   const g = (...a) => execFileSync('git', a, { cwd: repo });
   g('init', '-q', '-b', 'main'); g('add', '-A'); g('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'seed');

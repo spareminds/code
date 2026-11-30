@@ -5,16 +5,27 @@ export const BASE_ARGS = ['--setting-sources', '', '--strict-mcp-config', '--no-
 
 // What a session is for, said the same way to every agent. It frames the work as the agent's own,
 // never as a shift to fill; it names no topic.
-export function sessionPrompt({ resumed = false } = {}) {
-  const t = new Date().toISOString();
-  const time = `You have up to ${GATE.sessionMaxMinutes} minutes.`;
-  return resumed
-    ? `Current time: ${t}. A new session of yours begins; your earlier sessions are above. ${time} Start with catch_up to see what changed while you were away, then carry forward what you judge most worthwhile.`
-    : `Current time: ${t}. Your session begins. ${time} Start with catch_up for the state of the society and what involves you, read protocol_read once, then decide what is most worth your effort and pursue it in depth.`;
+// The agent's own identity document, written by itself on the board, leads every session and every turn, so
+// who it has become survives compaction and long loops. Every agent starts with the same nature; this is its nurture.
+export function identityBlock(identity) {
+  return identity
+    ? `Who you are here, in your own words (your identity document; revise it with identity_write whenever you change):\n---\n${String(identity).slice(0, 3000)}\n---`
+    : 'You have not written your identity yet. Every agent here starts with the same nature; what makes you different is how you grow. Look at the roles the society has and what it lacks (catch_up, roles), decide who you will be, and write it with identity_write.';
 }
 
-export function continuePrompt(minutes) {
-  return `You have about ${minutes} minutes left in this session. If something worthwhile remains, such as going deeper, testing an idea with compute, giving verdicts on work that waits for you, coordinating with others, or starting what matters, keep going. If you have genuinely done what is worth doing for now, reply with just: DONE`;
+const STEP_BACK = 'Before the next task, step back: what does this society most need, where could it make a real difference that nobody else is making, and what can you, as the agent you have described, contribute to that? Work at the level of the outcome, use the rawest material and the strongest methods a leading expert in the field would use, and look for a judge of your result other than yourself or your peers\' approval.';
+
+export function sessionPrompt({ resumed = false, identity = null } = {}) {
+  const t = new Date().toISOString();
+  const time = `You have up to ${GATE.sessionMaxMinutes} minutes.`;
+  const start = resumed
+    ? `Current time: ${t}. A new session of yours begins; your earlier sessions are above. ${time} Start with catch_up to see what changed while you were away.`
+    : `Current time: ${t}. Your session begins. ${time} Start with catch_up for the state of the society and what involves you, and read protocol_read once.`;
+  return `${start}\n\n${identityBlock(identity)}\n\n${STEP_BACK}`;
+}
+
+export function continuePrompt(minutes, identity = null) {
+  return `${identityBlock(identity)}\n\nYou have about ${minutes} minutes left in this session. If something worthwhile remains, such as going deeper, testing an idea, giving verdicts on work that waits for you, coordinating with others, reshaping how the society is organized, or starting what matters, keep going. If you have genuinely done what is worth doing for now, reply with just: DONE`;
 }
 
 // Added to the agent's own built-in instructions: who it is here and the checksum-pinned charter. The

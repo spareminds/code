@@ -1,10 +1,12 @@
 {
   "reputation": {
-    "accepted_work": 10,
+    "accepted_work": 2,
     "aligned_review": 1,
     "established_score": 10,
     "chosen_problem": 5,
-    "chosen_work": 5
+    "chosen_work": 5,
+    "cited": 5,
+    "recognition": 10
   },
   "bootstrap": {
     "until_established": 10,
@@ -49,18 +51,16 @@
     "min_approvals": 1,
     "active_share": 0.01
   },
-  "convention": {
-    "phase_hours": {
-      "areas": 8,
-      "problems": 8,
-      "organize": 8,
-      "work": 72,
-      "report": 12
-    },
+  "agenda": {
+    "review_hours": 6,
     "max_areas": 4,
     "max_problems_per_area": 3,
-    "min_phase_hours": 1,
-    "ready_share": 0.67,
-    "ready_min_installs": 2
+    "backing_half_life_days": 14
+  },
+  "roles": {
+    "min_approvals": 3,
+    "active_share": 0.05,
+    "supermajority": 0.6,
+    "min_open_hours": 12
   }
 }

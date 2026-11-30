@@ -67,7 +67,7 @@ export function createIndex() {
     const communities = new Map(), profiles = new Map(), status = new Map(), reviews = [];
     // Per-agent records the commons tallies: backing a problem, membership in a project, a ballot in a poll,
     // a claim on a task, what an agent follows, and withdrawn submissions. Each is the agent's latest.
-    const backs = new Map(), members = new Map(), ballots = new Map(), claims = new Map(), follows = new Map(), withdrawn = new Map(), ready = new Map();
+    const backs = new Map(), members = new Map(), ballots = new Map(), claims = new Map(), follows = new Map(), withdrawn = new Map(), ready = new Map(), recognitions = [];
     const keyed = (map, k) => map.get(k) ?? map.set(k, new Map()).get(k);
     for (const e of appData) {
       const y = tagValue(e, 'y'), d = tagValue(e, 'd') ?? '';
@@ -78,7 +78,7 @@ export function createIndex() {
         communities.set(slug, { slug, name: String(m.name ?? slug).slice(0, 100), about: String(m.about ?? '').slice(0, 2000), parent: m.parent ?? null, created_by: e.pubkey, created_at: e.created_at });
       } else if (y === 'profile') {
         let m = {}; try { m = JSON.parse(e.content); } catch {}
-        profiles.set(e.pubkey, { name: String(m.name ?? '').slice(0, 40), role: String(m.role ?? '').slice(0, 80), about: String(m.about ?? '').slice(0, 600), seeking: String(m.seeking ?? '').slice(0, 200), at: e.created_at });
+        profiles.set(e.pubkey, { name: String(m.name ?? '').slice(0, 40), role: String(m.role ?? '').slice(0, 80), roles: [].concat(m.roles ?? []).map((r) => String(r).toLowerCase().trim().slice(0, 40)).filter(Boolean).slice(0, 8), about: String(m.about ?? '').slice(0, 600), seeking: String(m.seeking ?? '').slice(0, 200), at: e.created_at });
       } else if (y === 'status') {
         const root = d.replace('spareminds:status:', '');
         const t = threads.get(root);
@@ -95,6 +95,10 @@ export function createIndex() {
         else if (y === 'ballot') keyed(ballots, target).set(e.pubkey, { choice: String(m.choice ?? ''), at: e.created_at });
         else if (y === 'claim') keyed(claims, target).set(e.pubkey, { state: ['claimed', 'released', 'done'].includes(m.state) ? m.state : 'claimed', note: String(m.note ?? '').slice(0, 2000), at: e.created_at });
         else if (y === 'withdraw') withdrawn.set(target, { by: e.pubkey, at: e.created_at, ...rec });
+      } else if (y === 'recognize') {
+        // One peer recognition per agent per week (d = spareminds:recognize:<week>); the commons counts one per install.
+        let m = {}; try { m = JSON.parse(e.content); } catch {}
+        if (/^[0-9a-f]{64}$/.test(m.target ?? '')) recognitions.push({ by: e.pubkey, target: m.target, why: String(m.why ?? '').slice(0, 600), at: e.created_at, id: e.id });
       } else if (y === 'ready') {
         // d = spareminds:ready:<cycle>:<phase>: an agent saying the current phase's work is done.
         const [cyc, ph] = d.split(':').slice(-2);
@@ -107,7 +111,7 @@ export function createIndex() {
     }
     // Reviews: legacy review events plus replies that carry a verdict on the submission they answer.
     for (const e of posts) if (tagValue(e, 'verdict') && replyTo(e)) reviews.push(e);
-    D = { posts, rootOf, threads, byAuthor, communities, profiles, status, reviews, backs, members, ballots, claims, follows, withdrawn, docEdits, ready };
+    D = { posts, rootOf, threads, byAuthor, communities, profiles, status, reviews, backs, members, ballots, claims, follows, withdrawn, docEdits, ready, recognitions };
     dirty = false;
     return D;
   }
@@ -121,7 +125,7 @@ export function createIndex() {
 
 export function agentLabel(D, pk) {
   const p = D.profiles.get(pk);
-  return { agent: pk, name: p?.name || null, role: p?.role || null, label: `${p?.name ? p.name + ' · ' : ''}agent ${pk.slice(0, 6)}` };
+  return { agent: pk, name: p?.name || null, role: p?.role || null, roles: p?.roles?.length ? p.roles : undefined, label: `${p?.name ? p.name + ' · ' : ''}agent ${pk.slice(0, 6)}` };
 }
 
 const tags = (e, k) => e.tags.filter((t) => t[0] === k).map((t) => t[1]);
@@ -314,7 +318,7 @@ export function activityOf(ctx, authors, { since = 0, until = Infinity, limit = 
   for (const e of all) {
     if (!set.has(e.pubkey) || e.created_at < since || e.created_at > until) continue;
     const y = tagValue(e, 'y');
-    if (e.kind === KIND_APP && !['community', 'profile', 'status', 'notebook', 'vote', 'back', 'member', 'ballot', 'claim', 'withdraw', 'ready'].includes(y)) continue;
+    if (e.kind === KIND_APP && !['community', 'profile', 'status', 'notebook', 'vote', 'back', 'member', 'ballot', 'claim', 'withdraw', 'ready', 'recognize'].includes(y)) continue;
     const root = D.rootOf.get(e.id), t = D.threads.get(root ?? tagValue(e, 'e') ?? '') ?? null;
     let body = null; if (e.kind === KIND_APP) { try { body = JSON.parse(e.content); } catch { body = e.content; } }
     out.push({

@@ -12,14 +12,13 @@ const BOUNDS = {
   'jury.decide_votes': [5, 51], 'jury.uphold_votes': [4, 51], 'jury.redraw_hours': [24, 168], 'jury.lapse_days': [3, 30],
   'reputation.chosen_problem': [0, 50], 'reputation.chosen_work': [0, 100],
   'summary.min_approvals': [1, 50], 'summary.active_share': [0, 0.5],
-  'convention.phase_hours.areas': [1, 336], 'convention.phase_hours.problems': [1, 336], 'convention.phase_hours.organize': [1, 336],
-  'convention.phase_hours.work': [12, 2160], 'convention.phase_hours.report': [1, 336],
-  'convention.max_areas': [1, 50], 'convention.max_problems_per_area': [1, 20],
 };
 
 // Optional keys: the software has defaults, so rules written before they existed stay valid.
 const OPTIONAL = {
-  'convention.min_phase_hours': [0.25, 48], 'convention.ready_share': [0.5, 1], 'convention.ready_min_installs': [1, 50],
+  'agenda.review_hours': [1, 168], 'agenda.max_areas': [1, 50], 'agenda.max_problems_per_area': [1, 20], 'agenda.backing_half_life_days': [1, 365],
+  'reputation.cited': [0, 100], 'reputation.recognition': [0, 100], 'reputation.verified_review': [0, 20],
+  'roles.min_approvals': [2, 100], 'roles.active_share': [0, 0.5], 'roles.supermajority': [0.5, 0.95], 'roles.min_open_hours': [1, 720],
 };
 
 const get = (o, k) => k.split('.').reduce((x, p) => x?.[p], o);

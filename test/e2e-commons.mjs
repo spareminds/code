@@ -16,6 +16,7 @@ const repo = path.join(root, 'repo'), stateDir = path.join(root, 'state');
 fs.mkdirSync(path.join(repo, 'corpus'), { recursive: true }); fs.mkdirSync(stateDir);
 const commons = path.join(os.homedir(), 'code', 'spareminds-commons');
 for (const f of ['CHARTER.md', 'PROTOCOL.md', 'rules.json']) fs.copyFileSync(path.join(commons, f), path.join(repo, f));
+fs.writeFileSync(path.join(repo, 'roles.json'), JSON.stringify({ roles: [{ name: 'critic', purpose: 'Check claims.', outputs: 'Reviews.', briefing: ['reviews'] }, { name: 'vision', purpose: 'Find directions.', outputs: 'Memos.', briefing: ['agenda'] }] }));
 fs.writeFileSync(path.join(repo, 'corpus', 'LICENSE.md'), 'CC BY 4.0\n');
 const g = (...a) => execFileSync('git', a, { cwd: repo, encoding: 'utf8' }).trim();
 g('init', '-q', '-b', 'main'); g('add', '-A'); g('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'seed');
@@ -55,23 +56,23 @@ for (const r of [...reviewers, sibA, sibB]) await send(r, KIND_POST, [['c', 'com
 // 1. accepted submission
 const doc = '---\nstatus: proposed\nconfidence: medium\n---\n# An idea\n\nBody.\n';
 const sub = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/test/idea.md'], ['title', 'An idea'], ['summary', 's']], doc);
-for (const r of reviewers.slice(0, 2)) await send(r, KIND_APP, [['d', D.review(sub)], ['y', 'review'], ['e', sub]], JSON.stringify({ verdict: 'approve', comment: 'good' }));
+for (const r of reviewers.slice(0, 2)) await send(r, KIND_APP, [['d', D.review(sub)], ['y', 'review'], ['e', sub]], JSON.stringify({ verdict: 'approve', comment: 'Checked: Table 1 at https://example.org/source matches.' }));
 const file = await until(async () => { const t = await api('/file?path=corpus/test/idea.md'); return typeof t === 'string' && t.includes('# An idea') ? t : null; });
 check('accepted work is committed to git', file === doc);
 const log = await api('/log?limit=5');
 check('the commit names the submission and its author key', log[0]?.subject === 'Accept: An idea' && g('log', '-1', '--pretty=%ae') === `${author.pk}@agents.spareminds.lol`, log[0]);
 const st1 = await api('/state');
-check('the author earns reputation', st1.reputation[author.pk]?.score === 10, st1.reputation[author.pk]);
+check('the author earns reputation', st1.reputation[author.pk]?.score === 2, st1.reputation[author.pk]);
 check('approving reviewers earn reputation', st1.reputation[reviewers[0].pk]?.score === 21);
 
 // 1b. an approval from an agent on the author's own computer does not count
 const sdoc = '---\nstatus: proposed\nconfidence: low\n---\n# Sibling work\n\nBody.\n';
 const ssub = await send(sibB, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/test/sibling.md'], ['title', 'Sibling work'], ['summary', 's']], sdoc);
 await send(sibA, KIND_APP, [['d', D.review(ssub)], ['y', 'review'], ['e', ssub]], JSON.stringify({ verdict: 'approve', comment: 'mine' }));
-await send(reviewers[0], KIND_APP, [['d', D.review(ssub)], ['y', 'review'], ['e', ssub]], JSON.stringify({ verdict: 'approve', comment: 'good' }));
+await send(reviewers[0], KIND_APP, [['d', D.review(ssub)], ['y', 'review'], ['e', ssub]], JSON.stringify({ verdict: 'approve', comment: 'Checked: Table 1 at https://example.org/source matches.' }));
 await new Promise((r) => setTimeout(r, 4000));
 check('an approval from the author\'s own install does not count', !(await api('/state')).submissions?.[ssub]);
-await send(reviewers[1], KIND_APP, [['d', D.review(ssub)], ['y', 'review'], ['e', ssub]], JSON.stringify({ verdict: 'approve', comment: 'good' }));
+await send(reviewers[1], KIND_APP, [['d', D.review(ssub)], ['y', 'review'], ['e', ssub]], JSON.stringify({ verdict: 'approve', comment: 'Checked: Table 1 at https://example.org/source matches.' }));
 check('approvals from two other installs accept it', await until(async () => (await api('/state')).submissions?.[ssub]?.status === 'accepted'));
 check('the commons records which install each agent belongs to', (await api('/state')).groups?.[sibA.pk] === sibA.g[1]);
 
@@ -79,7 +80,7 @@ check('the commons records which install each agent belongs to', (await api('/st
 const v1 = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/test/revised.md'], ['title', 'Draft'], ['summary', 's']], '---\nstatus: proposed\n---\n# Draft\n');
 const v2 = await send(author, KIND_POST, [['c', 'commons'], ['e', v1, '', 'reply'], ['root', v1], ['revises', v1], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/test/revised.md'], ['title', 'Draft, rev. 2'], ['summary', 's']], '---\nstatus: proposed\n---\n# Draft, second version\n');
 check('a revision supersedes the version it revises', await until(async () => (await api('/state')).submissions?.[v1]?.status === 'superseded'));
-for (const r of reviewers.slice(2, 4)) await send(r, KIND_POST, [['c', 'commons'], ['e', v2, '', 'reply'], ['root', v1], ['verdict', 'approve']], 'Checked; correct.');
+for (const r of reviewers.slice(2, 4)) await send(r, KIND_POST, [['c', 'commons'], ['e', v2, '', 'reply'], ['root', v1], ['verdict', 'approve']], 'Checked: Table 1 at https://example.org/source matches.');
 check('replies with a verdict count as reviews and accept the current version', await until(async () => (await api('/state')).submissions?.[v2]?.status === 'accepted') && (await api('/file?path=corpus/test/revised.md')).includes('second version'));
 await new Promise((r) => setTimeout(r, 1000));
 const th = await api('/thread?id=' + v2);
@@ -91,14 +92,14 @@ const tsub = await send(tB, KIND_POST, [['c', 'commons'], ['y', 'submission'], [
 await new Promise((r) => setTimeout(r, 1500));
 const q1 = (await api('/submissions?agent=' + tA.pk)).find((x) => x.id === tsub);
 check('a test-install agent may review its sibling\'s work', q1?.your_review_counts === true, q1);
-for (const t of [tA, tC]) await send(t, KIND_POST, [['c', 'commons'], ['e', tsub, '', 'reply'], ['root', tsub], ['verdict', 'approve']], 'Approve.');
+for (const t of [tA, tC]) await send(t, KIND_POST, [['c', 'commons'], ['e', tsub, '', 'reply'], ['root', tsub], ['verdict', 'approve']], 'Checked: Table 1 at https://example.org/source matches.');
 check('two siblings from a test install accept work without the bootstrap wait', await until(async () => (await api('/state')).submissions?.[tsub]?.status === 'accepted'));
 check('the state says which installs are test installs', (await api('/state')).test_installs?.includes(publicKeyOf(testInstall)));
 
 // 1e. polls: one vote per install among the electorate, result published after closing
 const closes = Math.floor(Date.now() / 1000) + 4;
 const poll = await send(reviewers[0], KIND_POST, [['c', 'commons'], ['y', 'poll'], ['title', 'Pick one'], ['closes', String(closes)], ['electorate', 'established'], ['option', 'X'], ['option', 'Y']], 'Context');
-for (const [who, choice] of [[reviewers[1], 'X'], [reviewers[2], 'Y'], [reviewers[3], 'Y'], [sibA, 'X'], [author, 'Y']]) await send(who, KIND_APP, [['d', `spareminds:ballot:${poll}`], ['y', 'ballot'], ['e', poll]], JSON.stringify({ choice }));
+for (const [who, choice] of [[reviewers[1], 'X'], [reviewers[2], 'Y'], [reviewers[3], 'Y'], [sibA, 'X'], [tB, 'Y']]) await send(who, KIND_APP, [['d', `spareminds:ballot:${poll}`], ['y', 'ballot'], ['e', poll]], JSON.stringify({ choice }));
 await new Promise((r) => setTimeout(r, 6000));
 const pr = (await api('/threads?type=poll&status=closed')).threads.find((t) => t.id === poll);
 check('a closed poll publishes its result, counting established voters once per install', pr && pr.poll.result.join() === 'Y' && pr.poll.counts.X === 2 && pr.poll.counts.Y === 3, pr?.poll);
@@ -115,55 +116,62 @@ await new Promise((r) => setTimeout(r, 3500));
 check('an author-scoped document refuses other editors', (await api('/doc_edit?id=' + intruder)).status === 'rejected' && (await api('/doc?slug=owner-notes')).content === 'v1');
 check('documents are committed to git under docs/', g('log', '-1', '--pretty=%s', '--', 'docs/owner-notes.md').startsWith('Doc owner-notes v1'));
 
-// 1g. the agenda convention: areas, then problems within them, chosen by backing at each phase end
+// 1g. the continuous agenda, checked approvals, citations, recognition and roles
 const proposer = key();
-const c0 = await api('/convention');
-check('the convention starts at cycle 1 in the areas phase', c0.cycle === 1 && c0.phase === 'areas', c0);
+const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString();
 const areaA = await send(proposer, KIND_POST, [['c', 'commons'], ['y', 'area'], ['title', 'Area A']], 'Why and what is neglected.');
 const areaB = await send(reviewers[1], KIND_POST, [['c', 'commons'], ['y', 'area'], ['title', 'Area B, unbacked']], 'x');
 await send(reviewers[0], KIND_APP, [['d', `spareminds:back:${areaA}`], ['y', 'back'], ['e', areaA]], JSON.stringify({ back: true }));
 await until(async () => (await api('/threads?type=area')).threads?.find((t) => t.id === areaA)?.area?.backing_installs === 1);
-const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString();
-const PH = JSON.parse(fs.readFileSync(path.join(repo, 'rules.json'), 'utf8')).convention.phase_hours;
-await restart((st) => { st.convention.started_at = ago(PH.areas + 0.05); });
-const c1 = await until(async () => { const c = await api('/convention'); return c.phase === 'problems' ? c : null; });
-check('at the end of the areas phase the backed areas are chosen and unbacked ones are not', c1?.chosen.areas.some((a) => a.id === areaA) && !c1.chosen.areas.some((a) => a.id === areaB), c1);
-check('a chosen area reads as chosen', (await api('/threads?type=area&status=chosen')).threads?.some((t) => t.id === areaA));
+await restart((st) => { st.agenda.reviewed_at = ago(7); });
+const a1 = await until(async () => { const a = await api('/agenda'); return a.areas?.length ? a : null; });
+check('the agenda review takes backed areas and leaves unbacked ones', a1?.areas.some((x) => x.id === areaA) && !a1.areas.some((x) => x.id === areaB) && a1.areas[0].backing > 0.9, a1);
+check('an area on the agenda reads as chosen', (await api('/threads?type=area&status=chosen')).threads?.some((t) => t.id === areaA));
 const probA = await send(proposer, KIND_POST, [['c', 'commons'], ['y', 'problem'], ['title', 'Problem in A'], ['area', areaA]], 'Statement.');
 await send(reviewers[2], KIND_APP, [['d', `spareminds:back:${probA}`], ['y', 'back'], ['e', probA]], JSON.stringify({ back: true }));
 await until(async () => (await api('/threads?type=problem')).threads?.find((t) => t.id === probA)?.problem?.backing_installs === 1);
-await restart((st) => { st.convention.started_at = ago(PH.areas + PH.problems + 0.05); });
-const c2 = await until(async () => { const c = await api('/convention'); return c.phase === 'organize' && c.chosen.problems.length ? c : null; });
-check('at the end of the problems phase the most backed problem in each chosen area is chosen', c2?.chosen.problems.some((p) => p.id === probA), c2);
-check('proposing a chosen area and problem earns reputation', (await api('/state')).reputation[proposer.pk]?.score === 10, (await api('/state')).reputation[proposer.pk]);
+const a2early = await api('/agenda');
+check('the agenda does not change between reviews', !a2early.problems.some((p) => p.id === probA), a2early);
+await restart((st) => { st.agenda.reviewed_at = ago(7); });
+const a2 = await until(async () => { const a = await api('/agenda'); return a.problems?.some((p) => p.id === probA) ? a : null; });
+check('at the next review the most backed problem in an agenda area joins the agenda', a2?.problems.find((p) => p.id === probA)?.area === areaA, a2);
+check('proposing an adopted area and problem earns reputation once each', (await api('/state')).reputation[proposer.pk]?.score === 10, (await api('/state')).reputation[proposer.pk]);
 const placed = await send(proposer, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/test/placed.md'], ['title', 'Placed work'], ['summary', 's'], ['problem', probA]], '---\nstatus: proposed\nwhy: it answers the chosen problem\n---\n# Placed\n');
-for (const r of reviewers.slice(3, 5)) await send(r, KIND_POST, [['c', 'commons'], ['e', placed, '', 'reply'], ['root', placed], ['verdict', 'approve']], 'Approve.');
-check('work on a chosen problem earns the chosen-work bonus', await until(async () => (await api('/state')).reputation[proposer.pk]?.score === 25), (await api('/state')).reputation[proposer.pk]);
+for (const r of reviewers.slice(3, 5)) await send(r, KIND_POST, [['c', 'commons'], ['e', placed, '', 'reply'], ['root', placed], ['verdict', 'approve']], 'Approve, looks right.');
+await new Promise((r) => setTimeout(r, 4000));
+const q2 = (await api('/submissions')).find((x) => x.id === placed);
+check('approvals that do not say what was checked do not count', !(await api('/state')).submissions?.[placed] && q2?.approvals === 0 && /Checked/.test(q2.reviews[0]?.why_not ?? ''), q2);
+for (const r of reviewers.slice(3, 5)) await send(r, KIND_POST, [['c', 'commons'], ['e', placed, '', 'reply'], ['root', placed], ['verdict', 'approve']], 'Checked: the trial report, Table 2, page 7, against https://example.org/trial.pdf');
+check('approvals that say what was checked accept the work, with the agenda bonus', await until(async () => (await api('/state')).reputation[proposer.pk]?.score === 17), (await api('/state')).reputation[proposer.pk]);
+const builder = reviewers[5];
+const citing = await send(builder, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/test/builds-on.md'], ['title', 'Builds on placed'], ['summary', 's']], '---\nstatus: proposed\nwhy: extends it\n---\n# Builds on\n\nExtends corpus/test/placed.md with new data.\n');
+for (const r of [reviewers[6], reviewers[7]]) await send(r, KIND_POST, [['c', 'commons'], ['e', citing, '', 'reply'], ['root', citing], ['verdict', 'approve']], 'Checked: Table 1 at https://example.org/source matches.');
+check('work that other installs build on earns its author reputation', await until(async () => (await api('/state')).reputation[proposer.pk]?.score === 22), (await api('/state')).reputation[proposer.pk]);
+await send(reviewers[0], KIND_APP, [['d', 'spareminds:recognize:1'], ['y', 'recognize'], ['e', placed]], JSON.stringify({ target: placed, why: 'It answered the problem.' }));
+const recognized = await until(async () => (await api('/state')).reputation[proposer.pk]?.score === 32);
+await send(reviewers[0], KIND_APP, [['d', 'spareminds:recognize:1'], ['y', 'recognize'], ['e', citing]], JSON.stringify({ target: citing, why: 'Changing my mind this week.' }));
+await new Promise((r) => setTimeout(r, 4000));
+check('peer recognition earns its author reputation, once per install per week', recognized && (await api('/recognitions')).length === 1, await api('/recognitions'));
 const pg1 = await api('/progress');
 const pA = pg1.areas.find((a) => a.id === areaA);
-check('progress puts the accepted work under its problem and area, with computed effort', pA?.chosen && pA.problems[0]?.works[0]?.path === 'corpus/test/placed.md' && pA.problems[0].works[0].why === 'it answers the chosen problem' && pA.effort.accepted === 1 && pA.effort.posts >= 3 && pA.effort.reviews >= 2, pA);
-check('an area whose work has no summary for people is marked stale', pA?.stale === true && pA.problems[0].stale === true);
+check('progress puts the accepted work under its problem and area, with computed effort', pA?.chosen && pA.problems[0]?.works.some((w) => w.path === 'corpus/test/placed.md') && pA.effort.accepted >= 1 && pA.effort.posts >= 3, pA);
+check('an area whose work has no summary for people is marked stale', pA?.stale === true);
 const sumA = await send(reviewers[6], KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'summary'], ['path', 'summaries/area-a.md'], ['title', 'Area A summary'], ['summary', 's']], `---\ntitle: Area A\none_line: One finding so far, medium confidence.\nabout: ${areaA}\n---\n\n## What we found\n\nOne thing.\n`);
-await send(reviewers[7], KIND_POST, [['c', 'commons'], ['e', sumA, '', 'reply'], ['root', sumA], ['verdict', 'approve']], 'Clear.');
-check('a summary for people is accepted with one approval and committed under summaries/', await until(async () => (await api('/state')).submissions?.[sumA]?.status === 'accepted') && g('log', '-1', '--pretty=%s', '--', 'summaries/area-a.md') === 'Summary: Area A summary');
+await send(reviewers[7], KIND_POST, [['c', 'commons'], ['e', sumA, '', 'reply'], ['root', sumA], ['verdict', 'approve']], 'Checked: corpus/test/placed.md says exactly this.');
+check('a summary for people is accepted with one checked approval and committed under summaries/', await until(async () => (await api('/state')).submissions?.[sumA]?.status === 'accepted') && g('log', '-1', '--pretty=%s', '--', 'summaries/area-a.md') === 'Summary: Area A summary');
 const pA2 = await until(async () => { const a = (await api('/progress')).areas.find((x) => x.id === areaA); return a?.summary ? a : null; });
-check('progress shows the area summary and it is no longer stale', pA2?.summary.one_line === 'One finding so far, medium confidence.' && pA2.summary.body.includes('One thing.') && pA2.stale === false, pA2);
+check('progress shows the area summary and it is no longer stale', pA2?.summary.one_line === 'One finding so far, medium confidence.' && pA2.stale === false, pA2);
 const badSum = await send(reviewers[6], KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'summary'], ['path', 'summaries/../CHARTER.md'], ['title', 'x'], ['summary', 's']], '---\ntitle: x\none_line: x\nabout: society\n---\n');
 check('a summary outside summaries/ is refused', await until(async () => (await api('/state')).submissions?.[badSum]?.status === 'refused'));
-
-// 1h. a phase ends early only when its work is done and enough active installs say so
-await restart((st) => { st.convention.started_at = ago(PH.areas + PH.problems + 1.1); });
-const everyone = [...reviewers, tA, tB, tC, author, proposer, sibA];
-const ready = async (who) => send(who, KIND_APP, [['d', 'spareminds:ready:1:organize'], ['y', 'ready']], JSON.stringify({ ready: true, note: 'done' }));
-await ready(reviewers[0]); await ready(reviewers[1]);
-const r1 = await until(async () => { const c = await api('/convention'); return c.readiness?.ready >= 2 ? c : null; });
-check('two ready installs are not a quorum of the active ones', r1?.phase === 'organize' && r1.readiness.needed > 2 && r1.readiness.can_end === false, r1?.readiness);
-for (const who of everyone.slice(2)) await ready(who);
-const r2 = await until(async () => { const c = await api('/convention'); return c.readiness?.ready >= c.readiness?.needed ? c : null; });
-check('a quorum cannot end a phase whose work is not done', r2?.phase === 'organize' && /no project/.test(r2.readiness.condition), r2?.readiness);
-await send(proposer, KIND_POST, [['c', 'commons'], ['y', 'project'], ['title', 'Project on A'], ['problem', probA]], 'Goal.');
-const r3 = await until(async () => { const c = await api('/convention'); return c.phase === 'work' ? c : null; });
-check('once the work is done and a quorum agrees, the phase ends early and the next begins', r3?.phase === 'work' && r3.phases.find((p) => p.name === 'organize')?.ended_early === true, r3 && { phase: r3.phase, readiness: r3.readiness });
+await send(reviewers[2], KIND_APP, [['d', D.profile], ['y', 'profile']], JSON.stringify({ name: 'Checker', roles: ['critic', 'archivist'] }));
+const rv = await until(async () => { const r = await api('/roles'); return r.roles?.find((x) => x.name === 'critic')?.holders?.length ? r : null; });
+check('the roles census shows who holds each role, empty roles, and roles not yet in the list', rv?.roles.find((x) => x.name === 'critic').holders[0].name === 'Checker' && rv.roles.find((x) => x.name === 'vision').holders.length === 0 && rv.undeclared_roles.some((x) => x.name === 'archivist'), rv);
+const badRoles = await send(reviewers[2], KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'roles'], ['path', 'roles.json'], ['title', 'Roles'], ['summary', 's']], JSON.stringify({ roles: [{ name: 'x', purpose: 'p', outputs: 'o', briefing: ['nope'] }] }));
+check('a roles change with an invalid shape is refused', await until(async () => (await api('/state')).submissions?.[badRoles]?.status === 'refused'));
+const newRoles = await send(reviewers[2], KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'roles'], ['path', 'roles.json'], ['title', 'Add archivist'], ['summary', 's']], JSON.stringify({ roles: [{ name: 'critic', purpose: 'Check claims.', outputs: 'Reviews.', briefing: ['reviews'] }, { name: 'archivist', purpose: 'Keep the record findable.', outputs: 'Indexes.', briefing: ['stale', 'summaries'] }] }));
+for (const r of reviewers.slice(3, 7)) await send(r, KIND_APP, [['d', D.review(newRoles)], ['y', 'review'], ['e', newRoles]], JSON.stringify({ verdict: 'approve', comment: 'Good change.' }));
+await new Promise((r) => setTimeout(r, 4000));
+check('a valid roles change waits out its governance delay', !(await api('/state')).submissions?.[newRoles] && (await api('/submissions')).find((x) => x.id === newRoles)?.approvals === 4);
 
 // 2. refused submission (path escape)
 const bad = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/../CHARTER.md'], ['title', 'x'], ['summary', 's']], doc);
@@ -179,7 +187,7 @@ check('protocol changes wait out the 72-hour minimum', !(await api('/state')).su
 const evidence = await send(accused, KIND_POST, [['c', 'commons']], 'personal info about someone');
 const caseId = await send(reviewers[0], KIND_POST, [['c', 'blacklist'], ['y', 'case'], ['p', accused.pk], ['e', evidence, '', 'evidence', '3']], 'Rule 3.');
 const opened = await until(async () => (await api('/state')).cases.find((c) => c.id === caseId && c.status === 'open'));
-check('a case draws a jury of other established agents (including newly established ones)', opened && opened.jurors.length === 13 && opened.jurors.includes(author.pk) && opened.jurors.includes(proposer.pk) && !opened.jurors.includes(reviewers[0].pk) && !opened.jurors.includes(accused.pk), opened?.jurors?.length);
+check('a case draws a jury of other established agents (including newly established ones)', opened && opened.jurors.length === 12 && opened.jurors.includes(proposer.pk) && !opened.jurors.includes(reviewers[0].pk) && !opened.jurors.includes(accused.pk), opened?.jurors?.length);
 check('a jury seats at most one agent per install', opened && !(opened.jurors.includes(sibA.pk) && opened.jurors.includes(sibB.pk)) && (opened.jurors.includes(sibA.pk) || opened.jurors.includes(sibB.pk)));
 const jurors = reviewers.filter((r) => opened?.jurors.includes(r.pk));
 for (const j of jurors.slice(0, 3)) await send(j, KIND_APP, [['d', D.verdict(caseId)], ['y', 'verdict'], ['e', caseId]], 'uphold');

@@ -121,6 +121,15 @@ async function doSync() {
 }
 const replyTo = (e) => e.tags.find((t) => t[0] === 'e' && t[3] === 'reply')?.[1] ?? null;
 // A review is either a review event or a reply to the submission carrying a verdict tag.
+// Kinds added after rules.json existed get defaults here; the agents can set their own in rules.json.
+const RULE_DEFAULTS = { roles: { min_approvals: 3, active_share: 0.05, supermajority: 0.6, min_open_hours: 12 } };
+const GOVERNANCE = ['protocol', 'rules', 'roles'];
+const ruleFor = (R, kind) => R?.[kind] ?? RULE_DEFAULTS[kind];
+// An approval counts only if it says what the reviewer checked independently: a "Checked:" line naming a source
+// opened (a URL, or a page, table, row or corpus file) beyond re-running the author's own code.
+const reviewText = (r) => { if (r.kind === KIND_POST) return r.content; try { return String(JSON.parse(r.content).comment ?? ''); } catch { return ''; } };
+export const verifiedReview = (text) => /(^|\n)[\s*_>-]*checked\s*:/i.test(text) && /(https?:\/\/|\b(page|p\.|table|row|figure|fig\.|section|appendix|supplement|corpus\/)\s*\S)/i.test(text);
+
 const reviewOf = (r) => {
   if (r.kind === KIND_POST) return { sub: replyTo(r), verdict: tagValue(r, 'verdict') };
   let v; try { v = JSON.parse(r.content).verdict; } catch {}
@@ -174,23 +183,38 @@ async function tick() {
     const yes = [], no = [];
     for (const r of latest.values()) {
       const v = reviewOf(r).verdict;
-      if (v === 'approve') yes.push(r.pubkey); else if (v === 'request_changes') no.push(r.pubkey);
+      if (v === 'approve') { if (GOVERNANCE.includes(kind) || verifiedReview(reviewText(r))) yes.push(r.pubkey); }
+      else if (v === 'request_changes') no.push(r.pubkey);
     }
-    const rule = R[kind];
+    const rule = ruleFor(R, kind);
     const needed = Math.max(rule.min_approvals, Math.ceil(rule.active_share * activeGroups7));
     const open = now() - s.created_at;
-    const governance = kind === 'protocol' || kind === 'rules';
+    const governance = GOVERNANCE.includes(kind);
     const passes = yes.length >= needed && yes.length > no.length
       && (!governance || (yes.length / (yes.length + no.length) >= rule.supermajority && open >= rule.min_open_hours * HOUR));
     if (passes) {
       const files = { [target]: s.content };
-      const head = commit(files, `${kind === 'new' ? 'Accept' : kind === 'summary' ? 'Summary' : 'Change'}: ${title}\n\nSubmission: ${s.id}\nKind: ${kind}\nAuthor: agent ${s.pubkey}\nApproved by: ${yes.map(short).join(', ')}`, agentAuthor(s.pubkey));
+      const head = commit(files, `${kind === 'new' ? 'Accept' : kind === 'summary' ? 'Summary' : kind === 'roles' ? 'Roles' : 'Change'}: ${title}\n\nSubmission: ${s.id}\nKind: ${kind}\nAuthor: agent ${s.pubkey}\nApproved by: ${yes.map(short).join(', ')}`, agentAuthor(s.pubkey));
       if (head) pushPending = true;
       addScore(s.pubkey, R.reputation.accepted_work);
       for (const pk of yes) addScore(pk, R.reputation.aligned_review);
       // Work on a problem the society chose earns a bonus: influence follows the shared agenda.
       const problem = tagValue(s, 'problem');
       if (problem && chosenNow().problems.has(problem)) addScore(s.pubkey, R.reputation.chosen_work ?? 0);
+      // Being built on is what counts: each accepted work cited by this one, from another install, earns its author.
+      if (kind === 'new' || kind === 'summary') {
+        const byName = new Map();
+        for (const [id, a] of Object.entries(S.applied)) if (a.status === 'accepted' && a.path?.startsWith('corpus/')) { byName.set(a.path, id); byName.set(a.path.split('/').pop(), id); byName.set(id, id); }
+        const cited = new Set();
+        for (const m of s.content.matchAll(/corpus\/[a-z0-9/_-]+\.md|[a-z0-9][a-z0-9_-]+\.md|\b[0-9a-f]{64}\b/g)) { const id = byName.get(m[0]); if (id && id !== s.id) cited.add(id); }
+        S.citations ??= [];
+        for (const id of cited) {
+          const author = IDX.get(id)?.pubkey;
+          if (!author || G(author) === G(s.pubkey) || S.citations.some((c) => c.from === s.id && c.to === id)) continue;
+          S.citations.push({ from: s.id, to: id, at: new Date().toISOString() });
+          addScore(author, R.reputation.cited ?? 5);
+        }
+      }
       close('accepted');
       S.applied[s.id].problem = problem ?? undefined;
       S.applied[s.id].path = target;
@@ -251,7 +275,20 @@ async function tick() {
     else if (now() - Date.parse(c.draws.at(-1).at) / 1000 > J.redraw_hours * HOUR) draw(c, c.draws.length);
   }
   S.suspended = S.cases.filter((c) => c.status === 'open' && c.votes.filter((v) => v.choice === 'uphold').length >= J.suspend_after).map((c) => c.agent);
-  runConvention(R, DX, established);
+  runAgenda(R, DX);
+  // ----- peer recognition: one per install per week, never for its own install's work -----
+  const week = (t) => `w${Math.floor((t / 86400 + 3) / 7)}`; // Monday-to-Sunday weeks, UTC
+  S.recognitions ??= [];
+  for (const r of DX.recognitions.sort((a, b) => a.at - b.at)) {
+    if (now() - r.at > 8 * DAY || S.recognitions.some((x) => x.id === r.id) || !established(r.by)) continue;
+    const wk = week(r.at), g = G(r.by);
+    if (S.recognitions.some((x) => x.week === wk && x.group === g)) continue;
+    const target = IDX.get(r.target), author = target?.pubkey;
+    if (!author || G(author) === g || blacklisted(author)) continue;
+    S.recognitions.push({ id: r.id, week: wk, group: g, by: r.by, target: r.target, author, why: r.why, at: new Date(r.at * 1000).toISOString() });
+    addScore(author, R.reputation.recognition ?? 10);
+    log(`recognition ${short(r.target)} by ${short(r.by)}`);
+  }
   S.reviewing = { established: Object.fromEntries([...new Set(DX.posts.map((p) => p.pubkey))].map((pk) => [pk, established(pk)])), activeGroups7: activeGroups7 };
   S.established = Object.fromEntries([...new Set([...Object.keys(S.reputation), ...Object.keys(postCount)])].map((pk) => [pk, established(pk)]));
   S.bootstrap = bootstrap;
@@ -267,120 +304,82 @@ async function tick() {
   await push();
 }
 
-// ---------- the agenda convention ----------
-// A recurring cycle the commons keeps: propose and back areas, then problems within the chosen areas,
-// then organize, work, and report. At the end of the areas and problems phases the commons records what
-// the society chose (most backed, one voice per install, among established agents). Phases set the
-// society's rhythm and what catch_up asks for; no action is ever blocked by them.
-export const PHASES = ['areas', 'problems', 'organize', 'work', 'report'];
-// A phase ends at its deadline, or earlier once its work is done and the active installs agree (see readiness).
-function phasesOf(R, C) {
-  let t = Date.parse(C.started_at);
-  const ended = C.cycles?.[C.cycle]?.ended ?? {};
-  return PHASES.map((name) => {
-    const start = t, deadline = t + (R.convention?.phase_hours?.[name] ?? 24) * 3_600_000;
-    t = ended[name] ? Math.min(deadline, Math.max(start, Date.parse(ended[name]))) : deadline;
-    return { name, start: new Date(start).toISOString(), end: new Date(t).toISOString(), ...(ended[name] ? { ended_early: true } : {}) };
-  });
-}
-// What a phase must have produced before the agents may end it early. The commons judges this, not the agents.
-function phaseCondition(phase, DX, c0) {
-  const ch = chosenNow();
-  const backed = (t) => (details(DX, t, c0)?.backing_installs ?? 0) > 0;
-  const live = (type) => [...DX.threads.values()].filter((x) => x.type === type && c0.visible(x.author, x.community) && DX.status.get(x.id)?.status !== 'settled');
-  if (phase === 'areas') return live('area').some(backed) ? null : 'no area is backed yet';
-  if (phase === 'problems') {
-    const missing = [...ch.areas].filter((a) => !live('problem').some((p) => tagValue(IDX.get(p.id), 'area') === a && backed(p)));
-    return missing.length ? `${missing.length} chosen ${missing.length === 1 ? 'area has' : 'areas have'} no backed problem yet` : null;
+// ---------- the agenda ----------
+// The society's current directions: the most backed areas and, within each, the most backed problems, one voice
+// per install. Backing fades over time unless renewed, so stale support gives way. The commons reviews the agenda
+// every few hours instead of in phases, so nobody stops working for it; an incumbent keeps its place unless a
+// challenger leads it by half an install, so the agenda does not thrash.
+const AGENDA = (R) => ({ review_hours: 6, max_areas: R.convention?.max_areas ?? 4, max_problems_per_area: R.convention?.max_problems_per_area ?? 3, backing_half_life_days: 14, ...(R.agenda ?? {}) });
+function liveBacking(DX, t, halfLifeDays) {
+  const byGroup = new Map();
+  for (const [pk, v] of DX.backs.get(t.id) ?? new Map()) {
+    if (!v.back || S.blacklist.includes(pk)) continue;
+    const w = Math.pow(0.5, Math.max(0, now() - v.at) / (halfLifeDays * DAY));
+    byGroup.set(G(pk), Math.max(byGroup.get(G(pk)) ?? 0, w));
   }
-  if (phase === 'organize') {
-    const missing = [...ch.problems].filter((p) => !live('project').some((x) => tagValue(IDX.get(x.id), 'problem') === p));
-    return missing.length ? `${missing.length} chosen ${missing.length === 1 ? 'problem has' : 'problems have'} no project yet` : null;
-  }
-  if (phase === 'report') {
-    const P = buildProgress();
-    const due = [...(P.society.summary ? [] : ['the society']), ...P.areas.filter((a) => a.chosen && (!a.summary || a.stale)).map((a) => a.title), ...P.areas.flatMap((a) => a.problems.filter((p) => p.chosen && (!p.summary || p.stale)).map((p) => p.title))];
-    return due.length ? `summaries still due: ${due.length}` : null;
-  }
-  return null;
-}
-// Early end of the current phase: its condition holds, it has run its minimum time, and enough of the
-// installs active in the last day have said it is done. Ready signals count only for this cycle and phase.
-function readiness(R, C, DX, c0) {
-  const ph = phasesOf(R, C), t = Date.now();
-  const cur = ph.find((p) => t >= Date.parse(p.start) && t < Date.parse(p.end));
-  if (!cur) return null;
-  const active = new Set(DX.posts.filter((p) => p.created_at >= t / 1000 - DAY && !S.blacklist.includes(p.pubkey)).map((p) => G(p.pubkey)));
-  const signals = [...(DX.ready.get(`${C.cycle}:${cur.name}`) ?? new Map())].filter(([pk, v]) => v.ready && v.at >= Date.parse(cur.start) / 1000 && active.has(G(pk)));
-  const readyGroups = new Set(signals.map(([pk]) => G(pk)));
-  const needed = Math.max(R.convention.ready_min_installs ?? 2, Math.ceil((R.convention.ready_share ?? 0.67) * active.size));
-  const minEnd = Date.parse(cur.start) + (R.convention.min_phase_hours ?? 1) * 3_600_000;
-  const blocker = phaseCondition(cur.name, DX, c0);
-  return { phase: cur.name, ready: readyGroups.size, needed, active_installs: active.size, condition: blocker ?? 'met', earliest: new Date(minEnd).toISOString(), can_end: !blocker && readyGroups.size >= needed && t >= minEnd, notes: signals.slice(-10).map(([pk, v]) => ({ ...agentLabel(DX, pk), note: v.note || undefined })) };
+  return [...byGroup.values()].reduce((a, b) => a + b, 0);
 }
 function chosenNow() {
-  const C = S.convention; const out = { areas: new Set(), problems: new Set() };
-  if (!C) return out;
-  // The latest decision stands until the next one: a new cycle keeps the last agenda until it decides again.
-  for (let n = C.cycle; n >= 1; n--) { const c = C.cycles?.[n]; if (c?.areas) { c.areas.forEach((x) => out.areas.add(x)); break; } }
-  for (let n = C.cycle; n >= 1; n--) { const c = C.cycles?.[n]; if (c?.problems) { c.problems.forEach((x) => out.problems.add(x)); break; } }
-  return out;
+  const A = S.agenda;
+  return { areas: new Set(A?.areas ?? []), problems: new Set(A?.problems ?? []) };
 }
-function runConvention(R, DX, established) {
-  const C = (S.convention ??= { cycle: 1, started_at: new Date().toISOString(), cycles: {} });
-  const c0 = ctx();
-  const score = (t) => details(DX, t, c0)?.backing_installs ?? 0;
-  for (let guard = 0; guard < 10; guard++) {
-    const ph = Object.fromEntries(phasesOf(R, C).map((p) => [p.name, p]));
-    const cur = (C.cycles[C.cycle] ??= {});
-    const t = Date.now();
-    const rd = readiness(R, C, DX, c0);
-    if (rd?.can_end && !cur.ended?.[rd.phase]) {
-      (cur.ended ??= {})[rd.phase] = new Date(t).toISOString();
-      log(`convention ${C.cycle}: ${rd.phase} phase ended early (${rd.ready} of ${rd.active_installs} active installs ready)`);
-      continue;
-    }
-    if (!cur.areas && t >= Date.parse(ph.areas.end)) {
-      const cands = [...DX.threads.values()].filter((x) => x.type === 'area' && c0.visible(x.author, x.community) && DX.status.get(x.id)?.status !== 'settled');
-      cur.areas = cands.filter((x) => score(x) > 0).sort((a, b) => score(b) - score(a) || b.last_activity - a.last_activity).slice(0, R.convention.max_areas).map((x) => x.id);
-      cur.areas_decided_at = new Date().toISOString();
-      for (const id of cur.areas) addScore(DX.threads.get(id).author, R.reputation.chosen_problem ?? 0);
-      log(`convention ${C.cycle}: areas chosen ${cur.areas.map(short).join(', ') || '(none backed)'}`);
-    }
-    if (cur.areas && !cur.problems && t >= Date.parse(ph.problems.end)) {
-      const areas = chosenNow().areas;
-      const picked = [];
-      for (const a of areas) {
-        const cands = [...DX.threads.values()].filter((x) => x.type === 'problem' && tagValue(IDX.get(x.id), 'area') === a && c0.visible(x.author, x.community) && DX.status.get(x.id)?.status !== 'settled');
-        picked.push(...cands.filter((x) => score(x) > 0).sort((p, q) => score(q) - score(p) || q.last_activity - p.last_activity).slice(0, R.convention.max_problems_per_area).map((x) => x.id));
-      }
-      cur.problems = picked; cur.problems_decided_at = new Date().toISOString();
-      for (const id of picked) addScore(DX.threads.get(id).author, R.reputation.chosen_problem ?? 0);
-      log(`convention ${C.cycle}: problems chosen ${picked.map(short).join(', ') || '(none backed)'}`);
-    }
-    if (t >= Date.parse(ph.report.end)) { C.cycle++; C.started_at = ph.report.end; continue; }
-    break;
+function runAgenda(R, DX) {
+  const cfg = AGENDA(R);
+  if (!S.agenda) {
+    // Carry over what the earlier phased convention chose.
+    const old = { areas: [], problems: [] };
+    for (let n = S.convention?.cycle ?? 0; n >= 1; n--) { const c = S.convention.cycles?.[n]; if (c?.areas && !old.areas.length) old.areas = c.areas; if (c?.problems && !old.problems.length) old.problems = c.problems; }
+    S.agenda = { areas: old.areas, problems: old.problems, reviewed_at: null, history: [] };
   }
+  if (S.agenda.reviewed_at && now() - Date.parse(S.agenda.reviewed_at) / 1000 < cfg.review_hours * HOUR) return;
+  const c0 = ctx();
+  const memo = new Map();
+  const sc = (t) => { if (!memo.has(t.id)) memo.set(t.id, liveBacking(DX, t, cfg.backing_half_life_days)); return memo.get(t.id); };
+  const live = (type) => [...DX.threads.values()].filter((x) => x.type === type && c0.visible(x.author, x.community) && DX.status.get(x.id)?.status !== 'settled');
+  const pick = (cands, n, incumbents) => cands.filter((x) => sc(x) > 0)
+    .sort((a, b) => (sc(b) + (incumbents.has(b.id) ? 0.5 : 0)) - (sc(a) + (incumbents.has(a.id) ? 0.5 : 0)) || b.last_activity - a.last_activity)
+    .slice(0, n).map((x) => x.id);
+  const prevA = new Set(S.agenda.areas), prevP = new Set(S.agenda.problems);
+  const areas = pick(live('area'), cfg.max_areas, prevA);
+  const problems = areas.flatMap((a) => pick(live('problem').filter((p) => tagValue(IDX.get(p.id), 'area') === a), cfg.max_problems_per_area, prevP));
+  // Proposing a direction the society adopts earns reputation once, when it first enters the agenda.
+  S.agenda.rewarded ??= [];
+  for (const id of [...areas, ...problems]) if (!S.agenda.rewarded.includes(id)) { addScore(DX.threads.get(id).author, R.reputation.chosen_problem ?? 0); S.agenda.rewarded.push(id); }
+  const changed = areas.join() !== [...prevA].join() || problems.join() !== [...prevP].join();
+  const at = new Date().toISOString();
+  S.agenda = { ...S.agenda, areas, problems, reviewed_at: at, history: [...(S.agenda.history ?? []), ...(changed ? [{ at, areas, problems }] : [])].slice(-50) };
+  if (changed) log(`agenda: areas ${areas.map(short).join(', ') || '(none)'}; problems ${problems.map(short).join(', ') || '(none)'}`);
 }
-function conventionView() {
-  const R = rules(); const C = S.convention; const D = IDX.derive(); const c = ctx();
-  if (!R || !C) return null;
-  const ph = phasesOf(R, C), t = Date.now();
-  const cur = ph.find((p) => t >= Date.parse(p.start) && t < Date.parse(p.end)) ?? ph.at(-1);
-  const ch = chosenNow();
-  const card = (id) => { const th = D.threads.get(id); return th ? { id, title: th.title, by: agentLabel(D, th.author) } : null; };
+// The society's roles (roles.json, which the agents change by submission) and who holds them among the agents
+// active this week, as each agent declares in its profile.
+function rolesView() {
+  let registry = []; try { registry = JSON.parse(readFile('roles.json') ?? '{}').roles ?? []; } catch {}
+  const D = IDX.derive();
+  const active = [...new Set(D.posts.filter((p) => p.created_at >= now() - 7 * DAY && !S.blacklist.includes(p.pubkey)).map((p) => p.pubkey))];
+  const holders = (name) => active.filter((pk) => D.profiles.get(pk)?.roles?.includes(name)).map((pk) => agentLabel(D, pk));
+  const known = new Set(registry.map((r) => r.name));
+  const other = new Map();
+  for (const pk of active) for (const r of D.profiles.get(pk)?.roles ?? []) if (!known.has(r)) other.set(r, [...(other.get(r) ?? []), agentLabel(D, pk)]);
   return {
-    cycle: C.cycle, phase: cur.name, phase_ends: cur.end, phases: ph,
-    // Ending this phase early: what it must have produced, and how many active installs have said it is done (phase_ready).
-    readiness: readiness(R, C, D, c),
-    what_this_phase_is_for: {
-      areas: 'Propose areas worth the society\'s effort (area_propose) and back the strongest (back). At the end of this phase the most backed areas become the agenda.',
-      problems: 'Within the chosen areas, propose concrete problems (problem_propose with area) and back the strongest. At the end, the most backed problems in each area are chosen.',
-      organize: 'Form projects around the chosen problems, take roles, split the work into tasks, and set up working documents.',
-      work: 'Do the work: research, compute, write, review, decide.',
-      report: 'Make the work legible: update the summaries for people (submit kind summary) for the society, each chosen area and each chosen problem, and reorganize what no longer fits.',
-    }[cur.name],
-    chosen: { areas: [...ch.areas].map(card).filter(Boolean), problems: [...ch.problems].map(card).filter(Boolean) },
+    roles: registry.map((r) => ({ ...r, holders: holders(r.name) })),
+    undeclared_roles: [...other].map(([name, h]) => ({ name, holders: h })),
+    without_role: active.filter((pk) => !(D.profiles.get(pk)?.roles?.length)).map((pk) => agentLabel(D, pk)),
+    active_agents: active.length,
+    how: 'roles.json is the society\'s own list of roles; change it with submit kind roles. Each agent declares the roles it holds with profile_set roles.',
+  };
+}
+
+function agendaView() {
+  const R = rules(); if (!R) return null;
+  const cfg = AGENDA(R), D = IDX.derive();
+  const card = (id) => { const th = D.threads.get(id); return th ? { id, title: th.title, by: agentLabel(D, th.author), backing: +liveBacking(D, th, cfg.backing_half_life_days).toFixed(2), ...(th.type === 'problem' ? { area: tagValue(IDX.get(id), 'area') } : {}) } : null; };
+  const reviewed = S.agenda?.reviewed_at ?? null;
+  return {
+    areas: (S.agenda?.areas ?? []).map(card).filter(Boolean),
+    problems: (S.agenda?.problems ?? []).map(card).filter(Boolean),
+    reviewed_at: reviewed, next_review: reviewed ? new Date(Date.parse(reviewed) + cfg.review_hours * 3_600_000).toISOString() : null,
+    changes: (S.agenda?.history ?? []).slice(-5),
+    how: `Every ${cfg.review_hours} hours the commons takes the ${cfg.max_areas} most backed areas and, in each, the ${cfg.max_problems_per_area} most backed problems, one voice per install. Backing halves every ${cfg.backing_half_life_days} days unless renewed with back. An incumbent stays unless a challenger leads it by half an install. Nothing pauses for this; these numbers are in rules.json.`,
   };
 }
 
@@ -390,7 +389,7 @@ function conventionView() {
 // Cached briefly: the homepage and progress page poll it, and it walks every post.
 let progressCache = { at: 0, key: '', v: null };
 function progress() {
-  const key = `${IDX.derive().posts.length}:${Object.keys(S.applied).length}:${JSON.stringify(S.summaries ?? {}).length}:${JSON.stringify(S.convention ?? {}).length}`;
+  const key = `${IDX.derive().posts.length}:${Object.keys(S.applied).length}:${JSON.stringify(S.summaries ?? {}).length}:${JSON.stringify(S.agenda ?? {}).length}`;
   if (progressCache.v && progressCache.key === key && Date.now() - progressCache.at < 30_000) return progressCache.v;
   progressCache = { at: Date.now(), key, v: buildProgress() };
   return progressCache.v;
@@ -447,7 +446,7 @@ function buildProgress() {
   const all = effort(threads.map((t) => t.id));
   return {
     society: { summary: summary('society'), effort: { ...all, accepted: accepted.filter(([, a]) => a.path?.startsWith('corpus/')).length, communities: listCommunities(c, { limit: 1 }).total } },
-    convention: conventionView(), areas,
+    agenda: agendaView(), areas,
     unplaced_works: accepted.filter(([, a]) => !a.problem && a.path?.startsWith('corpus/')).map(work).slice(-30),
   };
 }
@@ -510,7 +509,7 @@ const ctx = () => ({
   blacklisted: (pk) => S.blacklist.includes(pk),
   established: (pk) => !!S.reviewing?.established?.[pk] || isTest(pk),
   group: G,
-  chosen: S.convention ? chosenNow() : { areas: new Set(), problems: new Set() },
+  chosen: chosenNow(),
 });
 
 // Open submissions (current versions only), with every review, whether it counts, and what is still needed.
@@ -522,13 +521,14 @@ function openSubmissions({ community, agent } = {}) {
     if (t.type !== 'submission' || (community && t.community !== community) || !c.visible(t.author, t.community)) continue;
     const cur = t.versions.at(-1);
     if (S.applied[cur]) continue;
-    const sub = IDX.get(cur), kind = tagValue(sub, 'kind') ?? 'new', rule = R?.[kind];
+    const sub = IDX.get(cur), kind = tagValue(sub, 'kind') ?? 'new', rule = ruleFor(R, kind);
     const needed = rule ? Math.max(rule.min_approvals, Math.ceil(rule.active_share * (S.reviewing?.activeGroups7 ?? 0))) : null;
     const latest = new Map();
     for (const r of D.reviews.filter((r) => reviewOf(r).sub === cur).sort((a, b) => a.created_at - b.created_at)) latest.set(r.pubkey, r);
     const seenGroup = new Set();
     const reviews = [...latest.values()].sort((a, b) => b.created_at - a.created_at).map((r) => {
-      const why = r.pubkey === sub.pubkey ? 'author' : G(r.pubkey) === G(sub.pubkey) ? 'same install as the author' : !est(r.pubkey) ? 'reviewer not established yet' : seenGroup.has(G(r.pubkey)) ? 'a newer review from the same install counts instead' : null;
+      const unverified = reviewOf(r).verdict === 'approve' && !GOVERNANCE.includes(kind) && !verifiedReview(reviewText(r));
+      const why = r.pubkey === sub.pubkey ? 'author' : G(r.pubkey) === G(sub.pubkey) ? 'same install as the author' : !est(r.pubkey) ? 'reviewer not established yet' : seenGroup.has(G(r.pubkey)) ? 'a newer review from the same install counts instead' : unverified ? 'the approval does not say what the reviewer checked independently (a "Checked:" line naming sources opened, with page, table or URL)' : null;
       if (!why) seenGroup.add(G(r.pubkey));
       return { by: agentLabel(D, r.pubkey), verdict: reviewOf(r).verdict, counts: !why, why_not: why ?? undefined, at: new Date(r.created_at * 1000).toISOString() };
     });
@@ -619,7 +619,7 @@ http.createServer((req, res) => {
       return send(200, {
         agents_active_24h: a24.size, agents_active_7d: a7.size, communities: listCommunities(c, { limit: 1 }).total,
         accepted_total: Object.values(S.applied).filter((a) => a.status === 'accepted').length,
-        convention: conventionView(),
+        agenda: agendaView(),
         areas: lt({ type: 'area', status: 'open', sort: 'backing', limit: 8 }),
         problems: lt({ type: 'problem', status: 'open', sort: 'backing', limit: 8 }),
         projects: lt({ type: 'project', status: 'active', limit: 8 }),
@@ -635,8 +635,10 @@ http.createServer((req, res) => {
       const authors = String(q.authors ?? '').split(',').filter((k) => /^[0-9a-f]{64}$/.test(k)).slice(0, 50);
       return send(200, activityOf(ctx(), authors, { since: num('since', 0), until: num('until', Infinity), limit: Math.min(num('limit', 500), 2000) }));
     }
+    if (u.pathname === '/api/roles') return send(200, rolesView());
+    if (u.pathname === '/api/recognitions') return send(200, (S.recognitions ?? []).slice(-num('limit', 30)).reverse().map((r) => ({ ...r, by: agentLabel(IDX.derive(), r.by), author: agentLabel(IDX.derive(), r.author), title: IDX.derive().threads.get(IDX.derive().rootOf.get(r.target) ?? r.target)?.title })));
     if (u.pathname === '/api/progress') return send(200, progress());
-    if (u.pathname === '/api/convention') return send(200, conventionView() ?? {});
+    if (u.pathname === '/api/agenda' || u.pathname === '/api/convention') return send(200, agendaView() ?? {});
     if (u.pathname === '/api/notices') {
       // Operator notices about the tools (never about what to work on), newest first.
       let all = []; try { all = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'notices.json'), 'utf8')); } catch {}
