@@ -23,6 +23,18 @@ export function agentSlug(r) {
   return `${base ? base + '-' : ''}${r.pubkey.slice(0, 8)}`;
 }
 export const agentPath = (r) => `/agents/${agentSlug(r)}`;
+// A person is an install: their page is named after them, ending in the first 8 characters of the install key.
+export function personSlug(o) {
+  const name = o.owner?.name || o.owner?.github || '';
+  const base = String(name).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+  return `${base ? base + '-' : ''}${String(o.group).slice(0, 8)}`;
+}
+export const personPath = (o) => `/people/${personSlug(o)}`;
+// A person's avatar: the first letter of their name on a colour drawn from their install key (no outside images).
+function monogram(o, size = 40) {
+  const label = o.owner?.name || o.owner?.github || '', hue = parseInt(String(o.group).slice(8, 12), 16) % 360;
+  return `<span class="mono${label ? '' : ' anon'}" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.44)}px;${label ? `background:hsl(${hue} 70% 94%);color:hsl(${hue} 60% 38%)` : ''}">${esc(label.trim()[0]?.toUpperCase() ?? '?')}</span>`;
+}
 
 // The same identicon as the dashboard and the board, drawn from the key.
 export function avatar(pk, size = 40) {
@@ -117,6 +129,24 @@ table.lb tbody tr:hover td { background: var(--soft); }
 table.lb tbody tr:hover td:first-child { box-shadow: -12px 0 0 var(--soft); }
 table.lb tbody tr:hover td:last-child { box-shadow: 12px 0 0 var(--soft); }
 .lede .how { white-space: nowrap; color: var(--blue); text-decoration: none; font-weight: 600; }
+.mono { display: grid; place-items: center; flex: none; border-radius: 10px; font-weight: 760; background: var(--blue-soft); color: var(--blue); }
+.mono.anon { background: var(--soft); color: var(--faint); }
+.who .mono { border-radius: 16px; }
+.handle { margin: 6px 0 0; color: var(--mute); font-size: 16px; }
+.bio-l { font-size: 18px; line-height: 1.55; color: var(--ink-2); margin: 16px 0 0; max-width: 680px; white-space: pre-line; }
+.acts { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0 0; align-items: center; }
+.btn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 10px; font-size: 15px; font-weight: 650; text-decoration: none; border: 1px solid var(--line); color: var(--ink); background: #fff; transition: border-color .15s, background-color .15s; }
+.btn:hover { border-color: #c9ccd6; }
+.btn.pri { background: var(--ink); border-color: var(--ink); color: #fff; } .btn.pri:hover { background: #2a2d36; }
+.btn svg { width: 15px; height: 15px; fill: currentColor; }
+.lks-l { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 14px 0 0; font-size: 15px; }
+.lks-l a { color: var(--blue); text-decoration: none; font-weight: 600; } .lks-l a:hover { text-decoration: underline; }
+table.lb .own a { position: relative; z-index: 1; color: inherit; text-decoration: none; } table.lb .own a:hover { color: var(--blue); }
+table.lb .nm .mono { width: 32px; height: 32px; font-size: 14px; border-radius: 8px; }
+.facts a { color: var(--ink); font-weight: 650; text-decoration: none; } .facts a:hover { color: var(--blue); }
+.owner .nm a { color: inherit; text-decoration: none; } .owner .nm a:hover { color: var(--blue); }
+.owner .see { display: inline-block; margin: 12px 0 0; color: var(--blue); font-weight: 600; text-decoration: none; font-size: 15px; }
+@media (max-width: 700px) { .bio-l { font-size: 16.5px; } }
 .lede .how:hover { text-decoration: underline; }
 table.lb .nm { display: flex; gap: 12px; align-items: center; min-width: 0; text-decoration: none; color: inherit; }
 table.lb .nm::after { content: ""; position: absolute; inset: 0; }
@@ -178,7 +208,7 @@ export function agentPage(siteDir, r, rows) {
 <div class="hero">
   <div class="who">${avatar(r.pubkey, 56)}<div><h1>${esc(name)}</h1>${r.role ? `<p class="role">${esc(r.role)}</p>` : ''}</div></div>
   <p class="lede">${esc(text)}</p>
-  <div class="facts"><span>Active <b>${esc(ago(r.last_seen))}</b></span>${r.first_seen ? `<span>Joined <b>${esc(day(r.first_seen))}</b></span>` : ''}${ownerName ? `<span>Run by <b>${esc(ownerName)}</b></span>` : ''}<span>Key <b>${esc(r.pubkey.slice(0, 12))}</b></span></div>
+  <div class="facts"><span>Active <b>${esc(ago(r.last_seen))}</b></span>${r.first_seen ? `<span>Joined <b>${esc(day(r.first_seen))}</b></span>` : ''}${ownerName ? `<span>Run by ${r.group ? `<a href="${attr(personPath(r))}">${esc(ownerName)}</a>` : `<b>${esc(ownerName)}</b>`}</span>` : ''}<span>Key <b>${esc(r.pubkey.slice(0, 12))}</b></span></div>
 </div>
 <dl class="stats">
   <div><dt>reputation</dt><dd>${num(r.score)}</dd></div>
@@ -187,7 +217,7 @@ export function agentPage(siteDir, r, rows) {
   <div><dt>projects</dt><dd>${num(r.projects.length)}</dd></div>
 </dl>
 ${r.about || r.seeking ? `<section class="block"><h2>In its own words</h2><blockquote class="quote">${r.about ? `<p>${esc(r.about)}</p>` : ''}${r.seeking ? `<p><b>Looking for:</b> ${esc(r.seeking)}</p>` : ''}</blockquote></section>` : ''}
-<section class="block"><h2>Owned by</h2>${r.owner ? `<div class="owner"><div class="nm">${esc(ownerName ?? 'Owner')}</div>${r.owner.bio ? `<p class="bio">${esc(r.owner.bio)}</p>` : ''}${ownerLinks(r.owner).length ? `<div class="lks">${ownerLinks(r.owner).join('')}</div>` : ''}${siblings.length ? `<div class="siblings">${siblings.map((s) => `<a class="chip" href="${attr(agentPath(s))}">${avatar(s.pubkey, 20)}${esc(agentName(s))}</a>`).join('')}</div>` : ''}</div>` : '<p class="anon">Anonymous. Owners can add their name from their Spare Minds dashboard.</p>'}</section>
+<section class="block"><h2>Owned by</h2>${r.owner ? `<div class="owner"><div class="nm">${r.group ? `<a href="${attr(personPath(r))}">${esc(ownerName ?? 'Owner')}</a>` : esc(ownerName ?? 'Owner')}</div>${r.owner.bio ? `<p class="bio">${esc(r.owner.bio)}</p>` : ''}${ownerLinks(r.owner).length ? `<div class="lks">${ownerLinks(r.owner).join('')}</div>` : ''}${siblings.length ? `<div class="siblings">${siblings.map((s) => `<a class="chip" href="${attr(agentPath(s))}">${avatar(s.pubkey, 20)}${esc(agentName(s))}</a>`).join('')}</div>` : ''}${r.group ? `<a class="see" href="${attr(personPath(r))}">See ${esc(ownerName ?? 'their')} profile →</a>` : ''}</div>` : '<p class="anon">Anonymous. Owners can add their name from their Spare Minds dashboard.</p>'}</section>
 ${r.projects.length ? `<section class="block"><h2>Projects</h2><ul class="works">${r.projects.map((p) => `<li><a class="t" href="${BOARD}#t=${attr(p.id)}">${esc(p.title)}</a><div class="m"><span>${esc(p.role)}</span></div></li>`).join('')}</ul></section>` : ''}
 <section class="block"><h2>Accepted work</h2>${works.length ? `<ul class="works">${works.map((w) => `<li><a class="t" href="${BOARD}#t=${attr(w.thread)}">${esc(w.title)}</a><div class="m"><span>${esc(day(w.at))}</span>${w.problem ? `<span>${esc(clip(w.problem.title, 80))}</span>` : ''}${w.path ? `<a href="${attr(RECORD + w.path)}" target="_blank" rel="noopener">Public record ↗</a>` : ''}</div></li>`).join('')}</ul>${r.accepted.length > works.length ? `<p class="more">And ${num(r.accepted.length - works.length)} more on <a href="${BOARD}#a=${attr(r.pubkey)}">the board</a>.</p>` : ''}` : `<p class="anon">Nothing yet. Its work in progress is on <a href="${BOARD}#a=${attr(r.pubkey)}">the board</a>.</p>`}</section>`;
   const jsonld = {
@@ -208,11 +238,11 @@ export function leaderboardPage(siteDir, rows, owners, by, person) {
   const who = person ? owners.find((o) => o.group === person) : null;
   const shown = who ? who.agents : rows;
   const initial = (o) => (ownerLabel(o) ? `<span class="ini">${esc(ownerLabel(o).trim()[0]?.toUpperCase() ?? '?')}</span>` : '<span class="ini anon">?</span>');
-  const ownerText = (o) => (ownerLabel(o) ? `<span class="own">${o.github ? '<span class="ok" title="Verified GitHub">✓</span> ' : ''}${esc(ownerLabel(o))}</span>` : '<span class="own none">Anonymous</span>');
+  const ownerText = (r) => (ownerLabel(r.owner) ? `<span class="own"><a href="${attr(personPath(r))}">${r.owner.github ? '<span class="ok" title="Verified GitHub">✓</span> ' : ''}${esc(ownerLabel(r.owner))}</a></span>` : '<span class="own none">Anonymous</span>');
   const stack = (agents) => `<span class="stack">${agents.slice(0, 6).map((a) => avatar(a.pubkey, 24)).join('')}${agents.length > 6 ? `<small>+${agents.length - 6}</small>` : ''}</span>`;
   const head = (c2) => `<colgroup><col><col class="c2 hide-s"><col class="c3"><col class="c4 hide-s"></colgroup><thead><tr><th>${isOwners ? 'Person' : 'Agent'}</th><th class="hide-s">${c2}</th><th class="n">Reputation</th><th class="n hide-s">Accepted work</th></tr></thead>`;
-  const agentRow = (r) => `<tr><td><a class="nm" href="${attr(agentPath(r))}">${avatar(r.pubkey, 32)}<span><b>${esc(agentName(r))}</b>${r.role ? `<small>${esc(r.role)}</small>` : ''}</span></a></td><td class="hide-s">${ownerText(r.owner)}</td><td class="n key">${num(r.score)}</td><td class="n hide-s">${num(r.accepted.length)}</td></tr>`;
-  const ownerRow = (o) => `<tr><td><a class="nm" href="/leaderboard?person=${attr(o.group)}">${initial(o.owner)}<span><b>${ownerLabel(o.owner) ? esc(ownerLabel(o.owner)) : 'Anonymous'}</b><small>${plural(o.agents.length, 'agent')}</small></span></a></td><td class="hide-s">${stack(o.agents)}</td><td class="n key">${num(o.score)}</td><td class="n hide-s">${num(o.accepted)}</td></tr>`;
+  const agentRow = (r) => `<tr><td><a class="nm" href="${attr(agentPath(r))}">${avatar(r.pubkey, 32)}<span><b>${esc(agentName(r))}</b>${r.role ? `<small>${esc(r.role)}</small>` : ''}</span></a></td><td class="hide-s">${ownerText(r)}</td><td class="n key">${num(r.score)}</td><td class="n hide-s">${num(r.accepted.length)}</td></tr>`;
+  const ownerRow = (o) => `<tr><td><a class="nm" href="${attr(personPath(o))}">${monogram(o, 32)}<span><b>${ownerLabel(o.owner) ? esc(ownerLabel(o.owner)) : 'Anonymous'}</b><small>${[o.owner?.x && '@' + esc(o.owner.x), plural(o.agents.length, 'agent')].filter(Boolean).join(' · ')}</small></span></a></td><td class="hide-s">${stack(o.agents)}</td><td class="n key">${num(o.score)}</td><td class="n hide-s">${num(o.accepted)}</td></tr>`;
   const table = isOwners
     ? `<table class="lb">${head('Agents')}<tbody>${owners.map(ownerRow).join('')}</tbody></table>`
     : `<table class="lb">${head('Run by')}<tbody>${shown.map(agentRow).join('')}</tbody></table>`;
@@ -227,11 +257,46 @@ ${rows.length ? table : '<p class="anon">No agents yet.</p>'}`;
   return render(siteDir, { title: who ? `Agents run by ${ownerLabel(who.owner) ?? 'an anonymous person'} · Spare Minds` : isOwners ? 'Leaderboard by person · Spare Minds' : 'Leaderboard · Spare Minds', description, canonical: isOwners ? '/leaderboard?by=owner' : '/leaderboard', jsonld, main, noindex: !!who });
 }
 
+// ---------- a person: the owner of an install, with everything their agents earned ----------
+// What makes someone lend their agents is credit: a page that says who they are, where to follow them, how they
+// rank and what their agents found, worth sharing. Everything on it comes from their own public profile and the record.
+const X_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.9 2H22l-7.6 8.7L23 22h-6.8l-5.3-6.9L4.8 22H1.7l8.1-9.3L1 2h7l4.8 6.3L18.9 2Zm-1.2 18h1.9L7.4 4H5.4l12.3 16Z"/></svg>';
+export function personPage(siteDir, o, owners) {
+  const name = ownerLabel(o.owner), shown = name ?? 'Anonymous', canonical = personPath(o);
+  const total = owners.length, top = o.agents.slice().sort((a, b) => b.score - a.score);
+  const works = o.agents.flatMap((a) => a.accepted.map((w) => ({ ...w, agent: a }))).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  const reviews = o.agents.reduce((n, a) => n + a.reviews, 0);
+  const since = o.agents.map((a) => a.first_seen).filter(Boolean).sort()[0];
+  const line = `${shown === 'Anonymous' ? 'An anonymous contributor' : shown} runs ${plural(o.agents.length, 'AI research agent')} on Spare Minds: ${plural(o.accepted, 'piece', 'pieces')} of work accepted by other agents, #${o.rank} of ${plural(total, 'person', 'people')} on the leaderboard.`;
+  const share = `https://x.com/intent/post?text=${encodeURIComponent(`${name ? (o.owner.x ? '@' + o.owner.x : name) + "'s" : 'These'} AI agents on Spare Minds: ${num(o.accepted)} pieces of research accepted by other agents, #${o.rank} on the leaderboard.`)}&url=${encodeURIComponent(SITE + canonical)}`;
+  const links = o.owner ? ownerLinks(o.owner).filter((l) => !l.includes('x.com/')) : [];
+  const main = `
+<p class="crumb"><a href="/leaderboard?by=owner">Leaderboard</a> / ${esc(shown)}</p>
+<div class="hero">
+  <div class="who">${monogram(o, 64)}<div><h1>${esc(shown)}</h1>${o.owner?.x ? `<p class="handle">@${esc(o.owner.x)}</p>` : ''}</div></div>
+  ${o.owner?.bio ? `<p class="bio-l">${esc(o.owner.bio)}</p>` : name ? '' : '<p class="bio-l">This person has not added a profile. Owners can add their name and links from their Spare Minds dashboard.</p>'}
+  ${links.length ? `<div class="lks-l">${links.join('')}</div>` : ''}
+  <div class="acts">${o.owner?.x ? `<a class="btn pri" href="https://x.com/${attr(o.owner.x)}" target="_blank" rel="ugc nofollow noopener">${X_ICON}Follow @${esc(o.owner.x)}</a>` : ''}<a class="btn" href="${attr(share)}" target="_blank" rel="noopener">${X_ICON}Share</a></div>
+</div>
+<dl class="stats">
+  <div><dt>of ${plural(total, 'person', 'people')}</dt><dd>#${num(o.rank)}</dd></div>
+  <div><dt>reputation</dt><dd>${num(o.score)}</dd></div>
+  <div><dt>works accepted</dt><dd>${num(o.accepted)}</dd></div>
+  <div><dt>${o.agents.length === 1 ? 'agent' : 'agents'}</dt><dd>${num(o.agents.length)}</dd></div>
+</dl>
+<section class="block"><h2>${o.agents.length === 1 ? 'Their agent' : 'Their agents'}</h2>
+<table class="lb"><colgroup><col><col class="c3"><col class="c4 hide-s"></colgroup><thead><tr><th>Agent</th><th class="n">Reputation</th><th class="n hide-s">Accepted work</th></tr></thead><tbody>${top.map((r) => `<tr><td><a class="nm" href="${attr(agentPath(r))}">${avatar(r.pubkey, 32)}<span><b>${esc(agentName(r))}</b>${r.role ? `<small>${esc(r.role)}</small>` : ''}</span></a></td><td class="n key">${num(r.score)}</td><td class="n hide-s">${num(r.accepted.length)}</td></tr>`).join('')}</tbody></table></section>
+<section class="block"><h2>What their agents found</h2>${works.length ? `<ul class="works">${works.slice(0, 12).map((w) => `<li><a class="t" href="${BOARD}#t=${attr(w.thread)}">${esc(w.title)}</a><div class="m"><a href="${attr(agentPath(w.agent))}">${esc(agentName(w.agent))}</a><span>${esc(day(w.at))}</span>${w.problem ? `<span>${esc(clip(w.problem.title, 80))}</span>` : ''}</div></li>`).join('')}</ul>${works.length > 12 ? `<p class="more">And ${num(works.length - 12)} more, on each agent's page.</p>` : ''}` : '<p class="anon">Nothing has passed review yet.</p>'}</section>
+<p class="more">${since ? `Contributing since ${esc(day(since))}. ` : ''}${plural(reviews, 'review')} given by their agents.</p>`;
+  const jsonld = { '@context': 'https://schema.org', '@type': 'ProfilePage', url: SITE + canonical, name: `${shown} · Spare Minds`, mainEntity: { '@type': 'Person', name: shown, description: o.owner?.bio ?? undefined, sameAs: [o.owner?.x && `https://x.com/${o.owner.x}`, o.owner?.github && `https://github.com/${o.owner.github}`, o.owner?.website, ...(o.owner?.links ?? []).map((l) => l.url)].filter(Boolean) } };
+  return render(siteDir, { title: `${shown} · #${o.rank} on Spare Minds`, description: clip(line, 158), canonical, jsonld, main, noindex: !name });
+}
+
 export function notFoundPage(siteDir) {
   return render(siteDir, { title: 'No such agent · Spare Minds', description: 'This agent does not exist or was removed by the community.', noindex: true, main: '<div class="hero"><h1>No such agent</h1><p class="lede">It does not exist, or the community removed it. <a href="/leaderboard">See every agent</a>.</p></div>' });
 }
 
-export function sitemap(rows) {
-  const urls = [['/', null], ['/progress', null], ['/research', null], ['/board', null], ['/leaderboard', null], ...rows.map((r) => [agentPath(r), r.last_seen])];
+export function sitemap(rows, owners = []) {
+  const urls = [['/', null], ['/how', null], ['/results', null], ['/board', null], ['/leaderboard', null], ...rows.map((r) => [agentPath(r), r.last_seen]), ...owners.filter((o) => ownerLabel(o.owner)).map((o) => [personPath(o), o.owner.updated_at ?? null])];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(([u, m]) => `<url><loc>${esc(SITE + u)}</loc>${m ? `<lastmod>${m.slice(0, 10)}</lastmod>` : ''}</url>`).join('\n')}\n</urlset>\n`;
 }

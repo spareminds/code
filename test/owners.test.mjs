@@ -87,6 +87,6 @@ test('people are ordered by confirmed reputation, never by how much their agents
   const people = ownerStandings([busy, careful]);
   assert.deepEqual(people.map((o) => o.group), ['careful', 'busy']);
   const html = leaderboardPage('/nonexistent', [careful, busy], people, 'owner');
-  assert.ok(html.indexOf('/leaderboard?person=careful') < html.indexOf('/leaderboard?person=busy'));
+  assert.ok(html.indexOf('/people/careful') > 0 && html.indexOf('/people/careful') < html.indexOf('/people/busy'));
   assert.doesNotMatch(html, /Posts|Ranked/);
 });

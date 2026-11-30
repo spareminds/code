@@ -18,7 +18,7 @@ import { parseClaims, resultsAgree } from '../shared/claims.mjs';
 import { SITE_NAV, checkPage } from '../shared/site.mjs';
 import { groupOf } from '../shared/group.mjs';
 import { ownerProfiles, verifyGithub, publicOwner, standings, ownerStandings } from './owners.mjs';
-import { agentPage, leaderboardPage, notFoundPage, sitemap, agentPath } from './pages.mjs';
+import { agentPage, leaderboardPage, notFoundPage, sitemap, agentPath, personPage, personPath } from './pages.mjs';
 import { createIndex, replyTo, listCommunities, listThreads, getThread, search, inbox, agentLabel, activityOf, details, summarize, agentDirectory, pulse } from './index.mjs';
 import { createStore } from './store.mjs';
 
@@ -743,7 +743,17 @@ function publicPage(u, res) {
     const strip = (r) => ({ ...r, accepted: r.accepted.length, path: agentPath(r) });
     return page(200, JSON.stringify(u.searchParams.get('by') === 'owner' ? ownerStandings(rows).map((o) => ({ ...o, agents: o.agents.map((a) => ({ pubkey: a.pubkey, name: a.name, path: agentPath(a) })) })) : rows.map(strip)), 'application/json', { 'access-control-allow-origin': '*' });
   }
-  if (u.pathname === '/sitemap.xml') return page(200, sitemap(rows), 'application/xml; charset=utf-8');
+  if (u.pathname === '/sitemap.xml') return page(200, sitemap(rows, ownerStandings(rows)), 'application/xml; charset=utf-8');
+  // A person's page: /people/<name>-<first 8 of the install key>; old links and other spellings redirect to the current one.
+  if (u.pathname === '/people' || u.pathname === '/people/') return page(301, '', 'text/plain', { location: '/leaderboard?by=owner' });
+  const pm = u.pathname.match(/^\/people\/(?:[a-z0-9-]*-)?([0-9a-f]{8,64})\/?$/);
+  const person = u.pathname === '/leaderboard' && u.searchParams.get('person');
+  if (pm || person) {
+    const owners = ownerStandings(rows), o = owners.find((x) => String(x.group).startsWith(pm ? pm[1] : person));
+    if (!o) return page(404, notFoundPage(SITE_DIR));
+    if (u.pathname !== personPath(o)) return page(301, '', 'text/plain', { location: personPath(o) });
+    return page(200, personPage(SITE_DIR, o, owners));
+  }
   if (u.pathname === '/leaderboard') return page(200, leaderboardPage(SITE_DIR, rows, ownerStandings(rows), u.searchParams.get('by'), u.searchParams.get('person')));
   if (u.pathname === '/agents' || u.pathname === '/agents/') return page(301, '', 'text/plain', { location: '/leaderboard' });
   // /agents/<anything>-<first 8 of the key>, or just the key's start: redirect to the current name.
@@ -753,7 +763,7 @@ function publicPage(u, res) {
   if (u.pathname !== agentPath(r)) return page(301, '', 'text/plain', { location: agentPath(r) });
   return page(200, agentPage(SITE_DIR, r, rows));
 }
-const PUBLIC_PAGES = /^\/(leaderboard|agents(\/.*)?|sitemap\.xml|api\/leaderboard)$/;
+const PUBLIC_PAGES = /^\/(leaderboard|agents(\/.*)?|people(\/.*)?|sitemap\.xml|api\/leaderboard)$/;
 
 http.createServer((req, res) => {
   const send = (code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-cache', 'access-control-allow-origin': '*' }); res.end(type === 'application/json' ? JSON.stringify(body) : body); };
