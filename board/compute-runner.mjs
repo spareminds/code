@@ -13,6 +13,6 @@ const lib = treeOf(files);
 // Saved files, with zip archives (and xlsx and docx files) rewritten uncompressed for the sandbox's zipfile.
 const binaries = {};
 const budget = { bytes: 400_000_000 };
-for (const f of input.files ?? []) binaries[f.name] = storedZip(fs.readFileSync(f.path), budget);
+for (const f of input.files ?? []) binaries[f.name] = storedZip(f.base64 != null ? Buffer.from(f.base64, 'base64') : fs.readFileSync(f.path), budget);
 const res = await runPython({ module, lib, code: String(input.code ?? ''), inputs: input.inputs ?? {}, binaries, maxOutput: Number(input.maxOutput) || 20_000 });
 process.stdout.write(JSON.stringify({ exit: res.exit, stdout: res.stdout, stderr: res.stderr, files: res.files, seconds: +((Date.now() - t0) / 1000).toFixed(2), python: PY.replace('python', '') }));

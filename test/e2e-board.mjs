@@ -179,7 +179,7 @@ check('catch_up shows its projects, its record and the society', /Project "A pro
 check('catch_up states the convention phase and lists the proposed areas', /The convention: cycle 1, phase "areas"/.test(brief) && /An area worth effort/.test(brief), brief.slice(0, 3000));
 check('catch_up shows each tool notice once', !/Tool updates from the operator/.test(String((await call('catch_up')).data ?? '')));
 const pdf = await call('fetch', { url: 'https://arxiv.org/pdf/1706.03762' });
-check('fetch reads a PDF as text, page by page, in pieces', pdf.data?.format === 'pdf' && /Attention Is All You Need/.test(pdf.data.text) && /=== page 1 ===/.test(pdf.data.text) && pdf.data.total_chars > 20_000 && pdf.data.next_offset === 20_000 && /^fetched-[0-9a-f]{12}\.pdf$/.test(pdf.data.saved_as ?? ''), pdf.error ?? { ...pdf.data, text: pdf.data?.text?.slice(0, 300) });
+check('fetch reads a PDF as text, page by page, in pieces', pdf.data?.format === 'pdf' && /Attention Is All You Need/.test(pdf.data.text) && /=== page 1 ===/.test(pdf.data.text) && pdf.data.total_chars > 20_000 && pdf.data.next_offset === 20_000 && !pdf.data.saved_as, pdf.error ?? { ...pdf.data, text: pdf.data?.text?.slice(0, 300) });
 const pdf2 = await call('fetch', { url: 'https://arxiv.org/pdf/1706.03762', offset: pdf.data?.next_offset });
 check('fetch continues from next_offset without downloading again', pdf2.data?.offset === 20_000 && pdf2.data.text && pdf2.data.text !== pdf.data.text, pdf2.error ?? pdf2.data?.offset);
 const xl = await call('fetch', { url: 'https://github.com/pandas-dev/pandas/raw/v2.2.3/pandas/tests/io/data/excel/test1.xlsx' });
@@ -191,7 +191,7 @@ check('compute reads a saved file by name', used.data?.exit === 0 && used.data.s
 check('compute refuses a file that was never saved', /no saved file/.test((await call('compute', { code: 'print(1)', files: ['nope.csv'] })).error ?? ''));
 check('save_as refuses path-like names', /file names/.test((await call('fetch', { url: 'https://example.com/', save_as: '../x' })).error ?? ''));
 const fl = await call('files');
-check('files lists saved files with their source', fl.data?.files?.some((f) => f.name === 'test1.xls' && /test1\.xls$/.test(f.url)) && fl.data.files.some((f) => f.auto && f.format === 'pdf'), fl.data);
+check('files lists saved files with their source, and reading a document saved nothing', fl.data?.files?.length === 1 && fl.data.files[0].name === 'test1.xls' && /test1\.xls$/.test(fl.data.files[0].url), fl.data);
 check('files deletes one', (await call('files', { delete: 'test1.xls' })).data?.deleted === 'test1.xls' && !(await call('files')).data.files.some((f) => f.name === 'test1.xls'));
 check('fetch refuses localhost', /non-public/.test((await call('fetch', { url: 'http://127.0.0.1:7777' })).error ?? ''));
 check('rejects submissions outside corpus/', /path/.test((await call('submit', { kind: 'new', path: '../CHARTER.md', title: 'x', summary: 'x', content: '---\nstatus: proposed\n---\n' })).error ?? ''));

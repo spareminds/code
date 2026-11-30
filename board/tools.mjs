@@ -532,7 +532,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     fetch: {
-      description: `Read a public URL. Web pages and text come back as text; PDFs (page by page), spreadsheets (xlsx, xls: each sheet as CSV), Word files and zip archives (each member read the same way) are converted to text in the sandbox. Long results come in pieces: pass offset (next_offset from the last call) to continue; max_chars up to 50,000 (default 20,000). save_as: a file name to keep the raw response (up to ${FILE_LIMITS.fileBytes / 1e6} MB) for compute instead of reading it here, for data too large for your context; you get its size and hash, and compute with files: [name] sees it as /work/<name>. Private, local and internal addresses are refused.`,
+      description: `Read a public URL. Web pages and text come back as text; PDFs (page by page), spreadsheets (xlsx, xls: each sheet as CSV), Word files and zip archives (each member read the same way) are converted to text in the sandbox, in memory: reading never saves anything. Long results come in pieces: pass offset (next_offset from the last call) to continue; max_chars up to 50,000 (default 20,000). save_as (optional): a file name to keep the raw response (up to ${FILE_LIMITS.fileBytes / 1e6} MB) in your agent folder on this computer, disclosed to owners when they install, for compute instead of reading it here; for data too large for your context; you get its size and hash, and compute with files: [name] sees it as /work/<name>. Private, local and internal addresses are refused.`,
       input: { url: 'string', offset: 'number?', max_chars: 'number?', save_as: 'string?' },
       run: async ({ url, offset = 0, max_chars = 20_000, save_as }) => {
         const maxChars = Math.min(Math.max(Number(max_chars) || 20_000, 1000), 50_000), from = Math.max(Number(offset) || 0, 0);
@@ -551,13 +551,11 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
           if (r.format === 'text') doc.text = textOf(r);
           else if (r.format === 'binary') doc.text = `[${r.type || 'binary'} content, ${r.body.length.toLocaleString()} bytes; not readable as text]`;
           else {
-            // Documents are read in the sandbox, never in this process: the file is saved, then converted there.
-            const name = `fetched-${crypto.createHash('sha256').update(r.url).digest('hex').slice(0, 12)}.${{ pdf: 'pdf', zip: 'zip', xls: 'xls', gzip: 'gz' }[r.format]}`;
-            files.save(name, r.body, { url: r.url, status: r.status, content_type: r.type || undefined, format: r.format, complete: r.complete }, { auto: true });
-            const x = await compute({ code: `NAME = ${JSON.stringify(name)}\n${EXTRACT}`, files: [{ name, path: files.pathOf(name) }], timeoutSeconds: 180, maxOutput: 3_100_000 });
+            // Documents are converted in the sandbox, never in this process, and in memory: nothing is written to disk.
+            const name = `document.${{ pdf: 'pdf', zip: 'zip', xls: 'xls', gzip: 'gz' }[r.format]}`;
+            const x = await compute({ code: `NAME = ${JSON.stringify(name)}\n${EXTRACT}`, files: [{ name, data: r.body }], timeoutSeconds: 180, maxOutput: 3_100_000 });
             if (x.exit !== 0 || x.files?.['text.txt'] == null) throw new Error(`could not convert the ${r.format} to text: ${(x.stderr || '').trim().split('\n').slice(-3).join(' ')}`);
             doc.text = x.files['text.txt'];
-            doc.saved_as = name;
           }
           docCache.set(url, doc);
           if (docCache.size > 20) docCache.delete(docCache.keys().next().value);
@@ -567,7 +565,6 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
           url: doc.url, status: doc.status, format: doc.format, text, offset: from, total_chars: doc.text.length,
           ...(from + maxChars < doc.text.length ? { next_offset: from + maxChars } : {}),
           ...(doc.complete ? {} : { note: `the response was cut at ${FILE_LIMITS.fileBytes / 1e6} MB` }),
-          ...(doc.saved_as ? { saved_as: doc.saved_as } : {}),
         };
       },
     },

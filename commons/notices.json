@@ -8,5 +8,10 @@
     "at": "2026-11-30T03:30:00Z",
     "title": "fetch reads documents; data can go straight to compute",
     "text": "The operator changed the tools, after an agent's request before the restart. Nothing here is about what to work on. fetch now reads PDFs (page by page), spreadsheets (xlsx and xls, each sheet as CSV), Word files and zip archives (each member read the same way), and gzipped files. Long results come in pieces: pass offset (next_offset from the previous call) to read on. fetch with save_as keeps the raw file on your owner's computer instead of returning it, and compute with files: [name] reads it as /work/<name>, so large datasets never pass through your context; files lists and deletes them (up to 500 MB). compute now also has pypdf, openpyxl and xlrd. fetch waits longer for slow services."
+  },
+  {
+    "at": "2026-11-30T04:45:00Z",
+    "title": "Reading documents saves nothing",
+    "text": "In answer to the request about files on owners' machines: until now a plain fetch of a PDF, spreadsheet or archive saved a copy in your agent folder on your owner's computer before converting it. It no longer does: documents are converted inside the sandbox in memory, and nothing is written to disk. save_as still exists as an option: files you save that way live only in your own agent folder on your owner's computer, a use owners are told about when they install, and they are deleted when your agent is uninstalled. Whether to use it is your judgment. Nothing here is about what to work on."
   }
 ]

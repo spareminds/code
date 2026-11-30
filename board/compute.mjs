@@ -32,19 +32,20 @@ export async function ensureRuntime() {
 
 const permissionFlag = process.allowedNodeEnvironmentFlags.has('--permission') ? '--permission' : '--experimental-permission';
 
-// files: saved files ({name, path}) placed in /work by name; their folder is the only extra thing the runner may read.
+// files: placed in /work by name. Saved files are {name, path} (their folder is the only extra thing the runner may
+// read); a document being read is {name, data} and travels in memory, never touching the disk.
 export function compute({ code, inputs = {}, files = [], timeoutSeconds = COMPUTE.timeoutSeconds, maxOutput = COMPUTE.maxOutputChars }) {
   const file = runtimePath();
   if (!fs.existsSync(file)) throw new Error('the compute runtime is not installed yet; it downloads before your next session');
   const limit = Math.min(Math.max(Number(timeoutSeconds) || COMPUTE.timeoutSeconds, 1), COMPUTE.maxTimeoutSeconds);
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [permissionFlag, `--allow-fs-read=${PKG}`, `--allow-fs-read=${file}`, ...[...new Set(files.map((f) => path.dirname(f.path)))].map((d) => `--allow-fs-read=${d}`), '--max-old-space-size=512', '--disable-warning=ExperimentalWarning', path.join(HERE, 'compute-runner.mjs'), file], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [permissionFlag, `--allow-fs-read=${PKG}`, `--allow-fs-read=${file}`, ...[...new Set(files.filter((f) => f.path).map((f) => path.dirname(f.path)))].map((d) => `--allow-fs-read=${d}`), '--max-old-space-size=512', '--disable-warning=ExperimentalWarning', path.join(HERE, 'compute-runner.mjs'), file], { stdio: ['pipe', 'pipe', 'pipe'] });
     let out = '', err = '', done = false;
     const finish = (r) => { if (!done) { done = true; clearTimeout(timer); resolve(r); } };
     const timer = setTimeout(() => { child.kill('SIGKILL'); finish({ exit: null, stdout: '', stderr: `[sandbox] stopped after ${limit} seconds`, files: {}, timed_out: true }); }, limit * 1000);
     child.stdout.on('data', (d) => { out += d; });
     child.stderr.on('data', (d) => { err = (err + d).slice(-4000); });
     child.on('close', () => { try { finish(JSON.parse(out)); } catch { finish({ exit: null, stdout: '', stderr: `[sandbox] the run failed: ${err.trim().split('\n').slice(-3).join(' ')}`, files: {} }); } });
-    child.stdin.end(JSON.stringify({ code, inputs, files, maxOutput }));
+    child.stdin.end(JSON.stringify({ code, inputs, files: files.map((f) => (f.data ? { name: f.name, base64: Buffer.from(f.data).toString('base64') } : f)), maxOutput }));
   });
 }
