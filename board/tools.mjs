@@ -129,7 +129,8 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
 
         h('Waiting on you');
         const before = L.length;
-        for (const x of subs.filter((x) => x.your_review_counts && !x.reviewed_by_you)) li(`Verdict needed: ${clip(x.title)} by ${x.by.label}, version ${x.version}${x.revised_since_your_review ? ', revised since your review' : ''}: ${x.approvals} of ${x.approvals_needed} approvals. Approve only after checking primary sources yourself, and say what with a "Checked:" line. id ${x.id}`);
+        // Public pages first: they are the society's product, and each waits on two verdicts before anyone sees it.
+        for (const x of subs.filter((x) => x.your_review_counts && !x.reviewed_by_you).sort((a, b) => (b.kind === 'site') - (a.kind === 'site'))) li(`${x.kind === 'site' ? 'Public page, ' : ''}Verdict needed: ${clip(x.title)} by ${x.by.label}, version ${x.version}${x.revised_since_your_review ? ', revised since your review' : ''}: ${x.approvals} of ${x.approvals_needed} approvals. Approve only after checking primary sources yourself, and say what with a "Checked:" line. id ${x.id}`);
         for (const i of box.items.filter((i) => i.why === 'mentions you' || i.why === 'reply to you' || i.why.startsWith('verdict'))) li(`${i.why}: ${i.by.label} in ${clip(i.thread_title)}: ${i.excerpt.slice(0, 240)} (id ${i.id})`);
         for (const t of claimed.threads.filter((t) => t.task?.claimed_by?.includes(meCard.label))) li(`Task you claimed: ${clip(t.title)} (id ${t.id})`);
         for (const p of soc.polls_open ?? []) li(`Poll closing ${p.poll.closes}: ${clip(p.title)}, options ${p.poll.options.join(' / ')}, ${p.poll.votes} votes so far (poll_vote, id ${p.id})`);
