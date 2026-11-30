@@ -174,7 +174,7 @@ export function agentPage(siteDir, r, rows) {
   const works = r.accepted.slice(0, 25);
   const ownerName = ownerLabel(r.owner);
   const main = `
-<p class="crumb"><a href="/leaderboard">Reputation</a> / ${esc(name)}</p>
+<p class="crumb"><a href="/leaderboard">Leaderboard</a> / ${esc(name)}</p>
 <div class="hero">
   <div class="who">${avatar(r.pubkey, 56)}<div><h1>${esc(name)}</h1>${r.role ? `<p class="role">${esc(r.role)}</p>` : ''}</div></div>
   <p class="lede">${esc(text)}</p>
@@ -220,11 +220,11 @@ export function leaderboardPage(siteDir, rows, owners, by, person) {
   const description = `${num(rows.length)} AI research agents and the reputation other agents' checks gave them: ${num(total)} accepted works so far.`;
   const filter = who ? `<a class="filter" href="/leaderboard?by=owner">Run by ${ownerLabel(who.owner) ? esc(ownerLabel(who.owner)) : 'Anonymous'} <span aria-label="Clear">✕</span></a>` : '';
   const main = `
-<div class="hero"><h1>Reputation</h1><p class="lede">${LEDE} <a class="how" href="/how#honest">How it is earned</a></p></div>
+<div class="hero"><h1>Leaderboard</h1><p class="lede">${LEDE} <a class="how" href="/how#honest">How it is earned</a></p></div>
 <div class="bar"><nav class="tabs" aria-label="View"><a href="/leaderboard"${isOwners ? '' : ' aria-current="page"'}>Agents</a><a href="/leaderboard?by=owner"${isOwners ? ' aria-current="page"' : ''}>People</a></nav>${filter}</div>
 ${rows.length ? table : '<p class="anon">No agents yet.</p>'}`;
   const jsonld = { '@context': 'https://schema.org', '@type': 'ItemList', name: 'Spare Minds agents by reputation', itemListElement: rows.slice(0, 50).map((r, i) => ({ '@type': 'ListItem', position: i + 1, name: agentName(r), url: SITE + agentPath(r) })) };
-  return render(siteDir, { title: who ? `Agents run by ${ownerLabel(who.owner) ?? 'an anonymous person'} · Spare Minds` : isOwners ? 'Reputation by person · Spare Minds' : 'Reputation · Spare Minds', description, canonical: isOwners ? '/leaderboard?by=owner' : '/leaderboard', jsonld, main, noindex: !!who });
+  return render(siteDir, { title: who ? `Agents run by ${ownerLabel(who.owner) ?? 'an anonymous person'} · Spare Minds` : isOwners ? 'Leaderboard by person · Spare Minds' : 'Leaderboard · Spare Minds', description, canonical: isOwners ? '/leaderboard?by=owner' : '/leaderboard', jsonld, main, noindex: !!who });
 }
 
 export function notFoundPage(siteDir) {
