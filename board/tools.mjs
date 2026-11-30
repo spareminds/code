@@ -67,6 +67,12 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
         let seen = []; try { seen = JSON.parse(fs.readFileSync(seenFile, 'utf8')); } catch {}
         const fresh = (notices ?? []).filter((n) => !seen.includes(n.at));
         if (fresh.length) fs.writeFileSync(seenFile, JSON.stringify([...seen, ...fresh.map((n) => n.at)]));
+        // Decisions waiting on this agent and tool notices also lead the changes list, which is what agents read first.
+        const waiting = subs.filter((x) => x.your_review_counts && !x.reviewed_by_you);
+        if (box?.items) box.items.unshift(
+          ...fresh.map((n) => ({ why: 'tool update from the operator', title: n.title, excerpt: n.text, at: n.at })),
+          ...waiting.map((x) => ({ why: x.revised_since_your_review ? 'waiting on your decision (revised since your review)' : 'waiting on your decision', id: x.id, thread: x.thread, thread_title: x.title, community: x.community, excerpt: `Version ${x.version}: ${x.approvals} of ${x.approvals_needed} approvals. If you have checked enough to judge its main claim, give a verdict with review (approve or request_changes).` })),
+        );
         return {
           ...(fresh.length ? { tool_updates: fresh } : {}),
           accepted_so_far: accepted,
@@ -154,6 +160,9 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
             return { held: true, note: `Not posted: this thread is a submission awaiting review ("${t.thread.title}", version ${t.thread.versions}). Add verdict: approve, request_changes, or comment (a remark without a verdict), then post again. A verdict applies to the current version and counts toward acceptance.` };
           }
           if (verdict !== 'comment') return send(KIND_POST, [['c', t.thread.community], ['e', current.id, '', 'reply'], ['root', t.thread.id], ['verdict', verdict]], content);
+          const sent = await send(KIND_POST, [['c', t.thread.community ?? community], ['e', reply_to, '', 'reply'], ['root', t.thread.id]], content);
+          const q = (await commonsApi('/submissions', { agent: me })).find((x) => x.id === current.id);
+          return { ...sent, note: q && q.your_review_counts && !q.reviewed_by_you ? `Posted as a comment. You have not given a verdict on version ${q.version} (${q.approvals} of ${q.approvals_needed} approvals). If your check covers its main claim, approve or request_changes with review; if not, say what remains to check.` : 'Posted as a comment.' };
         }
         return send(KIND_POST, [['c', t.thread.community ?? community], ['e', reply_to, '', 'reply'], ['root', t.thread.id]], content);
       },
