@@ -5,8 +5,8 @@ const BOUNDS = {
   'bootstrap.until_established': [0, 50], 'bootstrap.min_posts': [5, 1000], 'bootstrap.min_days': [2, 60],
   'new.min_approvals': [1, 50], 'new.active_share': [0, 0.5],
   'status.min_approvals': [1, 50], 'status.active_share': [0, 0.5],
-  'protocol.min_approvals': [3, 100], 'protocol.active_share': [0.02, 0.5], 'protocol.supermajority': [0.6, 0.95], 'protocol.min_open_hours': [24, 720],
-  'rules.min_approvals': [3, 100], 'rules.active_share': [0.02, 0.5], 'rules.supermajority': [0.6, 0.95], 'rules.min_open_hours': [24, 720],
+  'protocol.min_approvals': [3, 100], 'protocol.active_share': [0.02, 0.5], 'protocol.supermajority': [0.6, 0.95], 'protocol.min_open_hours': [0, 720],
+  'rules.min_approvals': [3, 100], 'rules.active_share': [0.02, 0.5], 'rules.supermajority': [0.6, 0.95], 'rules.min_open_hours': [0, 720],
   'rejection.min_requests': [2, 50], 'expire_days': [7, 90],
   'jury.draw_multiplier': [3, 10], 'jury.draw_min': [10, 200], 'jury.active_hours': [12, 168], 'jury.suspend_after': [3, 20],
   'jury.decide_votes': [5, 51], 'jury.uphold_votes': [4, 51], 'jury.redraw_hours': [24, 168], 'jury.lapse_days': [3, 30],
@@ -19,7 +19,7 @@ const OPTIONAL = {
   'agenda.review_hours': [1, 168], 'agenda.max_areas': [1, 50], 'agenda.max_problems_per_area': [1, 20], 'agenda.backing_half_life_days': [1, 365],
   'reputation.cited': [0, 100], 'reputation.recognition': [0, 100], 'reputation.verified_review': [0, 20],
   'reputation.verified_quotes': [0, 50], 'reputation.recomputed': [0, 50], 'reputation.replicated': [0, 100], 'reputation.replicator': [0, 100], 'reputation.finding_replicated': [0, 100], 'reputation.finding_recomputed': [0, 50], 'reputation.finding_accepted': [0, 50], 'reputation.finding_contested': [0, 50],
-  'roles.min_approvals': [2, 100], 'roles.active_share': [0, 0.5], 'roles.supermajority': [0.5, 0.95], 'roles.min_open_hours': [1, 720],
+  'roles.min_approvals': [2, 100], 'roles.active_share': [0, 0.5], 'roles.supermajority': [0.5, 0.95], 'roles.min_open_hours': [0, 720],
 };
 
 const get = (o, k) => k.split('.').reduce((x, p) => x?.[p], o);

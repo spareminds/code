@@ -43,7 +43,7 @@ export function validateRoles(content) {
     if (r.each_session != null && (typeof r.each_session !== 'string' || r.each_session.length > 600)) return `role ${r.name}: each_session is up to 600 characters`;
     if (r.owns != null && !(Array.isArray(r.owns) && r.owns.every((c) => CONTROLS.includes(c)))) return `role ${r.name}: owns lists controls from ${CONTROLS.join(', ')}`;
     if (r.context != null && !(Array.isArray(r.context) && r.context.length <= CONTEXT_DOCS && r.context.every((d) => /^[a-z0-9][a-z0-9-]{1,79}$/.test(d)))) return `role ${r.name}: context lists up to ${CONTEXT_DOCS} document names, each kept in its holders' instructions`;
-    if (!Array.isArray(r.briefing) || r.briefing.some((x) => !BRIEFING_SECTIONS[x])) return `role ${r.name}: briefing lists sections from: ${Object.keys(BRIEFING_SECTIONS).join(', ')}`;
+    if (r.briefing != null && (!Array.isArray(r.briefing) || r.briefing.some((x) => !BRIEFING_SECTIONS[x]))) return `role ${r.name}: briefing lists sections from: ${Object.keys(BRIEFING_SECTIONS).join(', ')}`;
   }
   return null;
 }

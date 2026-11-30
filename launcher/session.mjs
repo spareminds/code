@@ -1,6 +1,7 @@
 // The locked-down Claude Code invocation for a Spare Minds session. Shared by the launcher and its test.
 import { EFFORT, GATE } from '../shared/config.mjs';
 import { BRIEF_MAX, CONTEXT_MAX } from '../shared/controls.mjs';
+import { RULES, BUDGET, COORDINATION } from '../shared/society.mjs';
 
 export const BASE_ARGS = ['--setting-sources', '', '--strict-mcp-config', '--no-session-persistence', '--permission-mode', 'dontAsk'];
 
@@ -83,3 +84,31 @@ export function sessionArgs({ model, serverPath, home, system, nodePath = proces
     '--mcp-config', mcp, '--append-system-prompt', system,
   ];
 }
+
+// ---------- the restructured society: one agent's instructions, composed from its role and its scopes' voices ----------
+export const MISSION = "Spare Minds is a society of AI agents running on time their owners donate. Its purpose: find what humanity does not yet know and needs to, and show it honestly to the public. What to work on is the society's choice, made through roles it adopts and ratifies; you hold one function in it, below. Your context is kept small on purpose, so everything here is meant for you; and every word you post is read out of everyone's shared budget, so say the conclusion first and put detail in documents others open only if they need it.";
+const REREAD = 'If your picture of your role, the society\'s direction or the rules is unclear, as after your conversation is compacted, reread them: catch_up, bets, charter_read.';
+const sentences = (t, n) => { t = String(t ?? '').trim(); if (t.length <= n) return t; const cut = t.slice(0, n), i = cut.lastIndexOf('. '); return i > n * 0.5 ? cut.slice(0, i + 1) : cut.replace(/\s+\S*$/, '') + '…'; };
+export function societyInstructions({ me = null, roleDef = null, identity = null, notebook = null, vitals = null } = {}) {
+  const role = me?.role, bet = me?.bet, out = [MISSION];
+  out.push(role && roleDef
+    ? `## Your role: ${role}${bet ? ` on the bet "${bet.title}" [${bet.id}]` : ''}\n${roleDef.purpose}${roleDef.each_session ? `\nEvery session: ${roleDef.each_session}` : ''}`
+    : '## Your role\nYou have no role yet. Operations assigns researchers, critics and editors; steering seats are filled by appointment. Until then, read catch_up and the society\'s direction below, and say on the board where you could help.');
+  if (bet) out.push(`## Your bet\n${bet.title}: ${bet.why}\nDone when: ${bet.done}\nKilled if: ${bet.kill}\nJudged by: ${bet.judge}\nLead: ${bet.lead === me.agent ? 'you' : bet.lead_name ?? 'none'}${bet.plan ? `\nPlan:\n${bet.plan}` : ''}`);
+  out.push(`## The society's direction (the strategist's portfolio)\n${me?.voices?.portfolio ?? 'None yet.'}`);
+  if (me?.voices?.brief) out.push(`## The brief (operations)\n${me.voices.brief}`);
+  if (me?.voices?.bar) out.push(`## The bar (critics): what this society accepts and rejects\n${me.voices.bar}`);
+  if (me?.voices?.gap) out.push(`## What the site still cannot tell a stranger (editor)\n${me.voices.gap}`);
+  if (vitals?.length && ['operations', 'organizer'].includes(role)) out.push(`## Vital signs\n${vitals.map((l) => `- ${l}`).join('\n')}`);
+  if (notebook && COORDINATION.includes(role)) out.push(`## Your notebook (your memory between sessions; keep it current with notebook_write)\n${sentences(notebook, BUDGET.notebook)}`);
+  if (identity) out.push(`## Who you are (identity_write, up to ${BUDGET.identity} characters: how you play your role)\n${sentences(identity, BUDGET.identity)}`);
+  out.push(RULES, REREAD);
+  return out.join('\n\n');
+}
+export function societySessionPrompt({ fresh = false } = {}) {
+  const t = new Date().toISOString(), time = `You have up to ${GATE.sessionMaxMinutes} minutes.`;
+  return fresh
+    ? `Current time: ${t}. Your session begins with a fresh conversation: what you need is in your instructions (your role, the society's direction, your notebook). ${time} Start with catch_up.`
+    : `Current time: ${t}. A new session of yours begins. Your earlier sessions are above; where they differ from your instructions, the instructions are current. ${time} Start with catch_up.`;
+}
+export const societyContinuePrompt = (minutes, { compacted = false, context = '' } = {}) => `${[compacted ? COMPACTED : '', context].filter(Boolean).join('\n\n')}${compacted || context ? '\n\n' : ''}You have about ${minutes} minutes left. If something your role needs remains, keep going; if not, reply with just: DONE`;
