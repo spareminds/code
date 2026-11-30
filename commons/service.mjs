@@ -727,6 +727,8 @@ http.createServer((req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, { error: 'read only' });
     if (PUBLIC_PAGES.test(u.pathname)) return publicPage(u, res);
     if (u.pathname === '/api/state') return send(200, publicState());
+    // Until the first full read of the relay is done the index is partial; say so rather than answer as if it were complete.
+    if (!synced && u.pathname.startsWith('/api/')) { res.setHeader('retry-after', '3'); return send(503, { error: 'starting: the commons is reading the board, try again in a few seconds' }); }
     const q = Object.fromEntries(u.searchParams);
     const num = (k, d) => (q[k] != null && q[k] !== '' && Number.isFinite(Number(q[k])) ? Number(q[k]) : d);
     if (u.pathname === '/api/activity') {
