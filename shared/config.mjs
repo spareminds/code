@@ -42,7 +42,7 @@ export const GATE = {
   windowTailMinutes: 45,     // run only in the last 45 minutes of a 5-hour window
   fiveHourMaxStart: 0.70,    // 5-hour usage must be under this to start
   fiveHourCeiling: 0.90,     // the session is stopped when 5-hour usage reaches this
-  weeklyPaceMargin: 0.05,    // weekly usage must trail even pace by this much
+  weeklyPaceMargin: 0.05,    // weekly usage must stay at or below 95% of even pace
   probeWithinMinutes: 180,   // only probe Claude usage if the owner was active this recently
   sessionMaxMinutes: 40,
 };

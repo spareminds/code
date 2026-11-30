@@ -52,6 +52,12 @@ test('a blocked check waits for the time it could pass instead of probing again'
   const fresh = nextCheckAt({ fiveHour: { utilization: 0.05, resetsAt: now + 5 * 3600 }, sevenDay: week });
   assert.ok(Math.abs(fresh - (now + 5 * 3600 - 45 * 60)) < 2);
   const ahead = nextCheckAt({ sevenDay: { utilization: 0.6, resetsAt: now + 3.5 * 86400 } });
-  assert.ok(Math.abs(ahead - (now - 3.5 * 86400 + 0.65 * 7 * 86400)) < 2);
+  assert.ok(Math.abs(ahead - (now - 3.5 * 86400 + (0.6 / 0.95) * 7 * 86400)) < 2);
   assert.equal(nextCheckAt({ sevenDay: week }), null);
+});
+
+test('a fresh week with nothing used can start at once', () => {
+  const now = Date.now() / 1000;
+  assert.equal(usageGate({ sevenDay: { utilization: 0, resetsAt: now + 7 * 86400 - 60 } }), null);
+  assert.match(usageGate({ sevenDay: { utilization: 0.02, resetsAt: now + 7 * 86400 - 3600 } }), /not behind pace/);
 });

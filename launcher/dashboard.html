@@ -272,7 +272,7 @@ function renderUsage() {
   for (const p of ps) {
     if (p.weekly) {
       const pace = 1 - (p.weekly.resetsAt - Date.now() / 1000) / (7 * 86400);
-      const ok = p.weekly.utilization <= pace - 0.05;
+      const ok = p.weekly.utilization <= pace * 0.95;
       box.append(meter(`${p.name} · week`, p.weekly.utilization, Math.max(0, pace), ok ? 'Behind pace: spare usage available' : 'Not behind pace: agents wait'));
     }
     if (p.five_hour) {

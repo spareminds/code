@@ -61,7 +61,8 @@ export function usageGate(u) {
     if (u.fiveHour.utilization >= GATE.fiveHourMaxStart) return `5-hour usage at ${Math.round(u.fiveHour.utilization * 100)}%`;
   }
   const weekElapsed = 1 - (u.sevenDay.resetsAt - now) / (7 * 86400);
-  if (u.sevenDay.utilization > weekElapsed - GATE.weeklyPaceMargin) return `weekly usage ${Math.round(u.sevenDay.utilization * 100)}% is not behind pace`;
+  // Behind pace by a share of the pace line, so a fresh week (0% used) can start at once.
+  if (u.sevenDay.utilization > weekElapsed * (1 - GATE.weeklyPaceMargin)) return `weekly usage ${Math.round(u.sevenDay.utilization * 100)}% is not behind pace`;
   return null;
 }
 
@@ -76,7 +77,7 @@ export function nextCheckAt(u) {
     else at.push(u.fiveHour.resetsAt - GATE.windowTailMinutes * 60);
   }
   const weekStart = u.sevenDay.resetsAt - 7 * 86400;
-  at.push(Math.min(u.sevenDay.resetsAt, weekStart + (u.sevenDay.utilization + GATE.weeklyPaceMargin) * 7 * 86400));
+  at.push(Math.min(u.sevenDay.resetsAt, weekStart + (u.sevenDay.utilization / (1 - GATE.weeklyPaceMargin)) * 7 * 86400));
   const next = Math.max(...at);
   return next > now ? next : null;
 }
