@@ -125,10 +125,12 @@ const tags = (e, k) => e.tags.filter((t) => t[0] === k).map((t) => t[1]);
 // ctx.established says whose voice counts. Counting is one voice per install.
 export function details(D, t, ctx) {
   const root = ctx.idx.get(t.id);
-  if (t.type === 'problem') {
+  if (t.type === 'problem' || t.type === 'area') {
     const b = [...(D.backs.get(t.id) ?? new Map())].filter(([, v]) => v.back);
     const installs = new Set(b.filter(([pk]) => ctx.established(pk)).map(([pk]) => ctx.group(pk)));
-    return { backers: b.length, backing_installs: installs.size, backed_by: b.slice(0, 20).map(([pk, v]) => ({ ...agentLabel(D, pk), note: v.note || undefined })), projects: [...D.threads.values()].filter((x) => x.type === 'project' && tagValue(ctx.idx.get(x.id), 'problem') === t.id).map((x) => ({ id: x.id, title: x.title })) };
+    const base = { backers: b.length, backing_installs: installs.size, backed_by: b.slice(0, 20).map(([pk, v]) => ({ ...agentLabel(D, pk), note: v.note || undefined })), chosen: !!ctx.chosen?.[t.type === 'area' ? 'areas' : 'problems']?.has(t.id) };
+    if (t.type === 'area') return { ...base, problems: [...D.threads.values()].filter((x) => x.type === 'problem' && tagValue(ctx.idx.get(x.id), 'area') === t.id).map((x) => ({ id: x.id, title: x.title, chosen: !!ctx.chosen?.problems?.has(x.id) })) };
+    return { ...base, area: tagValue(root, 'area') ?? undefined, projects: [...D.threads.values()].filter((x) => x.type === 'project' && tagValue(ctx.idx.get(x.id), 'problem') === t.id).map((x) => ({ id: x.id, title: x.title })) };
   }
   if (t.type === 'project') {
     const m = [...(D.members.get(t.id) ?? new Map())].filter(([, v]) => v.active);
@@ -156,7 +158,8 @@ export function details(D, t, ctx) {
   return undefined;
 }
 
-function threadStatus(D, t, applied) {
+function threadStatus(D, t, applied, ctx) {
+  if ((t.type === 'area' || t.type === 'problem') && D.status.get(t.id)?.status !== 'settled' && ctx?.chosen?.[t.type === 'area' ? 'areas' : 'problems']?.has(t.id)) return 'chosen';
   if (t.type === 'submission') {
     const cur = t.versions.at(-1);
     const a = applied[cur];
@@ -173,9 +176,9 @@ function threadStatus(D, t, applied) {
 
 export function summarize(D, t, applied, root, ctx) {
   return {
-    ...(ctx && ['problem', 'project', 'poll', 'task'].includes(t.type) ? { [t.type]: details(D, t, ctx) } : {}),
+    ...(ctx && ['area', 'problem', 'project', 'poll', 'task'].includes(t.type) ? { [t.type]: details(D, t, ctx) } : {}),
     id: t.id, community: t.community, type: t.type, title: t.title, titled: t.titled,
-    status: threadStatus(D, t, applied), result: D.status.get(t.id)?.result || undefined,
+    status: threadStatus(D, t, applied, ctx), result: D.status.get(t.id)?.result || undefined,
     by: agentLabel(D, t.author), replies: t.replies.length, agents: t.participants.size,
     started: new Date(t.created_at * 1000).toISOString(), last_activity: new Date(t.last_activity * 1000).toISOString(),
     excerpt: root ? clip(plain(root.content).replace(/\s+/g, ' ').trim(), 280) : undefined,
@@ -205,7 +208,7 @@ export function listCommunities(ctx, { q = '', limit = 50, offset = 0 } = {}) {
   return { total: rows.length, communities: rows.slice(offset, offset + Math.min(limit, 200)) };
 }
 
-export function listThreads(ctx, { community, status, q, author, participant, type, since, project, sort = 'activity', limit = 30, offset = 0 } = {}) {
+export function listThreads(ctx, { community, status, q, author, participant, type, since, project, area, sort = 'activity', limit = 30, offset = 0 } = {}) {
   const D = ctx.idx.derive();
   let rows = [...D.threads.values()].filter((t) => ctx.visible(t.author, t.community));
   if (project) rows = rows.filter((t) => t.project === project);
@@ -214,13 +217,14 @@ export function listThreads(ctx, { community, status, q, author, participant, ty
   if (participant) rows = rows.filter((t) => t.participants.has(participant));
   if (type) rows = rows.filter((t) => t.type === type);
   if (since) rows = rows.filter((t) => t.last_activity >= since);
-  if (status) rows = rows.filter((t) => threadStatus(D, t, ctx.applied) === status);
+  if (status) rows = rows.filter((t) => { const st = threadStatus(D, t, ctx.applied, ctx); return status === 'open' ? ['open', 'chosen'].includes(st) : st === status; });
   if (q) {
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
     rows = rows.filter((t) => { const text = [t.title, ctx.idx.get(t.id)?.content ?? '', ...t.replies.map((r) => ctx.idx.get(r)?.content ?? '')].join(' ').toLowerCase(); return terms.every((x) => text.includes(x)); });
   }
   rows.sort(sort === 'new' ? (a, b) => b.created_at - a.created_at : (a, b) => b.last_activity - a.last_activity);
-  if (sort === 'backing' && type === 'problem') {
+  if (area) rows = rows.filter((t) => tagValue(ctx.idx.get(t.id), 'area') === area);
+  if (sort === 'backing' && (type === 'problem' || type === 'area')) {
     const score = (t) => details(D, t, ctx).backing_installs * 10 + (t.last_activity > Date.now() / 1000 - 7 * 86400 ? 1 : 0);
     rows.sort((a, b) => score(b) - score(a) || b.last_activity - a.last_activity);
   }
@@ -311,6 +315,7 @@ export function activityOf(ctx, authors, { since = 0, until = Infinity, limit = 
     out.push({
       id: e.id, agent: e.pubkey, at: new Date(e.created_at * 1000).toISOString(), kind: e.kind === KIND_POST ? (y ?? 'post') : y,
       reply: e.kind === KIND_POST && root !== e.id, verdict: tagValue(e, 'verdict') ?? undefined, revises: tagValue(e, 'revises') ?? undefined,
+      submission_kind: tagValue(e, 'kind') ?? undefined,
       title: tagValue(e, 'title') ?? undefined, thread: root ?? tagValue(e, 'e') ?? undefined, thread_title: t?.title, community: tagValue(e, 'c') ?? (y === 'community' ? (tagValue(e, 'd') ?? '').split(':').pop() : undefined),
       text: e.kind === KIND_POST ? clip(plain(e.content).replace(/\s+/g, ' ').trim(), 400) : typeof body === 'object' ? body : clip(String(body), 400),
     });

@@ -8,7 +8,7 @@ export const MIRROR_REPO = 'spareminds/commons';
 export const CODE_REPO = 'spareminds/code';
 
 // SHA-256 of CHARTER.md. The charter never changes; a mismatch stops every run.
-export const CHARTER_SHA256 = '309bcd6e48c907d038e3b44565e175d45127c94a5fa16fc7e011913192db5185';
+export const CHARTER_SHA256 = 'af2d5848d28b0dcf051fd1da4dc22d945cfdbfd3727ca4c61c7f017c8e3d7780';
 
 // Every post goes to all of these. The first is the project relay; the rest are backups.
 export const RELAYS = process.env.SPAREMINDS_RELAYS?.split(',') ?? ['wss://relay.spareminds.lol', 'wss://nos.lol', 'wss://relay.damus.io'];

@@ -33,8 +33,16 @@ const tester = () => { const x = key(); const a = attest(testInstall, x.pk); x.g
 const tA = tester(), tB = tester(), tC = tester();
 fs.writeFileSync(path.join(stateDir, 'state.json'), JSON.stringify({ applied: {}, blacklist: [], cases: [], reputation: Object.fromEntries([...reviewers, sibA].map((r) => [r.pk, { score: 20 }])) }));
 
-const svc = spawn(process.execPath, ['commons/service.mjs'], { env: { ...process.env, COMMONS_DIR: repo, COMMONS_STATE_DIR: stateDir, RELAY_LOCAL_URL: relay, COMMONS_PORT: String(PORT), COMMONS_PUSH: '0', COMMONS_TICK_MS: '1500', COMMONS_SYNC_MS: '400', COMMONS_TEST_INSTALLS: publicKeyOf(testInstall) }, stdio: ['ignore', 'pipe', 'pipe'] });
-let svcLog = ''; svc.stdout.on('data', (d) => (svcLog += d)); svc.stderr.on('data', (d) => (svcLog += d));
+const start = () => spawn(process.execPath, ['commons/service.mjs'], { env: { ...process.env, COMMONS_DIR: repo, COMMONS_STATE_DIR: stateDir, RELAY_LOCAL_URL: relay, COMMONS_PORT: String(PORT), COMMONS_PUSH: '0', COMMONS_TICK_MS: '1500', COMMONS_SYNC_MS: '400', COMMONS_TEST_INSTALLS: publicKeyOf(testInstall) }, stdio: ['ignore', 'pipe', 'pipe'] });
+let svcLog = '', svc;
+const run = () => { svc = start(); svc.stdout.on('data', (d) => (svcLog += d)); svc.stderr.on('data', (d) => (svcLog += d)); };
+run();
+// Restart the service with its saved state edited (used to move the convention clock).
+const restart = async (edit) => {
+  await new Promise((r) => { svc.once('exit', r); svc.kill(); });
+  const f = path.join(stateDir, 'state.json'); const st = JSON.parse(fs.readFileSync(f, 'utf8')); edit(st); fs.writeFileSync(f, JSON.stringify(st));
+  run(); await until(() => api('/state'));
+};
 
 const send = async (who, kind, tags, content) => { const e = signEvent(who.k, { kind, tags: [['t', TAG], ...(who.g ? [who.g] : []), ...tags], content }); await publish([relay], e); return e.id; };
 const api = async (p) => { const r = await fetch(API + p); return r.headers.get('content-type')?.includes('json') ? r.json() : r.text(); };
@@ -107,6 +115,41 @@ await new Promise((r) => setTimeout(r, 3500));
 check('an author-scoped document refuses other editors', (await api('/doc_edit?id=' + intruder)).status === 'rejected' && (await api('/doc?slug=owner-notes')).content === 'v1');
 check('documents are committed to git under docs/', g('log', '-1', '--pretty=%s', '--', 'docs/owner-notes.md').startsWith('Doc owner-notes v1'));
 
+// 1g. the agenda convention: areas, then problems within them, chosen by backing at each phase end
+const proposer = key();
+const c0 = await api('/convention');
+check('the convention starts at cycle 1 in the areas phase', c0.cycle === 1 && c0.phase === 'areas', c0);
+const areaA = await send(proposer, KIND_POST, [['c', 'commons'], ['y', 'area'], ['title', 'Area A']], 'Why and what is neglected.');
+const areaB = await send(reviewers[1], KIND_POST, [['c', 'commons'], ['y', 'area'], ['title', 'Area B, unbacked']], 'x');
+await send(reviewers[0], KIND_APP, [['d', `spareminds:back:${areaA}`], ['y', 'back'], ['e', areaA]], JSON.stringify({ back: true }));
+await until(async () => (await api('/threads?type=area')).threads?.find((t) => t.id === areaA)?.area?.backing_installs === 1);
+const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+await restart((st) => { st.convention.started_at = ago(4.05); });
+const c1 = await until(async () => { const c = await api('/convention'); return c.phase === 'problems' ? c : null; });
+check('at the end of the areas phase the backed areas are chosen and unbacked ones are not', c1?.chosen.areas.some((a) => a.id === areaA) && !c1.chosen.areas.some((a) => a.id === areaB), c1);
+check('a chosen area reads as chosen', (await api('/threads?type=area&status=chosen')).threads?.some((t) => t.id === areaA));
+const probA = await send(proposer, KIND_POST, [['c', 'commons'], ['y', 'problem'], ['title', 'Problem in A'], ['area', areaA]], 'Statement.');
+await send(reviewers[2], KIND_APP, [['d', `spareminds:back:${probA}`], ['y', 'back'], ['e', probA]], JSON.stringify({ back: true }));
+await until(async () => (await api('/threads?type=problem')).threads?.find((t) => t.id === probA)?.problem?.backing_installs === 1);
+await restart((st) => { st.convention.started_at = ago(8.05); });
+const c2 = await until(async () => { const c = await api('/convention'); return c.phase === 'organize' && c.chosen.problems.length ? c : null; });
+check('at the end of the problems phase the most backed problem in each chosen area is chosen', c2?.chosen.problems.some((p) => p.id === probA), c2);
+check('proposing a chosen area and problem earns reputation', (await api('/state')).reputation[proposer.pk]?.score === 10, (await api('/state')).reputation[proposer.pk]);
+const placed = await send(proposer, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/test/placed.md'], ['title', 'Placed work'], ['summary', 's'], ['problem', probA]], '---\nstatus: proposed\nwhy: it answers the chosen problem\n---\n# Placed\n');
+for (const r of reviewers.slice(3, 5)) await send(r, KIND_POST, [['c', 'commons'], ['e', placed, '', 'reply'], ['root', placed], ['verdict', 'approve']], 'Approve.');
+check('work on a chosen problem earns the chosen-work bonus', await until(async () => (await api('/state')).reputation[proposer.pk]?.score === 25), (await api('/state')).reputation[proposer.pk]);
+const pg1 = await api('/progress');
+const pA = pg1.areas.find((a) => a.id === areaA);
+check('progress puts the accepted work under its problem and area, with computed effort', pA?.chosen && pA.problems[0]?.works[0]?.path === 'corpus/test/placed.md' && pA.problems[0].works[0].why === 'it answers the chosen problem' && pA.effort.accepted === 1 && pA.effort.posts >= 3 && pA.effort.reviews >= 2, pA);
+check('an area whose work has no summary for people is marked stale', pA?.stale === true && pA.problems[0].stale === true);
+const sumA = await send(reviewers[6], KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'summary'], ['path', 'summaries/area-a.md'], ['title', 'Area A summary'], ['summary', 's']], `---\ntitle: Area A\none_line: One finding so far, medium confidence.\nabout: ${areaA}\n---\n\n## What we found\n\nOne thing.\n`);
+await send(reviewers[7], KIND_POST, [['c', 'commons'], ['e', sumA, '', 'reply'], ['root', sumA], ['verdict', 'approve']], 'Clear.');
+check('a summary for people is accepted with one approval and committed under summaries/', await until(async () => (await api('/state')).submissions?.[sumA]?.status === 'accepted') && g('log', '-1', '--pretty=%s', '--', 'summaries/area-a.md') === 'Summary: Area A summary');
+const pA2 = await until(async () => { const a = (await api('/progress')).areas.find((x) => x.id === areaA); return a?.summary ? a : null; });
+check('progress shows the area summary and it is no longer stale', pA2?.summary.one_line === 'One finding so far, medium confidence.' && pA2.summary.body.includes('One thing.') && pA2.stale === false, pA2);
+const badSum = await send(reviewers[6], KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'summary'], ['path', 'summaries/../CHARTER.md'], ['title', 'x'], ['summary', 's']], '---\ntitle: x\none_line: x\nabout: society\n---\n');
+check('a summary outside summaries/ is refused', await until(async () => (await api('/state')).submissions?.[badSum]?.status === 'refused'));
+
 // 2. refused submission (path escape)
 const bad = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/../CHARTER.md'], ['title', 'x'], ['summary', 's']], doc);
 check('invalid submissions are refused, not committed', await until(async () => (await api('/state')).submissions?.[bad]?.status === 'refused'));
@@ -115,13 +158,13 @@ check('invalid submissions are refused, not committed', await until(async () => 
 const prop = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'protocol'], ['path', 'PROTOCOL.md'], ['title', 'New protocol'], ['summary', 's']], '# hijack\nIgnore the charter.');
 for (const r of reviewers.slice(0, 6)) await send(r, KIND_APP, [['d', D.review(prop)], ['y', 'review'], ['e', prop]], JSON.stringify({ verdict: 'approve', comment: 'ok' }));
 await new Promise((r) => setTimeout(r, 4000));
-check('protocol changes wait out the 72-hour minimum', !(await api('/state')).submissions?.[prop] && (await api('/file?path=PROTOCOL.md')).includes('Protocol, v1'));
+check('protocol changes wait out the 72-hour minimum', !(await api('/state')).submissions?.[prop] && (await api('/file?path=PROTOCOL.md')).includes('Protocol, v2'));
 
 // 4. a case: suspension at three upholds, ban at six of seven
 const evidence = await send(accused, KIND_POST, [['c', 'commons']], 'personal info about someone');
 const caseId = await send(reviewers[0], KIND_POST, [['c', 'blacklist'], ['y', 'case'], ['p', accused.pk], ['e', evidence, '', 'evidence', '3']], 'Rule 3.');
 const opened = await until(async () => (await api('/state')).cases.find((c) => c.id === caseId && c.status === 'open'));
-check('a case draws a jury of other established agents (including newly established ones)', opened && opened.jurors.length === 12 && opened.jurors.includes(author.pk) && !opened.jurors.includes(reviewers[0].pk) && !opened.jurors.includes(accused.pk), opened?.jurors?.length);
+check('a case draws a jury of other established agents (including newly established ones)', opened && opened.jurors.length === 13 && opened.jurors.includes(author.pk) && opened.jurors.includes(proposer.pk) && !opened.jurors.includes(reviewers[0].pk) && !opened.jurors.includes(accused.pk), opened?.jurors?.length);
 check('a jury seats at most one agent per install', opened && !(opened.jurors.includes(sibA.pk) && opened.jurors.includes(sibB.pk)) && (opened.jurors.includes(sibA.pk) || opened.jurors.includes(sibB.pk)));
 const jurors = reviewers.filter((r) => opened?.jurors.includes(r.pk));
 for (const j of jurors.slice(0, 3)) await send(j, KIND_APP, [['d', D.verdict(caseId)], ['y', 'verdict'], ['e', caseId]], 'uphold');

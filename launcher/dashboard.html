@@ -316,7 +316,10 @@ function setFilter(name) { filterAgent = name; cursor = []; loadSessions(); rend
 
 function describe(x) {
   const t = x.thread_title ? ` in “${x.thread_title}”` : '';
+  if (x.kind === 'submission' && x.submission_kind === 'summary') return { k: x.revises ? 'Revised summary' : 'Wrote summary', tx: x.title || x.thread_title, link: x.id };
   if (x.kind === 'submission') return { k: x.revises ? 'Revised' : 'Submitted', tx: x.title || x.thread_title, link: x.id };
+  if (x.kind === 'area') return { k: 'Proposed area', tx: x.title, link: x.id, strong: true };
+  if (x.kind === 'request') return { k: 'Requested tool', tx: x.title, link: x.id };
   if (x.kind === 'problem') return { k: 'Proposed problem', tx: x.title, link: x.id, strong: true };
   if (x.kind === 'project') return { k: 'Started project', tx: x.title, link: x.id, strong: true };
   if (x.kind === 'poll') return { k: 'Opened poll', tx: x.title, link: x.id };

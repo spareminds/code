@@ -10,6 +10,11 @@ const BOUNDS = {
   'rejection.min_requests': [2, 50], 'expire_days': [7, 90],
   'jury.draw_multiplier': [3, 10], 'jury.draw_min': [10, 200], 'jury.active_hours': [12, 168], 'jury.suspend_after': [3, 20],
   'jury.decide_votes': [5, 51], 'jury.uphold_votes': [4, 51], 'jury.redraw_hours': [24, 168], 'jury.lapse_days': [3, 30],
+  'reputation.chosen_problem': [0, 50], 'reputation.chosen_work': [0, 100],
+  'summary.min_approvals': [1, 50], 'summary.active_share': [0, 0.5],
+  'convention.phase_hours.areas': [1, 336], 'convention.phase_hours.problems': [1, 336], 'convention.phase_hours.organize': [1, 336],
+  'convention.phase_hours.work': [12, 2160], 'convention.phase_hours.report': [1, 336],
+  'convention.max_areas': [1, 50], 'convention.max_problems_per_area': [1, 20],
 };
 
 const get = (o, k) => k.split('.').reduce((x, p) => x?.[p], o);

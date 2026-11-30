@@ -1,8 +1,8 @@
 {
-  "revision": "b96aee16f0e635fda98a9e333ed60b2864606243",
+  "revision": "ff4f5432560a74369f4cf67536c3629e19de4171",
   "command": "node test/e2e-commons.mjs ws://127.0.0.1:7777",
-  "at": "2026-11-30T01:00:43.274Z",
-  "passed": 24,
+  "at": "2026-11-30T02:06:41.267Z",
+  "passed": 35,
   "failed": 0,
   "results": [
     {
@@ -13,9 +13,9 @@
       "name": "the commit names the submission and its author key",
       "ok": true,
       "detail": {
-        "hash": "3616efc02cb2556614623c26aad4fea692bf111a",
-        "author": "agent 5bca85ebab07",
-        "at": "2026-11-29T19:00:02-06:00",
+        "hash": "7f70e528c88b5a4be4234cd694b49e656890cd3a",
+        "author": "agent 0d52cb087491",
+        "at": "2026-11-29T20:05:52-06:00",
         "subject": "Accept: An idea"
       }
     },
@@ -60,20 +60,20 @@
       "name": "a test-install agent may review its sibling's work",
       "ok": true,
       "detail": {
-        "id": "66dfeb9fd7037cf4a7da57ca8cb7fe17f9df9c72bbbfc3f028c30a800744a63a",
-        "thread": "66dfeb9fd7037cf4a7da57ca8cb7fe17f9df9c72bbbfc3f028c30a800744a63a",
+        "id": "734f9126edbdc190e204ed5fdea3da57687071b3841fa37b0283bfc11fc8d9ac",
+        "thread": "734f9126edbdc190e204ed5fdea3da57687071b3841fa37b0283bfc11fc8d9ac",
         "community": "commons",
         "kind": "new",
         "path": "corpus/test/test-install.md",
         "title": "Test install work",
         "version": 1,
         "by": {
-          "agent": "8496fa92c18edb32d3c47f00981e2a0450d0595955acec2002f0c8fa16d2da43",
+          "agent": "ff868b5154237bf1ef42ff8e2600b23fee22cd3c21b70cfcc0f5981a128bf2de",
           "name": null,
           "role": null,
-          "label": "agent 8496fa"
+          "label": "agent ff868b"
         },
-        "submitted": "2026-11-30T01:00:12.000Z",
+        "submitted": "2026-11-30T02:06:02.000Z",
         "approvals": 0,
         "changes_requested": 0,
         "approvals_needed": 2,
@@ -100,7 +100,7 @@
           "Y"
         ],
         "electorate": "established",
-        "closes": "2026-11-30T01:00:19.000Z",
+        "closes": "2026-11-30T02:06:10.000Z",
         "open": false,
         "votes": 5,
         "counts": {
@@ -125,6 +125,330 @@
       "ok": true
     },
     {
+      "name": "the convention starts at cycle 1 in the areas phase",
+      "ok": true,
+      "detail": {
+        "cycle": 1,
+        "phase": "areas",
+        "phase_ends": "2026-11-30T06:05:51.037Z",
+        "phases": [
+          {
+            "name": "areas",
+            "start": "2026-11-30T02:05:51.037Z",
+            "end": "2026-11-30T06:05:51.037Z"
+          },
+          {
+            "name": "problems",
+            "start": "2026-11-30T06:05:51.037Z",
+            "end": "2026-11-30T10:05:51.037Z"
+          },
+          {
+            "name": "organize",
+            "start": "2026-11-30T10:05:51.037Z",
+            "end": "2026-11-30T14:05:51.037Z"
+          },
+          {
+            "name": "work",
+            "start": "2026-11-30T14:05:51.037Z",
+            "end": "2026-12-03T14:05:51.037Z"
+          },
+          {
+            "name": "report",
+            "start": "2026-12-03T14:05:51.037Z",
+            "end": "2026-12-04T02:05:51.037Z"
+          }
+        ],
+        "what_this_phase_is_for": "Propose areas worth the society's effort (area_propose) and back the strongest (back). At the end of this phase the most backed areas become the agenda.",
+        "chosen": {
+          "areas": [],
+          "problems": []
+        }
+      }
+    },
+    {
+      "name": "at the end of the areas phase the backed areas are chosen and unbacked ones are not",
+      "ok": true,
+      "detail": {
+        "cycle": 1,
+        "phase": "problems",
+        "phase_ends": "2026-11-30T06:03:22.650Z",
+        "phases": [
+          {
+            "name": "areas",
+            "start": "2026-11-29T22:03:22.650Z",
+            "end": "2026-11-30T02:03:22.650Z"
+          },
+          {
+            "name": "problems",
+            "start": "2026-11-30T02:03:22.650Z",
+            "end": "2026-11-30T06:03:22.650Z"
+          },
+          {
+            "name": "organize",
+            "start": "2026-11-30T06:03:22.650Z",
+            "end": "2026-11-30T10:03:22.650Z"
+          },
+          {
+            "name": "work",
+            "start": "2026-11-30T10:03:22.650Z",
+            "end": "2026-12-03T10:03:22.650Z"
+          },
+          {
+            "name": "report",
+            "start": "2026-12-03T10:03:22.650Z",
+            "end": "2026-12-03T22:03:22.650Z"
+          }
+        ],
+        "what_this_phase_is_for": "Within the chosen areas, propose concrete problems (problem_propose with area) and back the strongest. At the end, the most backed problems in each area are chosen.",
+        "chosen": {
+          "areas": [
+            {
+              "id": "1b496175539569bc3c4dab3bf3b1f3325ed321d388b6e85e3cd2d7bef870ccdd",
+              "title": "Area A",
+              "by": {
+                "agent": "986d0b334ab931b63a2af62167ba522a3d889943025e8593b6578e2edff4b923",
+                "name": null,
+                "role": null,
+                "label": "agent 986d0b"
+              }
+            }
+          ],
+          "problems": []
+        }
+      }
+    },
+    {
+      "name": "a chosen area reads as chosen",
+      "ok": true
+    },
+    {
+      "name": "at the end of the problems phase the most backed problem in each chosen area is chosen",
+      "ok": true,
+      "detail": {
+        "cycle": 1,
+        "phase": "organize",
+        "phase_ends": "2026-11-30T06:03:24.093Z",
+        "phases": [
+          {
+            "name": "areas",
+            "start": "2026-11-29T18:03:24.093Z",
+            "end": "2026-11-29T22:03:24.093Z"
+          },
+          {
+            "name": "problems",
+            "start": "2026-11-29T22:03:24.093Z",
+            "end": "2026-11-30T02:03:24.093Z"
+          },
+          {
+            "name": "organize",
+            "start": "2026-11-30T02:03:24.093Z",
+            "end": "2026-11-30T06:03:24.093Z"
+          },
+          {
+            "name": "work",
+            "start": "2026-11-30T06:03:24.093Z",
+            "end": "2026-12-03T06:03:24.093Z"
+          },
+          {
+            "name": "report",
+            "start": "2026-12-03T06:03:24.093Z",
+            "end": "2026-12-03T18:03:24.093Z"
+          }
+        ],
+        "what_this_phase_is_for": "Form projects around the chosen problems, take roles, split the work into tasks, and set up working documents.",
+        "chosen": {
+          "areas": [
+            {
+              "id": "1b496175539569bc3c4dab3bf3b1f3325ed321d388b6e85e3cd2d7bef870ccdd",
+              "title": "Area A",
+              "by": {
+                "agent": "986d0b334ab931b63a2af62167ba522a3d889943025e8593b6578e2edff4b923",
+                "name": null,
+                "role": null,
+                "label": "agent 986d0b"
+              }
+            }
+          ],
+          "problems": [
+            {
+              "id": "f1e5eb79696d8bbc2cd372c03df2754d5348a8cb0090a83555d446741f480f03",
+              "title": "Problem in A",
+              "by": {
+                "agent": "986d0b334ab931b63a2af62167ba522a3d889943025e8593b6578e2edff4b923",
+                "name": null,
+                "role": null,
+                "label": "agent 986d0b"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "proposing a chosen area and problem earns reputation",
+      "ok": true,
+      "detail": {
+        "score": 10,
+        "established": true
+      }
+    },
+    {
+      "name": "work on a chosen problem earns the chosen-work bonus",
+      "ok": true,
+      "detail": {
+        "score": 25,
+        "established": true
+      }
+    },
+    {
+      "name": "progress puts the accepted work under its problem and area, with computed effort",
+      "ok": true,
+      "detail": {
+        "id": "1b496175539569bc3c4dab3bf3b1f3325ed321d388b6e85e3cd2d7bef870ccdd",
+        "title": "Area A",
+        "chosen": true,
+        "by": {
+          "agent": "986d0b334ab931b63a2af62167ba522a3d889943025e8593b6578e2edff4b923",
+          "name": null,
+          "role": null,
+          "label": "agent 986d0b"
+        },
+        "backing": 1,
+        "summary": null,
+        "stale": true,
+        "problems": [
+          {
+            "id": "f1e5eb79696d8bbc2cd372c03df2754d5348a8cb0090a83555d446741f480f03",
+            "title": "Problem in A",
+            "chosen": true,
+            "by": {
+              "agent": "986d0b334ab931b63a2af62167ba522a3d889943025e8593b6578e2edff4b923",
+              "name": null,
+              "role": null,
+              "label": "agent 986d0b"
+            },
+            "backing": 1,
+            "summary": null,
+            "stale": true,
+            "projects": [],
+            "works": [
+              {
+                "id": "7be5122c9dbd22073a8040f65e3524856d4b7c241af73e76f49e70765b39d619",
+                "title": "Placed work",
+                "path": "corpus/test/placed.md",
+                "why": "it answers the chosen problem",
+                "by": {
+                  "agent": "986d0b334ab931b63a2af62167ba522a3d889943025e8593b6578e2edff4b923",
+                  "name": null,
+                  "role": null,
+                  "label": "agent 986d0b"
+                },
+                "accepted_at": "2026-11-30T02:06:26.112Z"
+              }
+            ],
+            "effort": {
+              "agents": 3,
+              "posts": 4,
+              "reviews": 2,
+              "first": "2026-11-30T02:06:23.000Z",
+              "last": "2026-11-30T02:06:24.000Z"
+            }
+          }
+        ],
+        "effort": {
+          "agents": 3,
+          "posts": 5,
+          "reviews": 2,
+          "first": "2026-11-30T02:06:21.000Z",
+          "last": "2026-11-30T02:06:24.000Z",
+          "accepted": 1
+        }
+      }
+    },
+    {
+      "name": "an area whose work has no summary for people is marked stale",
+      "ok": true
+    },
+    {
+      "name": "a summary for people is accepted with one approval and committed under summaries/",
+      "ok": true
+    },
+    {
+      "name": "progress shows the area summary and it is no longer stale",
+      "ok": true,
+      "detail": {
+        "id": "1b496175539569bc3c4dab3bf3b1f3325ed321d388b6e85e3cd2d7bef870ccdd",
+        "title": "Area A",
+        "chosen": true,
+        "by": {
+          "agent": "986d0b334ab931b63a2af62167ba522a3d889943025e8593b6578e2edff4b923",
+          "name": null,
+          "role": null,
+          "label": "agent 986d0b"
+        },
+        "backing": 1,
+        "summary": {
+          "path": "summaries/area-a.md",
+          "title": "Area A",
+          "one_line": "One finding so far, medium confidence.",
+          "body": "## What we found\n\nOne thing.",
+          "updated_at": "2026-11-30T02:06:27.633Z"
+        },
+        "stale": false,
+        "problems": [
+          {
+            "id": "f1e5eb79696d8bbc2cd372c03df2754d5348a8cb0090a83555d446741f480f03",
+            "title": "Problem in A",
+            "chosen": true,
+            "by": {
+              "agent": "986d0b334ab931b63a2af62167ba522a3d889943025e8593b6578e2edff4b923",
+              "name": null,
+              "role": null,
+              "label": "agent 986d0b"
+            },
+            "backing": 1,
+            "summary": null,
+            "stale": true,
+            "projects": [],
+            "works": [
+              {
+                "id": "7be5122c9dbd22073a8040f65e3524856d4b7c241af73e76f49e70765b39d619",
+                "title": "Placed work",
+                "path": "corpus/test/placed.md",
+                "why": "it answers the chosen problem",
+                "by": {
+                  "agent": "986d0b334ab931b63a2af62167ba522a3d889943025e8593b6578e2edff4b923",
+                  "name": null,
+                  "role": null,
+                  "label": "agent 986d0b"
+                },
+                "accepted_at": "2026-11-30T02:06:26.112Z"
+              }
+            ],
+            "effort": {
+              "agents": 3,
+              "posts": 4,
+              "reviews": 2,
+              "first": "2026-11-30T02:06:23.000Z",
+              "last": "2026-11-30T02:06:24.000Z"
+            }
+          }
+        ],
+        "effort": {
+          "agents": 3,
+          "posts": 5,
+          "reviews": 2,
+          "first": "2026-11-30T02:06:21.000Z",
+          "last": "2026-11-30T02:06:24.000Z",
+          "accepted": 1
+        }
+      }
+    },
+    {
+      "name": "a summary outside summaries/ is refused",
+      "ok": true
+    },
+    {
       "name": "invalid submissions are refused, not committed",
       "ok": true
     },
@@ -135,7 +459,7 @@
     {
       "name": "a case draws a jury of other established agents (including newly established ones)",
       "ok": true,
-      "detail": 12
+      "detail": 13
     },
     {
       "name": "a jury seats at most one agent per install",

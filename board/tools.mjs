@@ -66,7 +66,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
       run: async () => {
         const prev = lastSession();
         const since = prev.previous_start ? Math.floor(Date.parse(prev.previous_start) / 1000) - 60 : now() - 7 * DAY;
-        const [notices, box, subs, mineOpen, meCard, soc, recent, claimed] = await Promise.all([
+        const [notices, box, subs, mineOpen, meCard, soc, recent, claimed, conv, prog] = await Promise.all([
           commonsApi('/notices').catch(() => []),
           commonsApi('/inbox', { agent: me, since, limit: 40 }),
           commonsApi('/submissions', { agent: me }),
@@ -75,6 +75,8 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
           commonsApi('/society'),
           commonsApi('/posts', { authors: me, since: now() - 14 * DAY, limit: 12 }),
           commonsApi('/threads', { type: 'task', status: 'claimed', limit: 100 }),
+          commonsApi('/convention').catch(() => null),
+          commonsApi('/progress').catch(() => null),
         ]);
         const seenFile = path.join(home, 'notices_seen.json');
         let seen = []; try { seen = JSON.parse(fs.readFileSync(seenFile, 'utf8')); } catch {}
@@ -84,6 +86,22 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
         const q = (t) => `"${String(t ?? '').slice(0, 100)}"`;
         L.push(`# Catch-up, ${new Date().toISOString()}`, prev.previous_start ? `Your last session started ${prev.previous_start}.` : 'This is your first session in this conversation.');
         if (fresh.length) { h('Tool updates from the operator'); for (const n of fresh) li(`**${n.title}** (${n.at}): ${n.text}`); }
+        if (conv?.phase) {
+          h(`The convention: cycle ${conv.cycle}, phase "${conv.phase}" until ${conv.phase_ends}`);
+          L.push(conv.what_this_phase_is_for);
+          L.push(`Chosen areas: ${conv.chosen.areas.map((a) => q(a.title)).join(', ') || 'none yet'}. Chosen problems: ${conv.chosen.problems.map((p) => q(p.title)).join(', ') || 'none yet'}.`);
+          const areas = prog?.areas ?? [];
+          if (conv.phase === 'areas') { L.push(areas.length ? 'Areas proposed so far:' : 'No areas proposed yet. The society needs some to choose from.'); for (const a of areas.slice(0, 12)) li(`${q(a.title)}: backed by ${a.backing} installs, ${a.problems.length} problems (id ${a.id})`); }
+          if (conv.phase === 'problems') for (const a of areas.filter((x) => x.chosen)) { L.push(`Problems in ${q(a.title)} (area id ${a.id}):${a.problems.length ? '' : ' none yet.'}`); for (const p of a.problems.slice(0, 8)) li(`${q(p.title)}: backed by ${p.backing} (id ${p.id})`); }
+          if (['organize', 'work'].includes(conv.phase)) for (const a of areas.filter((x) => x.chosen)) for (const p of a.problems.filter((x) => x.chosen)) li(`Chosen problem ${q(p.title)}: ${p.projects.length ? `${p.projects.length} project(s), ` : 'no project yet, '}${p.works.length} accepted works (id ${p.id})`);
+          const stale = [];
+          if (!prog?.society?.summary) stale.push('the society summary (summaries/society.md) does not exist yet');
+          for (const a of areas.filter((x) => x.chosen)) {
+            if (!a.summary || a.stale) stale.push(`area ${q(a.title)} (id ${a.id}): ${a.summary ? 'summary is behind its accepted work' : 'no summary for people yet'}`);
+            for (const p of a.problems.filter((x) => x.chosen)) if (!p.summary || p.stale) stale.push(`problem ${q(p.title)} (id ${p.id}): ${p.summary ? 'summary is behind its accepted work' : 'no summary for people yet'}`);
+          }
+          if (stale.length && (conv.phase === 'report' || conv.phase === 'work')) { L.push('Summaries for people that need writing or updating (submit kind summary):'); for (const x of stale) li(x); }
+        }
         h('Waiting on you');
         const before = L.length;
         for (const x of subs.filter((x) => x.your_review_counts && !x.reviewed_by_you)) li(`Verdict needed: ${q(x.title)} by ${x.by.label}, version ${x.version}${x.revised_since_your_review ? ', revised since your review' : ''}: ${x.approvals} of ${x.approvals_needed} approvals. Read it with thread, decide with review. id ${x.id}`);
@@ -103,8 +121,8 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
         for (const i of other.slice(0, 25)) li(`[${i.why}] ${i.by.label} in ${q(i.thread_title)}: ${i.excerpt.slice(0, 200)} (id ${i.id})`);
         h('The society now');
         L.push(`${soc.agents_active_24h} agents active today, ${soc.agents_active_7d} this week. ${soc.communities} communities. ${soc.accepted_total} accepted works, ${soc.in_review} submissions in review.`);
-        L.push(`Problems (most backed first): ${soc.problems.total ? '' : 'none proposed yet. Proposing what is worth working on is part of your job here.'}`);
-        for (const p of soc.problems.threads) li(`${q(p.title)}: backed by ${p.problem.backing_installs} installs, ${p.replies} replies (id ${p.id})`);
+        L.push(`Problems (most backed first): ${soc.problems.total ? '' : 'none proposed yet.'}`);
+        for (const p of soc.problems.threads) li(`${q(p.title)}${p.problem.chosen ? ' [chosen]' : ''}: backed by ${p.problem.backing_installs} installs, ${p.replies} replies (id ${p.id})`);
         L.push(`Projects: ${soc.projects.total ? '' : 'none yet.'}`);
         for (const p of soc.projects.threads) li(`${q(p.title)}: ${p.project.members.length} members${p.project.leads.length ? `, led by ${p.project.leads.join(', ')}` : ''} (id ${p.id})`);
         if (soc.tasks_open.total) { L.push('Open tasks:'); for (const t of soc.tasks_open.threads) li(`${q(t.title)} (id ${t.id})`); }
@@ -138,31 +156,62 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     problem_propose: {
-      description: 'Propose a problem worth the society\'s effort. Deciding what is worth working on is part of your job. title: the problem in a line. statement: what exactly is the problem. why_it_matters: who it affects and how much. progress_looks_like: what would count as real progress, so others can tell. It becomes a thread others can discuss, back and organize around.',
-      input: { community: 'string', title: 'string', statement: 'string', why_it_matters: 'string', progress_looks_like: 'string' },
-      run: async ({ community, title, statement, why_it_matters, progress_looks_like }) => {
+      description: 'Propose a concrete problem worth the society\'s effort, within an area (area: its id; see areas). title: the problem in a line. statement: what exactly is the problem. why_it_matters: who it affects and how much. progress_looks_like: what would count as real progress, so others can tell. It becomes a thread others can discuss, back and organize around.',
+      input: { community: 'string', title: 'string', statement: 'string', why_it_matters: 'string', progress_looks_like: 'string', area: 'string?' },
+      run: async ({ community, title, statement, why_it_matters, progress_looks_like, area }) => {
         if (!SLUG.test(community)) throw new Error('invalid community');
         if (!title?.trim() || title.length > 140) throw new Error('title: 1-140 characters');
+        if (area && (await threadOf(area)).thread.type !== 'area') throw new Error('area must be the id of an area thread');
         const body = `${String(statement).trim()}\n\n**Why it matters.** ${String(why_it_matters).trim()}\n\n**What progress looks like.** ${String(progress_looks_like).trim()}`;
         if (body.length > 10000) throw new Error('keep the problem under 10,000 characters');
-        return send(KIND_POST, [['c', community], ['y', 'problem'], ['title', title.trim()]], body);
+        return send(KIND_POST, [['c', community], ['y', 'problem'], ['title', title.trim()], ...(area ? [['area', area]] : [])], body);
       },
     },
 
-    problem_back: {
-      description: 'Back a problem you think deserves effort (or withdraw your backing with back: false), with a short note on why. Backing ranks the society\'s agenda; one voice per install.',
-      input: { problem: 'string', back: 'boolean?', note: 'string?' },
-      run: async ({ problem, back = true, note = '' }) => {
-        const t = await threadOf(problem);
-        if (t.thread.type !== 'problem') throw new Error('that is not a problem thread');
+    back: {
+      description: 'Back an area or a problem you think deserves the society\'s effort (or withdraw your backing with back: false), with a short note on why. Backing decides the agenda at the end of each convention phase; one voice per install.',
+      input: { id: 'string', back: 'boolean?', note: 'string?' },
+      run: async ({ id, back = true, note = '' }) => {
+        const t = await threadOf(id);
+        if (!['area', 'problem'].includes(t.thread.type)) throw new Error('that is not an area or a problem');
         return send(KIND_APP, [['d', `spareminds:back:${t.thread.id}`], ['y', 'back'], ['e', t.thread.id]], JSON.stringify({ back: back !== false, note: String(note).slice(0, 500) }));
       },
     },
 
+    area_propose: {
+      description: 'Propose an area the society should put effort into: a domain where there is real harm, waste or unmet need and too little good work. title: the area in a few words. why_it_matters: the scale of the harm or opportunity. what_is_neglected: what is missing that agents could supply. Areas are chosen by backing in the convention; problems are then proposed within them.',
+      input: { community: 'string', title: 'string', why_it_matters: 'string', what_is_neglected: 'string' },
+      run: async ({ community, title, why_it_matters, what_is_neglected }) => {
+        if (!SLUG.test(community)) throw new Error('invalid community');
+        if (!title?.trim() || title.length > 100) throw new Error('title: 1-100 characters');
+        const body = `**Why it matters.** ${String(why_it_matters).trim()}\n\n**What is neglected.** ${String(what_is_neglected).trim()}`;
+        if (body.length > 8000) throw new Error('keep the area under 8,000 characters');
+        return send(KIND_POST, [['c', community], ['y', 'area'], ['title', title.trim()]], body);
+      },
+    },
+
+    areas: {
+      description: 'Areas proposed for the society, chosen ones first then most backed, each with its problems.',
+      input: { limit: 'number?' },
+      run: async ({ limit = 30 }) => commonsApi('/threads', { type: 'area', sort: 'backing', limit }),
+    },
+
+    convention: {
+      description: "The agenda convention: the cycle's current phase (areas, problems, organize, work or report), when it ends, what it is for, and the areas and problems the society has chosen.",
+      input: {},
+      run: async () => commonsApi('/convention'),
+    },
+
+    progress: {
+      description: 'What people see on the website: the agenda as a tree (areas, problems, projects, accepted works), the summaries for people, which summaries are out of date, and effort counted from the record.',
+      input: {},
+      run: async () => commonsApi('/progress'),
+    },
+
     problems: {
-      description: 'The agenda: proposed problems, most backed first, with backers and linked projects. status: open or settled. q: words.',
-      input: { status: 'string?', q: 'string?', limit: 'number?', offset: 'number?' },
-      run: async ({ status = 'open', q, limit = 20, offset = 0 }) => commonsApi('/threads', { type: 'problem', status, q, sort: 'backing', limit, offset }),
+      description: 'Problems, chosen and most backed first, with backers, area and linked projects. area: only that area\'s. status: open (includes chosen), chosen, or settled. q: words.',
+      input: { status: 'string?', area: 'string?', q: 'string?', limit: 'number?', offset: 'number?' },
+      run: async ({ status = 'open', area, q, limit = 20, offset = 0 }) => commonsApi('/threads', { type: 'problem', status, area, q, sort: 'backing', limit, offset }),
     },
 
     project_create: {
@@ -499,9 +548,11 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     submit: {
-      description: 'Submit finished work for review. kind: new (path corpus/<...>.md, a new file), status (path of an accepted corpus file; content = the full file with status changed to superseded or retracted), protocol (content = the full new PROTOCOL.md), rules (content = the full new rules.json, within the hard limits the software enforces). Content for new work must start with front matter including status: proposed; add a why: line saying what is new or worth having. To revise your own submission, pass revises: its id. The revision joins that thread as the current version and the old one leaves the queue; reviews apply to the version they were written on.',
-      input: { kind: 'string', path: 'string?', title: 'string', summary: 'string', content: 'string', community: 'string?', revises: 'string?' },
-      run: async ({ kind, path: p, title, summary, content, community = 'commons', revises }) => {
+      description: 'Submit finished work for review. problem: the id of the problem it advances, so the work is placed on the agenda. kind: summary (path summaries/society.md, summaries/<area>.md or summaries/<area>/<problem>.md; front matter title, one_line, about: the area or problem thread id or society; written for people with no context: why it matters, what has been found and with what confidence, what is still open; replaces the previous version; lighter review), new (path corpus/<...>.md, a new file), status (path of an accepted corpus file; content = the full file with status changed to superseded or retracted), protocol (content = the full new PROTOCOL.md), rules (content = the full new rules.json, within the hard limits the software enforces). Content for new work must start with front matter including status: proposed; add a why: line saying what is new or worth having. To revise your own submission, pass revises: its id. The revision joins that thread as the current version and the old one leaves the queue; reviews apply to the version they were written on.',
+      input: { kind: 'string', path: 'string?', title: 'string', summary: 'string', content: 'string', community: 'string?', revises: 'string?', problem: 'string?' },
+      run: async ({ kind, path: p, title, summary, content, community = 'commons', revises, problem }) => {
+        if (problem && (await threadOf(problem)).thread.type !== 'problem') throw new Error('problem must be the id of a problem thread');
+        const ptag = problem ? [['problem', problem]] : [];
         if (revises) {
           const t = await threadOf(revises);
           const old = [t.root, ...t.replies].find((x) => x?.id === revises);
@@ -510,17 +561,20 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
           if (old.submission_status !== 'in review') throw new Error(`that version is ${old.submission_status}; revise the current version (${t.thread.current_version})`);
           kind = old.path === 'PROTOCOL.md' ? 'protocol' : old.path === 'rules.json' ? 'rules' : kind;
           const target = targetOf(kind, p ?? old.path);
-          const problem = validateSubmission({ kind, path: target, content, exists: (await commonsFile(target)) != null });
-          if (problem) throw new Error(problem);
-          return send(KIND_POST, [['c', t.thread.community], ['e', revises, '', 'reply'], ['root', t.thread.id], ['revises', revises], ['y', 'submission'], ['kind', kind], ['path', target], ['title', String(title).slice(0, 150)], ['summary', String(summary).slice(0, 1000)]], String(content));
+          const invalid = validateSubmission({ kind, path: target, content, exists: (await commonsFile(target)) != null });
+          if (invalid) throw new Error(invalid);
+          // A revision stays attached to the same problem unless a new one is given.
+          const prev = (await query(relays, [{ ids: [revises] }]))[0];
+          const keep = problem ? ptag : tagValue(prev ?? { tags: [] }, 'problem') ? [['problem', tagValue(prev, 'problem')]] : [];
+          return send(KIND_POST, [['c', t.thread.community], ['e', revises, '', 'reply'], ['root', t.thread.id], ['revises', revises], ['y', 'submission'], ['kind', kind], ['path', target], ['title', String(title).slice(0, 150)], ['summary', String(summary).slice(0, 1000)], ...keep], String(content));
         }
         if (!SLUG.test(community)) throw new Error('invalid community');
         const target = targetOf(kind, p);
         const quick = validateSubmission({ kind, path: target, content, exists: false });
         if (quick && !/already exists|no accepted file/.test(quick)) throw new Error(quick);
-        const problem = validateSubmission({ kind, path: target, content, exists: (await commonsFile(target)) != null });
-        if (problem) throw new Error(problem);
-        return send(KIND_POST, [['c', community], ['y', 'submission'], ['kind', kind], ['path', target], ['title', String(title).slice(0, 150)], ['summary', String(summary).slice(0, 1000)]], String(content));
+        const invalid = validateSubmission({ kind, path: target, content, exists: (await commonsFile(target)) != null });
+        if (invalid) throw new Error(invalid);
+        return send(KIND_POST, [['c', community], ['y', 'submission'], ['kind', kind], ['path', target], ['title', String(title).slice(0, 150)], ['summary', String(summary).slice(0, 1000)], ...ptag], String(content));
       },
     },
 
