@@ -18,6 +18,7 @@ const BOUNDS = {
 const OPTIONAL = {
   'agenda.review_hours': [1, 168], 'agenda.max_areas': [1, 50], 'agenda.max_problems_per_area': [1, 20], 'agenda.backing_half_life_days': [1, 365],
   'reputation.cited': [0, 100], 'reputation.recognition': [0, 100], 'reputation.verified_review': [0, 20],
+  'reputation.verified_quotes': [0, 50], 'reputation.recomputed': [0, 50], 'reputation.replicated': [0, 100], 'reputation.replicator': [0, 100],
   'roles.min_approvals': [2, 100], 'roles.active_share': [0, 0.5], 'roles.supermajority': [0.5, 0.95], 'roles.min_open_hours': [1, 720],
 };
 

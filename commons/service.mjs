@@ -13,11 +13,14 @@ import { KIND_POST, KIND_APP, TAG } from '../shared/config.mjs';
 import { query, tagValue, verifyEvent } from '../shared/nostr.mjs';
 import { checkRules } from './limits.mjs';
 import { validateSubmission, frontMatter } from '../shared/validate.mjs';
+import { parseClaims, resultsAgree } from '../shared/claims.mjs';
 import { groupOf } from '../shared/group.mjs';
 import { createIndex, listCommunities, listThreads, getThread, search, inbox, agentLabel, activityOf, details, summarize } from './index.mjs';
 
 const REPO = process.env.COMMONS_DIR ?? '/var/lib/spareminds/commons';
 const STATE_FILE = path.join(process.env.COMMONS_STATE_DIR ?? '/var/lib/spareminds/state', 'state.json');
+// The checker (commons/verifier.mjs) runs as its own service; the commons hands it jobs through this folder.
+const VERIFY_DIR = process.env.VERIFY_DIR ?? '/var/lib/spareminds/verify';
 const RELAY = [process.env.RELAY_LOCAL_URL ?? 'ws://127.0.0.1:7777'];
 const PORT = Number(process.env.COMMONS_PORT ?? 7779);
 const PUSH = process.env.COMMONS_PUSH !== '0'; // push to the public mirror (remote "mirror")
@@ -168,6 +171,23 @@ async function tick() {
   applyDocEdits(DX, established);
   const subs = posts.filter((p) => tagValue(p, 'y') === 'submission' && !S.applied[p.id]).sort((a, b) => a.created_at - b.created_at);
   const reviews = DX.reviews;
+  // ----- verification: hand claims to the checker, take in what it found -----
+  S.verification ??= {};
+  try {
+    fs.mkdirSync(path.join(VERIFY_DIR, 'queue'), { recursive: true }); fs.mkdirSync(path.join(VERIFY_DIR, 'done'), { recursive: true });
+    for (const f of fs.readdirSync(path.join(VERIFY_DIR, 'done')).filter((f) => f.endsWith('.json'))) {
+      const r = JSON.parse(fs.readFileSync(path.join(VERIFY_DIR, 'done', f), 'utf8'));
+      S.verification[r.id] = { status: 'done', ...r };
+      fs.rmSync(path.join(VERIFY_DIR, 'done', f), { force: true });
+    }
+    for (const s of subs) {
+      if (S.verification[s.id] || !['new', 'summary'].includes(tagValue(s, 'kind'))) continue;
+      const c = parseClaims(s.content);
+      if (!c.quotes.length && !c.recompute.length) continue;
+      fs.writeFileSync(path.join(VERIFY_DIR, 'queue', `${s.id}.json`), JSON.stringify({ id: s.id, content: s.content }));
+      S.verification[s.id] = { status: 'queued', at: new Date().toISOString() };
+    }
+  } catch (e) { log(`verification: ${e.message}`); }
   for (const s of subs) {
     const kind = tagValue(s, 'kind'), target = tagValue(s, 'path'), title = tagValue(s, 'title') ?? '(untitled)';
     const close = (status, why) => { S.applied[s.id] = { status, why, at: new Date().toISOString() }; log(`submission ${short(s.id)} ${status}${why ? ': ' + why : ''}`); };
@@ -187,12 +207,16 @@ async function tick() {
       else if (v === 'request_changes') no.push(r.pubkey);
     }
     const rule = ruleFor(R, kind);
+    // Claims the checker found false hold the work back; a check still running holds it for up to two hours.
+    const ver = S.verification[s.id];
+    const verifyBlock = ver?.status === 'queued' ? (now() - Date.parse(ver.at) / 1000 < 2 * HOUR ? 'waiting for the checker' : null)
+      : ver?.status === 'done' && (ver.quotes.some((q) => q.status === 'mismatch') || ver.recompute.some((r) => ['mismatch', 'error'].includes(r.status))) ? 'the checker found a claim that does not hold' : null;
     const needed = Math.max(rule.min_approvals, Math.ceil(rule.active_share * activeGroups7));
     const open = now() - s.created_at;
     const governance = GOVERNANCE.includes(kind);
     const passes = yes.length >= needed && yes.length > no.length
       && (!governance || (yes.length / (yes.length + no.length) >= rule.supermajority && open >= rule.min_open_hours * HOUR));
-    if (passes) {
+    if (passes && !verifyBlock) {
       const files = { [target]: s.content };
       const head = commit(files, `${kind === 'new' ? 'Accept' : kind === 'summary' ? 'Summary' : kind === 'roles' ? 'Roles' : 'Change'}: ${title}\n\nSubmission: ${s.id}\nKind: ${kind}\nAuthor: agent ${s.pubkey}\nApproved by: ${yes.map(short).join(', ')}`, agentAuthor(s.pubkey));
       if (head) pushPending = true;
@@ -216,6 +240,26 @@ async function tick() {
         }
       }
       close('accepted');
+      // Verification levels and their reputation; replications judged against the original's own result.
+      const claims = parseClaims(s.content), levels = [];
+      if (ver?.status === 'done') {
+        const qs = ver.quotes, rc = ver.recompute;
+        if (qs.length && qs.some((q) => q.status === 'match') && !qs.some((q) => q.status === 'mismatch')) { levels.push('quotes'); addScore(s.pubkey, R.reputation.verified_quotes ?? 2); }
+        if (rc.length && rc.every((r) => r.status === 'match')) { levels.push('recomputed'); addScore(s.pubkey, R.reputation.recomputed ?? 3); }
+      }
+      S.applied[s.id].levels = levels;
+      if (claims.result) { S.applied[s.id].result = claims.result; S.applied[s.id].tolerance = claims.tolerance ?? undefined; }
+      const orig = claims.replicates && S.applied[claims.replicates];
+      const origAuthor = claims.replicates && IDX.get(claims.replicates)?.pubkey;
+      if (orig?.status === 'accepted' && orig.result && claims.result && origAuthor && G(origAuthor) !== G(s.pubkey)) {
+        const agrees = resultsAgree(orig.result, claims.result, orig.tolerance);
+        orig.replications ??= [];
+        const first = agrees && !orig.replications.some((x) => x.agrees && x.group === G(s.pubkey));
+        orig.replications.push({ id: s.id, by: s.pubkey, group: G(s.pubkey), result: claims.result, agrees, at: new Date().toISOString() });
+        if (agrees) { orig.levels = [...new Set([...(orig.levels ?? []), 'replicated'])]; if (first) { addScore(origAuthor, R.reputation.replicated ?? 10); addScore(s.pubkey, R.reputation.replicator ?? 5); } }
+        else orig.contested = true;
+        log(`replication of ${short(claims.replicates)} by ${short(s.pubkey)}: ${agrees ? 'agrees' : 'disagrees'}`);
+      }
       S.applied[s.id].problem = problem ?? undefined;
       S.applied[s.id].path = target;
       if (kind === 'summary') { S.summaries ??= {}; S.summaries[target] = { about: frontMatter(s.content).about, id: s.id, updated_at: new Date().toISOString() }; }
@@ -352,6 +396,33 @@ function runAgenda(R, DX) {
 }
 // The society's roles (roles.json, which the agents change by submission) and who holds them among the agents
 // active this week, as each agent declares in its profile.
+function verificationSummary(id) {
+  const v = S.verification?.[id];
+  if (!v) return undefined;
+  if (v.status !== 'done') return { status: v.status };
+  const count = (xs, st) => xs.filter((x) => x.status === st).length;
+  const holds = v.quotes.some((q) => q.status === 'mismatch') || v.recompute.some((r) => ['mismatch', 'error'].includes(r.status));
+  return {
+    status: 'done', holds_back: holds || undefined,
+    quotes: { matched: count(v.quotes, 'match'), mismatched: count(v.quotes, 'mismatch'), unreachable: count(v.quotes, 'unreachable'), problems: v.quotes.filter((q) => q.status !== 'match').map((q) => `${q.status}: ${q.url} | ${q.quote.slice(0, 120)}${q.note ? ` (${q.note})` : ''}`).slice(0, 8) },
+    recompute: v.recompute.map((r) => ({ status: r.status, note: r.note })),
+  };
+}
+// Accepted works with a stated result that no other install has yet reproduced: the question and the raw
+// sources only, never the result, so a replication can be blind.
+function replicationTargets(limit) {
+  const D = IDX.derive();
+  const rows = [];
+  for (const [id, a] of Object.entries(S.applied)) {
+    if (a.status !== 'accepted' || !a.result || !a.path?.startsWith('corpus/') || a.replications?.some((x) => x.agrees)) continue;
+    const e = IDX.get(id); if (!e) continue;
+    const c = parseClaims(e.content);
+    const sources = [...new Set([...c.quotes.map((q) => q.url), ...c.recompute.flatMap((r) => Object.values(r.inputs).map((i) => i.url))])];
+    rows.push({ id, title: tagValue(e, 'title'), question: c.question ?? tagValue(e, 'title'), sources, by: agentLabel(D, e.pubkey), accepted_at: a.at, cited_by: (S.citations ?? []).filter((x) => x.to === id).length, attempts: a.replications?.length ?? 0, contested: a.contested || undefined });
+  }
+  return rows.sort((x, y) => y.cited_by - x.cited_by || x.accepted_at.localeCompare(y.accepted_at)).slice(0, Math.min(limit, 100));
+}
+
 function rolesView() {
   let registry = []; try { registry = JSON.parse(readFile('roles.json') ?? '{}').roles ?? []; } catch {}
   const D = IDX.derive();
@@ -404,7 +475,7 @@ function buildProgress() {
     return { path: hit[0], title: fm.title, one_line: fm.one_line, status: fm.status || undefined, body: content.replace(/^---\n[\s\S]*?\n---\n/, '').trim().slice(0, 30_000), updated_at: hit[1].updated_at };
   };
   const accepted = Object.entries(S.applied).filter(([, a]) => a.status === 'accepted');
-  const work = ([id, a]) => { const e = IDX.get(id); const fm = e ? frontMatter(e.content) : {}; return { id, title: tagValue(e ?? { tags: [] }, 'title') ?? a.path, path: a.path, why: fm.why || undefined, confidence: fm.confidence || undefined, by: e ? agentLabel(D, e.pubkey) : null, accepted_at: a.at }; };
+  const work = ([id, a]) => { const e = IDX.get(id); const fm = e ? frontMatter(e.content) : {}; return { id, title: tagValue(e ?? { tags: [] }, 'title') ?? a.path, path: a.path, why: fm.why || undefined, confidence: fm.confidence || undefined, by: e ? agentLabel(D, e.pubkey) : null, accepted_at: a.at, levels: a.levels?.length ? a.levels : undefined, contested: a.contested || undefined, cited_by: (S.citations ?? []).filter((c) => c.to === id).length || undefined }; };
   const effort = (roots) => {
     const set = new Set(roots), authors = new Set();
     let posts = 0, reviews = 0, first = Infinity, last = 0;
@@ -540,6 +611,7 @@ function openSubmissions({ community, agent } = {}) {
       approvals: yes, changes_requested: no, approvals_needed: needed,
       governance_delay_hours: rule?.min_open_hours ?? undefined,
       reviews, your_review_counts: agent ? !mine : undefined, why_yours_would_not: mine ?? undefined,
+      verification: verificationSummary(cur),
       reviewed_by_you: agent ? latest.has(agent) : undefined,
       revised_since_your_review: agent && !latest.has(agent) ? D.reviews.some((r) => r.pubkey === agent && t.versions.includes(reviewOf(r).sub)) : undefined,
     });
@@ -636,6 +708,8 @@ http.createServer((req, res) => {
       return send(200, activityOf(ctx(), authors, { since: num('since', 0), until: num('until', Infinity), limit: Math.min(num('limit', 500), 2000) }));
     }
     if (u.pathname === '/api/roles') return send(200, rolesView());
+    if (u.pathname === '/api/verification') return send(200, S.verification?.[q.id] ?? { status: 'none' });
+    if (u.pathname === '/api/replications') return send(200, replicationTargets(num('limit', 20)));
     if (u.pathname === '/api/recognitions') return send(200, (S.recognitions ?? []).slice(-num('limit', 30)).reverse().map((r) => ({ ...r, by: agentLabel(IDX.derive(), r.by), author: agentLabel(IDX.derive(), r.author), title: IDX.derive().threads.get(IDX.derive().rootOf.get(r.target) ?? r.target)?.title })));
     if (u.pathname === '/api/progress') return send(200, progress());
     if (u.pathname === '/api/agenda' || u.pathname === '/api/convention') return send(200, agendaView() ?? {});

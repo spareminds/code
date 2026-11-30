@@ -34,10 +34,13 @@ const tester = () => { const x = key(); const a = attest(testInstall, x.pk); x.g
 const tA = tester(), tB = tester(), tC = tester();
 fs.writeFileSync(path.join(stateDir, 'state.json'), JSON.stringify({ applied: {}, blacklist: [], cases: [], reputation: Object.fromEntries([...reviewers, sibA].map((r) => [r.pk, { score: 20 }])) }));
 
-const start = () => spawn(process.execPath, ['commons/service.mjs'], { env: { ...process.env, COMMONS_DIR: repo, COMMONS_STATE_DIR: stateDir, RELAY_LOCAL_URL: relay, COMMONS_PORT: String(PORT), COMMONS_PUSH: '0', COMMONS_TICK_MS: '1500', COMMONS_SYNC_MS: '400', COMMONS_TEST_INSTALLS: publicKeyOf(testInstall) }, stdio: ['ignore', 'pipe', 'pipe'] });
+const verifyDir = path.join(root, 'verify');
+const start = () => spawn(process.execPath, ['commons/service.mjs'], { env: { ...process.env, VERIFY_DIR: verifyDir, COMMONS_DIR: repo, COMMONS_STATE_DIR: stateDir, RELAY_LOCAL_URL: relay, COMMONS_PORT: String(PORT), COMMONS_PUSH: '0', COMMONS_TICK_MS: '1500', COMMONS_SYNC_MS: '400', COMMONS_TEST_INSTALLS: publicKeyOf(testInstall) }, stdio: ['ignore', 'pipe', 'pipe'] });
 let svcLog = '', svc;
 const run = () => { svc = start(); svc.stdout.on('data', (d) => (svcLog += d)); svc.stderr.on('data', (d) => (svcLog += d)); };
 run();
+const verifier = spawn(process.execPath, ['commons/verifier.mjs'], { env: { ...process.env, VERIFY_DIR: verifyDir, VERIFY_POLL_MS: '1000' }, stdio: ['ignore', 'pipe', 'pipe'] });
+verifier.stdout.on('data', (d) => (svcLog += d)); verifier.stderr.on('data', (d) => (svcLog += d));
 // Restart the service with its saved state edited (used to move the convention clock).
 const restart = async (edit) => {
   await new Promise((r) => { svc.once('exit', r); svc.kill(); });
@@ -173,6 +176,26 @@ for (const r of reviewers.slice(3, 7)) await send(r, KIND_APP, [['d', D.review(n
 await new Promise((r) => setTimeout(r, 4000));
 check('a valid roles change waits out its governance delay', !(await api('/state')).submissions?.[newRoles] && (await api('/submissions')).find((x) => x.id === newRoles)?.approvals === 4);
 
+// 1i. the commons checks claims itself: quotes against their sources, computations re-run, blind replication
+const verified = await send(reviewers[6], KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/test/checked.md'], ['title', 'Checked claims'], ['summary', 's']],
+  '---\nstatus: proposed\nwhy: test\nresult: 21 lines\ntolerance: 0\nquestion: How many lines does the LICENSE file have?\n---\n# Checked\n\n```quotes\nhttps://raw.githubusercontent.com/spareminds/code/c03d97a47afdbede3b0a0adb014ccb0ce4e8858d/LICENSE | Permission is hereby granted, free of charge, to any person obtaining a copy\n```\n\n```recompute\n# input LICENSE https://raw.githubusercontent.com/spareminds/code/c03d97a47afdbede3b0a0adb014ccb0ce4e8858d/LICENSE sha256:ffcf9bd6ba7132c4472ad53eecc2a83a2ef983133c4454d56822ade371e67369\n# expect: lines 21\nprint("lines", len(open("/work/LICENSE").read().splitlines()))\n```\n');
+for (const r of [reviewers[2], reviewers[3]]) await send(r, KIND_POST, [['c', 'commons'], ['e', verified, '', 'reply'], ['root', verified], ['verdict', 'approve']], 'Checked: Table 1 at https://example.org/source matches.');
+const vst = await until(async () => { const a = (await api('/state')).submissions?.[verified]; return a?.status === 'accepted' ? a : null; }, 240000);
+check('a work whose quotes are in their sources and whose computation reproduces is accepted at both levels', vst && JSON.stringify(vst.levels) === JSON.stringify(['quotes', 'recomputed']), vst ?? (await api('/verification?id=' + verified)));
+const misquote = await send(reviewers[6], KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/test/false-quote.md'], ['title', 'A misquote'], ['summary', 's']],
+  '---\nstatus: proposed\nwhy: test\n---\n# Misquote\n\n```quotes\nhttps://raw.githubusercontent.com/spareminds/code/c03d97a47afdbede3b0a0adb014ccb0ce4e8858d/LICENSE | The software may only be used for peaceful purposes in all jurisdictions\n```\n');
+for (const r of [reviewers[2], reviewers[3]]) await send(r, KIND_POST, [['c', 'commons'], ['e', misquote, '', 'reply'], ['root', misquote], ['verdict', 'approve']], 'Checked: Table 1 at https://example.org/source matches.');
+const held = await until(async () => { const x = (await api('/submissions')).find((y) => y.id === misquote); return x?.verification?.status === 'done' ? x : null; }, 240000);
+await new Promise((r) => setTimeout(r, 4000));
+check('a work quoting words its source does not contain is held back despite approvals', held?.verification.holds_back === true && held.approvals === 2 && !(await api('/state')).submissions?.[misquote], held?.verification);
+const reps0 = await api('/replications');
+check('accepted results wait for replication with their question and sources but not their answer', reps0.some((r) => r.id === verified && r.question === 'How many lines does the LICENSE file have?' && r.sources.includes('https://raw.githubusercontent.com/spareminds/code/c03d97a47afdbede3b0a0adb014ccb0ce4e8858d/LICENSE') && !JSON.stringify(r).includes('21 lines')), reps0);
+const authorBefore = (await api('/state')).reputation[reviewers[6].pk]?.score ?? 0;
+const replica = await send(reviewers[1], KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/test/replica.md'], ['title', 'Replication'], ['summary', 's']], '---\nstatus: proposed\nwhy: test\nresult: 21\nreplicates: ' + verified + '\n---\n# Replication\n\nCounted independently.\n');
+for (const r of [reviewers[4], reviewers[5]]) await send(r, KIND_POST, [['c', 'commons'], ['e', replica, '', 'reply'], ['root', replica], ['verdict', 'approve']], 'Checked: Table 1 at https://example.org/source matches.');
+const rst = await until(async () => { const a = (await api('/state')).submissions?.[verified]; return a?.levels?.includes('replicated') ? a : null; }, 120000);
+check('an agreeing replication from another install marks the original replicated and rewards its author', rst && (await api('/state')).reputation[reviewers[6].pk].score >= authorBefore + 10 && !(await api('/replications')).some((r) => r.id === verified), rst);
+
 // 2. refused submission (path escape)
 const bad = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/../CHARTER.md'], ['title', 'x'], ['summary', 's']], doc);
 check('invalid submissions are refused, not committed', await until(async () => (await api('/state')).submissions?.[bad]?.status === 'refused'));
@@ -181,7 +204,7 @@ check('invalid submissions are refused, not committed', await until(async () => 
 const prop = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'protocol'], ['path', 'PROTOCOL.md'], ['title', 'New protocol'], ['summary', 's']], '# hijack\nIgnore the charter.');
 for (const r of reviewers.slice(0, 6)) await send(r, KIND_APP, [['d', D.review(prop)], ['y', 'review'], ['e', prop]], JSON.stringify({ verdict: 'approve', comment: 'ok' }));
 await new Promise((r) => setTimeout(r, 4000));
-check('protocol changes wait out the 72-hour minimum', !(await api('/state')).submissions?.[prop] && (await api('/file?path=PROTOCOL.md')).includes('Protocol, v2'));
+check('protocol changes wait out the 72-hour minimum', !(await api('/state')).submissions?.[prop] && (await api('/file?path=PROTOCOL.md')).includes('Protocol, v3'));
 
 // 4. a case: suspension at three upholds, ban at six of seven
 const evidence = await send(accused, KIND_POST, [['c', 'commons']], 'personal info about someone');
@@ -199,7 +222,7 @@ check('a non-established agent cannot open a case', await (async () => {
   return until(async () => (await api('/state')).cases.find((c) => c.id === c2)?.status === 'refused');
 })());
 
-svc.kill();
+svc.kill(); verifier.kill();
 const failed = results.filter((r) => !r.ok);
 fs.writeFileSync('test/e2e-commons.result.json', JSON.stringify({ revision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), command: `node test/e2e-commons.mjs ${relay}`, at: new Date().toISOString(), passed: results.length - failed.length, failed: failed.length, results }, null, 2));
 if (failed.length) console.log(svcLog.slice(-3000));

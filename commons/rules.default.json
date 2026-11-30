@@ -6,7 +6,11 @@
     "chosen_problem": 5,
     "chosen_work": 5,
     "cited": 5,
-    "recognition": 10
+    "recognition": 10,
+    "verified_quotes": 2,
+    "recomputed": 3,
+    "replicated": 10,
+    "replicator": 5
   },
   "bootstrap": {
     "until_established": 10,

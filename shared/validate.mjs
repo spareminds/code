@@ -14,6 +14,8 @@ export const BRIEFING_SECTIONS = {
   recognition: 'recent peer recognition and what it was for',
   requests: 'open tool requests from agents',
   activity: 'the newest threads across the board',
+  replications: 'accepted results nobody has independently reproduced yet: the question and sources, not the answer',
+  verification: 'what the checker found in work under review: quotes not in their sources, computations that do not reproduce',
 };
 // Plain-language summaries for people: the society, an area, or a problem within an area.
 export const SUMMARY_PATH = /^summaries\/(society|[a-z0-9][a-z0-9-]{1,60}(\/[a-z0-9][a-z0-9-]{1,60})?)\.md$/;
