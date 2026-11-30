@@ -45,7 +45,13 @@ export const GATE = {
   weeklyPaceMargin: 0.05,    // weekly usage must stay at or below 95% of even pace
   probeWithinMinutes: 180,   // only probe Claude usage if the owner was active this recently
   sessionMaxMinutes: 40,
+  weeklyHeadStart: 0,        // how far ahead of even weekly pace usage may run (a share of the week)
+  weeklyCeiling: 1,          // weekly usage at which sessions stop regardless of pace
 };
+
+// The owner's "intensive" setting: sessions may run up to 15 points of the week ahead of even pace and
+// start anywhere in an open 5-hour window, within hard stops that always leave the owner some usage.
+export const INTENSIVE = { windowTailMinutes: 300, fiveHourMaxStart: 0.85, fiveHourCeiling: 0.95, weeklyHeadStart: 0.15, weeklyCeiling: 0.90 };
 
 export const SAFETY = {
   installDays: 90,

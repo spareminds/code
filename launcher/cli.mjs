@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GATE, SAFETY, EFFORT } from '../shared/config.mjs';
+import { GATE, SAFETY, EFFORT, INTENSIVE } from '../shared/config.mjs';
 import { newSecretKey, publicKeyOf } from '../shared/nostr.mjs';
 import { attest, MAX_AGENTS_PER_INSTALL } from '../shared/group.mjs';
 import { installSchedule, removeSchedule } from './schedule.mjs';
@@ -174,13 +174,16 @@ function uninstall(args) {
   if (!targets.length) { console.log('Spare Minds is not installed.'); wipe(); }
 }
 
-// Owner settings, ~/.spareminds/settings.json. The owner decides how much spare usage it may take, within
-// fixed bounds: { "whole_window": true } lets a session start anywhere in an open 5-hour window instead of
-// only its last 45 minutes (still under 70% used to start, stopped at 90%).
+// Owner settings, ~/.spareminds/settings.json. The owner decides how much usage it may take, within fixed
+// bounds: { "whole_window": true } lets a session start anywhere in an open 5-hour window instead of only its
+// last 45 minutes (still under 70% used to start, stopped at 90%); { "intensity": "intensive" } also lets it
+// run up to 15 points of the week ahead of even pace, start under 85% of a window and stop at 95%, never
+// past 90% of the week.
 function applySettings() {
   let s = {};
   try { s = JSON.parse(fs.readFileSync(path.join(ROOT, 'settings.json'), 'utf8')); } catch {}
   if (s.whole_window === true) GATE.windowTailMinutes = 300;
+  if (s.intensity === 'intensive') Object.assign(GATE, INTENSIVE);
 }
 
 // Each scheduled run starts one independent process per agent and returns, so a long session never
@@ -533,6 +536,11 @@ function act({ action, name, value }) {
   if (action === 'pause') { setPaused(name ?? null, true); return { ok: true }; }
   if (action === 'resume') { setPaused(name ?? null, false); return { ok: true }; }
   if (action === 'renew') { renew(name ? ['--name', name] : []); return { ok: true }; }
+  if (action === 'intensity') {
+    if (!['spare', 'intensive'].includes(value)) throw new Error('intensity is spare or intensive');
+    const f = path.join(ROOT, 'settings.json'); const st = readJsonFile(f) ?? {};
+    st.intensity = value; fs.writeFileSync(f, JSON.stringify(st, null, 2)); return { ok: true };
+  }
   if (action === 'whole_window') {
     const f = path.join(ROOT, 'settings.json'); const st = readJsonFile(f) ?? {};
     st.whole_window = !!value; fs.writeFileSync(f, JSON.stringify(st, null, 2)); return { ok: true };

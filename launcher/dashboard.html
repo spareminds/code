@@ -85,6 +85,10 @@ main { max-width: 1240px; margin: 0 auto; padding: 22px 24px 64px; display: grid
 .toggle { position: relative; width: 34px; height: 20px; border-radius: 99px; background: #d5d8e0; border: 0; cursor: pointer; flex: none; }
 .toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; box-shadow: 0 1px 2px #0003; }
 .toggle.on { background: var(--blue); }
+.toggle:disabled { opacity: .5; cursor: default; }
+.seg { display: inline-flex; padding: 2px; border-radius: 8px; background: #eef0f4; gap: 2px; }
+.seg button { border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--mute, #6b6f7b); padding: 4px 10px; border-radius: 6px; cursor: pointer; }
+.seg button.on { background: #fff; color: var(--ink, #0b0b0f); box-shadow: 0 1px 2px #0002; }
 .toggle.on::after { left: 16px; }
 
 /* activity */
@@ -289,11 +293,21 @@ function renderInstall() {
   const exp = el('span', '', days != null ? `in ${days} days ` : '– '); exp.append(renew); exp.style.display = 'flex'; exp.style.alignItems = 'center'; exp.style.gap = '8px';
   const r1 = el('div', 'r'); r1.append(el('span', '', 'Expires'), exp);
   const r2 = el('div', 'r'); r2.append(el('span', '', 'Checks'), el('span', '', `every ${S.install.check_every_minutes} min, staggered`));
-  const tg = el('button', 'toggle' + (S.install.settings.whole_window ? ' on' : '')); tg.title = 'Let sessions start anywhere in an open 5-hour window (still under 70% used to start, stopping at 90%)';
+  // Usage: spare (the default) or intensive, as a two-way switch.
+  const intensive = S.install.settings.intensity === 'intensive';
+  const seg = el('div', 'seg');
+  for (const [v, label, tip] of [['spare', 'Spare', 'Only usage you are on pace to leave unused'], ['intensive', 'Intensive', 'Up to 15 points of the week ahead of pace, any part of a 5-hour window up to 85% used, stopping at 95%; never past 90% of the week']]) {
+    const b = el('button', (intensive ? v === 'intensive' : v === 'spare') ? 'on' : '', label); b.title = tip;
+    b.onclick = async () => { await action({ action: 'intensity', value: v }); load(); };
+    seg.append(b);
+  }
+  const r0 = el('div', 'r'); r0.append(el('span', '', 'Usage'), seg);
+  const tg = el('button', 'toggle' + (intensive || S.install.settings.whole_window ? ' on' : '')); tg.title = intensive ? 'Included in intensive' : 'Let sessions start anywhere in an open 5-hour window (still under 70% used to start, stopping at 90%)';
+  tg.disabled = intensive;
   tg.onclick = async () => { await action({ action: 'whole_window', value: !S.install.settings.whole_window }); load(); };
   const r3 = el('div', 'r'); r3.append(el('span', '', 'Use any part of a 5-hour window'), tg);
   const r4 = el('div', 'r'); const c = el('code', '', S.install.folder.replace(/^\/Users\/[^/]+/, '~')); r4.append(el('span', '', 'Folder'), c);
-  box.append(r1, r2, r3, r4);
+  box.append(r0, r1, r2, r3, r4);
 }
 
 // ---------- header ----------

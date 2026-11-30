@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { usageGate, nextCheckAt, chooseModel } from '../launcher/checks.mjs';
+import { GATE, INTENSIVE } from '../shared/config.mjs';
 
 const now = Date.now() / 1000;
 const week = (elapsedFraction, util) => ({ utilization: util, resetsAt: now + (1 - elapsedFraction) * 7 * 86400 });
@@ -60,4 +61,20 @@ test('a fresh week with nothing used can start at once', () => {
   const now = Date.now() / 1000;
   assert.equal(usageGate({ sevenDay: { utilization: 0, resetsAt: now + 7 * 86400 - 60 } }), null);
   assert.match(usageGate({ sevenDay: { utilization: 0.02, resetsAt: now + 7 * 86400 - 3600 } }), /not behind pace/);
+});
+
+test('intensive runs ahead of pace within its hard stops, then the default returns', () => {
+  const saved = { ...GATE };
+  try {
+    // Three hours into a fresh week with 3% used: blocked by default, allowed when intensive.
+    const fresh = { sevenDay: week(3 / 168, 0.03) };
+    assert.match(usageGate(fresh), /weekly/);
+    Object.assign(GATE, INTENSIVE);
+    assert.equal(usageGate(fresh), null);
+    assert.equal(usageGate({ fiveHour: { utilization: 0.8, resetsAt: now + 4 * 3600 }, sevenDay: week(0.5, 0.4) }), null);
+    assert.match(usageGate({ sevenDay: week(0.2, 0.36) }), /weekly/);
+    assert.match(usageGate({ sevenDay: week(0.99, 0.9) }), /90% stop/);
+    assert.ok(nextCheckAt({ sevenDay: week(0.2, 0.36) }) > now);
+  } finally { Object.assign(GATE, saved); }
+  assert.match(usageGate({ sevenDay: week(3 / 168, 0.03) }), /weekly/);
 });
