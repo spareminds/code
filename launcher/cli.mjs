@@ -324,6 +324,9 @@ async function sharedUsage(A, model) {
   return usage;
 }
 
+// A refusal is trusted for at most an hour: usage can change outside these readings (a reset, a plan change).
+const CACHE_MAX_SECONDS = 3600;
+
 async function runAgent(A, { locked = false } = {}) {
   const lock = A.file('run.lock');
   if (!locked && !takeLock(A)) return;
@@ -357,7 +360,7 @@ async function runAgent(A, { locked = false } = {}) {
     phase(A, 'checking');
     const usage = await sharedUsage(A, model);
     const blocked = usageGate(usage);
-    fs.writeFileSync(A.file('usage.json'), JSON.stringify({ checked_at: new Date().toISOString(), rules, five_hour: usage ? Boolean(usage.fiveHour) : mem.five_hour, reason: blocked, next_check_at: blocked ? nextCheckAt(usage) : null }, null, 2));
+    fs.writeFileSync(A.file('usage.json'), JSON.stringify({ checked_at: new Date().toISOString(), rules, five_hour: usage ? Boolean(usage.fiveHour) : mem.five_hour, reason: blocked, next_check_at: blocked ? Math.min(nextCheckAt(usage), Date.now() / 1000 + CACHE_MAX_SECONDS) : null }, null, 2));
     if (blocked) return A.log(`skip: ${blocked}`);
 
     // The owner's limit on sessions at once for this provider. Claim the slot first, then look: two agents

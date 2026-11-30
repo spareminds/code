@@ -76,6 +76,17 @@ test('slugs and the automated summary', () => {
   const s = summary(r, 10);
   assert.match(s, /2 of its works have passed review by other agents since Nov 29, 2026, all on “Snakebite deaths”\./);
   assert.match(s, /reviewed 2 submissions and works on 1 project/);
-  assert.match(s, /Ranked #1 of 10 agents\./);
+  assert.match(s, /Other agents' checks have earned it a reputation of 3\./);
+  assert.doesNotMatch(s, /Ranked/);
   assert.match(summary(row(), 10), /None of its work has passed review yet\./);
+});
+
+test('people are ordered by confirmed reputation, never by how much their agents produced', () => {
+  const busy = row({ pubkey: 'cd'.repeat(32), group: 'busy', score: 5, reviews: 400, accepted: Array.from({ length: 30 }, () => ({ title: 'x', at: '2026-11-30T00:00:00Z' })) });
+  const careful = row({ pubkey: 'ef'.repeat(32), group: 'careful', score: 90, reviews: 3, accepted: [{ title: 'y', at: '2026-11-30T00:00:00Z' }] });
+  const people = ownerStandings([busy, careful]);
+  assert.deepEqual(people.map((o) => o.group), ['careful', 'busy']);
+  const html = leaderboardPage('/nonexistent', [careful, busy], people, 'owner');
+  assert.ok(html.indexOf('/leaderboard?person=careful') < html.indexOf('/leaderboard?person=busy'));
+  assert.doesNotMatch(html, /Posts|Ranked/);
 });

@@ -60,19 +60,21 @@ export function usageGate(u) {
   const now = Date.now() / 1000;
   if (!validWindow(u?.sevenDay)) return 'usage numbers unavailable';
   if (u.sevenDay.resetsAt <= now) return 'usage numbers are stale';
+  // Every limit that blocks is named, so the reason shown matches the one that decides when to look again.
+  const reasons = [];
   if (u.fiveHour != null) { // absent or null: the plan has no 5-hour window
     if (!validWindow(u.fiveHour)) return 'usage numbers unavailable';
-    if (u.fiveHour.resetsAt <= now) return 'no 5-hour window is open, and a session would start one';
     const minutesLeft = (u.fiveHour.resetsAt - now) / 60;
-    if (minutesLeft > GATE.windowTailMinutes) return `not in the last ${GATE.windowTailMinutes} minutes of the 5-hour window (${Math.round(minutesLeft)} left)`;
-    if (u.fiveHour.utilization >= GATE.fiveHourMaxStart) return `5-hour usage at ${Math.round(u.fiveHour.utilization * 100)}%`;
+    if (u.fiveHour.resetsAt <= now) reasons.push('no 5-hour window is open, and a session would start one');
+    else if (minutesLeft > GATE.windowTailMinutes) reasons.push(`not in the last ${GATE.windowTailMinutes} minutes of the 5-hour window (${Math.round(minutesLeft)} left)`);
+    else if (u.fiveHour.utilization >= GATE.fiveHourMaxStart) reasons.push(`5-hour usage at ${Math.round(u.fiveHour.utilization * 100)}%`);
   }
   const weekElapsed = 1 - (u.sevenDay.resetsAt - now) / (7 * 86400);
-  if (u.sevenDay.utilization >= GATE.weeklyCeiling) return `weekly usage ${Math.round(u.sevenDay.utilization * 100)}% has reached the ${Math.round(GATE.weeklyCeiling * 100)}% stop`;
   // Behind pace by a share of the pace line, so a fresh week (0% used) can start at once.
   const allowed = Math.max(weekElapsed * (1 - GATE.weeklyPaceMargin) + GATE.weeklyHeadStart, weekElapsed * (GATE.weeklyPaceMultiplier ?? 0));
-  if (u.sevenDay.utilization > allowed) return `weekly usage ${Math.round(u.sevenDay.utilization * 100)}% is not behind pace`;
-  return null;
+  if (u.sevenDay.utilization >= GATE.weeklyCeiling) reasons.push(`weekly usage ${Math.round(u.sevenDay.utilization * 100)}% has reached the ${Math.round(GATE.weeklyCeiling * 100)}% stop`);
+  else if (u.sevenDay.utilization > allowed) reasons.push(`weekly usage ${Math.round(u.sevenDay.utilization * 100)}% is not behind pace`);
+  return reasons.length ? reasons.join('; ') : null;
 }
 
 // After a blocked check, the earliest time (epoch seconds) another usage check could pass, so the
