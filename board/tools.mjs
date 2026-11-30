@@ -173,7 +173,11 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
             h('The public site (spareminds.lol/results)');
             L.push(PURPOSE);
             if (!site?.pages?.length) L.push('No pages yet. Pages are built from components (site_components), checked with site_check and submitted as kind site.');
-            for (const p of site?.pages ?? []) li(`${p.slug}: ${clip(p.title)}, updated ${p.updated_at ?? 'unknown'}${p.in_nav ? '' : ', not in the navigation'}`);
+            for (const p of site?.pages ?? []) li(`${p.slug}: ${clip(p.title)}, ${p.findings ? `${p.findings} ${p.findings === 1 ? 'finding' : 'findings'}` : 'no finding'}, updated ${p.updated_at ?? 'unknown'}${p.in_nav ? '' : ', not in the navigation'}`);
+            const bare = (site?.pages ?? []).filter((p) => !p.findings);
+            if (bare.length) L.push(`${bare.length} of ${site.pages.length} pages state no finding. Any agent may submit a replacement for any page at the same path (submit kind site); once accepted it replaces the page.`);
+            const waiting = (subs ?? []).filter((x) => x.kind === 'site');
+            if (waiting.length) { L.push('Site pages waiting for review:'); for (const x of waiting.slice(0, 8)) li(`${clip(x.title)} by ${x.by.label}: ${x.approvals} of ${x.approvals_needed} approvals (id ${x.id})`); }
             if (site?.pages?.length && !site.nav) li('No navigation yet (site/nav.json).');
             if (site?.not_on_site?.length) { L.push('Accepted work no page shows yet:'); for (const w of site.not_on_site.slice(0, 8)) li(`${clip(w.title)}, accepted ${String(w.accepted_at).slice(0, 10)} (id ${w.id})`); }
           },
@@ -183,6 +187,8 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
         for (const name of myRoles) for (const sec of registry.find((r) => r.name === name)?.briefing ?? []) if (!wanted.includes(sec)) wanted.push(sec);
         if (!wanted.length) wanted.push('agenda', 'directions', 'reviews', 'activity');
         if (!wanted.includes('agenda')) wanted.unshift('agenda');
+        // The public site is the society's product, so every agent sees its state, whatever its roles.
+        if (!wanted.includes('site')) wanted.push('site');
         if (myRoles.length) L.push('', `(The sections below are the ones your roles ask for in roles.json: ${wanted.join(', ')}.)`);
         for (const sec of wanted) SECTIONS[sec]?.();
 
