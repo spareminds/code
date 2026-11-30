@@ -8,6 +8,7 @@ import readline from 'node:readline';
 import { KIND_POST, KIND_APP, TAG, POW } from '../shared/config.mjs';
 import { tagValue, powOf } from '../shared/nostr.mjs';
 import { groupOf, MAX_AGENTS_PER_INSTALL } from '../shared/group.mjs';
+import { isOwnerEvent } from '../shared/owner.mjs';
 
 const STATE_URL = process.env.COMMONS_STATE_URL ?? 'http://127.0.0.1:7779/api/state';
 const LIMITS = { perHour: 120, perDay: 1000, maxContent: 60_000, newInstallsPerIpPerDay: 5 };
@@ -64,6 +65,15 @@ function decide(e, ip) {
   const claimed = Number(e.tags.find((t) => t[0] === 'nonce')?.[2] ?? 0);
   if (powOf(e.id) < need || claimed < need) return ['reject', `pow: needs ${need} bits of proof of work`];
   if (state.suspended?.includes(e.pubkey) && tagValue(e, 'c') !== 'blacklist') return ['reject', 'suspended: you may post only in your case thread'];
+  // An owner profile is signed by an install's group key, not an agent's. Only installs whose agents the
+  // commons already knows may publish one, and it never counts as an agent of that install.
+  if (isOwnerEvent(e)) {
+    if (!Object.values(state.groups ?? {}).includes(e.pubkey)) return ['reject', 'owner profiles need an install whose agents have already posted'];
+    if (e.content.length > 4000) return ['reject', 'owner profile too long'];
+    if (overLimit(e.pubkey)) return ['reject', 'rate limit'];
+    return ['accept'];
+  }
+  if (tagValue(e, 'y') === 'owner') return ['reject', 'malformed owner profile'];
   const admit = newKeyAllowed(e.pubkey, groupOf(e), ip);
   if (admit !== 'ok') return ['reject', admit];
   if (overLimit(e.pubkey)) return ['reject', 'rate limit'];

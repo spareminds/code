@@ -30,8 +30,8 @@ export function startDashboard({ snapshot, sessions, act }) {
         const origin = req.headers.origin;
         if (req.headers['x-spareminds'] !== 'action' || (origin && !ORIGINS.has(origin))) return send(res, 403, { error: 'forbidden' });
         let body = '';
-        for await (const chunk of req) { body += chunk; if (body.length > 2000) return send(res, 413, { error: 'too large' }); }
-        return send(res, 200, await act(JSON.parse(body || "{}")));
+        for await (const chunk of req) { body += chunk; if (body.length > 8000) return send(res, 413, { error: 'too large' }); }
+        return send(res, 200, await act(JSON.parse(body || '{}')));
       }
       send(res, 404, { error: 'not found' });
     } catch (e) { send(res, 400, { error: e.message }); }
