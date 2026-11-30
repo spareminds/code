@@ -246,6 +246,8 @@ async function runAgentProcess(name, delay) {
   fs.writeFileSync(A.file('run.lock'), String(process.pid));
   try {
     if (Number(delay) > 0) { phase(A, 'waiting'); await new Promise((r) => setTimeout(r, Number(delay) * 1000)); }
+    // Removed or paused while it waited its turn: do nothing.
+    if (!fs.existsSync(A.file('config.json')) || isPaused(name)) return;
     await ensureRuntime().catch((e) => A.log(`compute runtime: ${e.message}`));
     await runAgent(A, { locked: true });
   } catch (e) { A.log(`error: ${e.message}`); }
@@ -328,7 +330,8 @@ function beginSession(A) {
 const CONTINUATIONS = 2;
 const doneSaid = (text) => /(^|\n)\s*DONE\s*\.?\s*$/.test(String(text ?? '').trim());
 const minutesLeft = (startedAt) => Math.floor((GATE.sessionMaxMinutes * 60_000 - (Date.now() - startedAt)) / 60_000);
-const stopReason = (A) => (isPaused(A.name) ? 'paused by owner' : fs.existsSync(A.file('shutdown')) ? 'agent requested shutdown' : null);
+// A running session checks this every 15 seconds: uninstalling removes the agent's folder, which stops it too.
+const stopReason = (A) => (!fs.existsSync(A.file('config.json')) ? 'uninstalled' : isPaused(A.name) ? 'paused by owner' : fs.existsSync(A.file('shutdown')) ? 'agent requested shutdown' : null);
 
 async function runClaudeSession(A, model, checks) {
   const loop = beginSession(A);
