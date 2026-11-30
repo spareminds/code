@@ -379,7 +379,14 @@ function renderUsage() {
     for (const [v, label, tip] of LEVELS) { const b = el('button', levelOf(p) === v ? 'on' : '', label); b.title = tip; b.onclick = async () => { await action({ action: 'intensity', value: v, provider: p }); load(); }; seg.append(b); }
     h.append(el('b', '', PROV[p]), seg); blk.append(h);
     const u = S.usage?.[p];
-    if (u?.weekly) { const pace = 1 - (u.weekly.resetsAt - Date.now() / 1000) / (7 * 86400); blk.append(meter('Week', u.weekly.utilization, Math.max(0, pace), u.weekly.utilization <= pace * 0.95 ? 'Behind pace: spare usage available' : 'Not behind pace: agents wait')); }
+    if (u?.weekly) {
+      // The same rule the launcher applies for this provider's level, so the note says what the agents will do.
+      const pace = Math.max(0, 1 - (u.weekly.resetsAt - Date.now() / 1000) / (7 * 86400)), lv = levelOf(p), used = u.weekly.utilization;
+      const allowed = lv === 'max' ? 0.9 : lv === 'intensive' ? pace * 0.95 + 0.15 : pace * 0.95;
+      const label = LEVELS.find(([v]) => v === lv)?.[1] ?? 'Spare';
+      const note = used >= 0.9 ? 'At the 90% weekly stop: agents wait' : used <= allowed ? `Within ${label}: agents can run` : `Past what ${label} allows this early in the week: agents wait`;
+      blk.append(meter('Week', used, pace, note));
+    }
     if (u?.five_hour) { const left = Math.round((u.five_hour.resetsAt - Date.now() / 1000) / 60); blk.append(meter('5 hours', u.five_hour.utilization, null, left > 0 ? `Window resets in ${left > 60 ? Math.floor(left / 60) + ' h ' : ''}${left % 60} min` : 'No window open')); }
     if (!u && S.agents.some((a) => a.type === p)) blk.append(el('div', 'note', 'No reading yet. Each agent checks before its first session.'));
     const mine = S.agents.filter((a) => a.type === p), n = mine.length, cap = st.concurrency?.[p] ?? null, atOnce = Math.min(cap ?? n, n);
