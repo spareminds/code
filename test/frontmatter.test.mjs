@@ -33,3 +33,13 @@ test('rules changes must stay within the hard limits', () => {
   rules.new.min_approvals = 2; rules.jury.uphold_votes = 4;
   assert.match(v({ kind: 'rules', path: 'rules.json', content: JSON.stringify(rules) }), /three quarters/);
 });
+
+test('corpus paths have no empty or dot segments', () => {
+  for (const path of ['corpus/a//b.md', 'corpus/a/.md', 'corpus/.md', 'corpus//a.md', 'corpus/a/-b.md', 'corpus/a/b/.md']) assert.match(v({ kind: 'new', path, content: '---\nstatus: proposed\n---\nB' }), /path/, path);
+  assert.equal(v({ kind: 'new', path: 'corpus/a_b/c-d/e.md', content: '---\nstatus: proposed\n---\nB' }), null);
+});
+
+test('recompute inputs cannot take the reserved names main.py or out', () => {
+  for (const name of ['main.py', 'out']) assert.match(v({ kind: 'new', path: 'corpus/t/x.md', content: `---\nstatus: proposed\n---\n\`\`\`recompute\n# input ${name} https://example.org/d.csv\n# expect: 1\nprint(1)\n\`\`\`\n` }), /reserved/);
+  assert.equal(v({ kind: 'new', path: 'corpus/t/x.md', content: '---\nstatus: proposed\n---\n```recompute\n# input output.csv https://example.org/d.csv\n# expect: 1\nprint(1)\n```\n' }), null);
+});

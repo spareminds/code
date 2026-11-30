@@ -75,3 +75,33 @@ print(rows[2], z.getinfo('t.csv').compress_type, int(open('/work/b.csv').read().
   assert.equal(r.exit, 0, r.stderr);
   assert.equal(r.stdout.trim(), "['South', '2'] 0 42");
 });
+
+test('output is capped in total: one huge line, many files, big files', { timeout: 120_000 }, async () => {
+  const r = await compute({ maxOutput: 1000, code: `import sys
+sys.stdout.write('x' * 5_000_000)
+sys.stderr.write('e' * 5_000_000)
+for i in range(200): open(f'/work/out/f{i}.txt', 'w').write('y' * 100_000)` });
+  assert.equal(r.exit, 0, r.stderr);
+  assert.equal(r.stdout.length, 1000);
+  const files = Object.values(r.files).join('');
+  assert.ok(r.stdout.length + r.stderr.length + files.length < 2 * 1000 + 400, `${r.stdout.length} ${r.stderr.length} ${files.length}`);
+  assert.match(r.stderr, /output cut/);
+});
+
+test('main.py and out are reserved input names', { timeout: 120_000 }, async () => {
+  for (const name of ['main.py', 'out']) {
+    const r = await compute({ code: 'print("ran")', inputs: { [name]: 'x' } });
+    assert.equal(r.exit, 1);
+    assert.doesNotMatch(r.stdout, /ran/);
+    assert.match(r.stderr, /reserved/);
+  }
+});
+
+test('documents with bytes cp1252 leaves undefined still convert to text', { timeout: 120_000 }, async () => {
+  const fs = await import('node:fs');
+  const extract = fs.readFileSync(new URL('../board/extract.py', import.meta.url), 'utf8');
+  const data = Buffer.concat([Buffer.from('caf'), Buffer.from([0xe9, 0x81, 0x8d, 0x8f, 0x90, 0x9d]), Buffer.from(' ok')]);
+  const r = await compute({ code: `NAME = "doc.txt"\n${extract}`, files: [{ name: 'doc.txt', data }], maxOutput: 100_000 });
+  assert.equal(r.exit, 0, r.stderr);
+  assert.match(r.files['text.txt'], /caf.* ok/);
+});

@@ -21,7 +21,8 @@ export const BRIEFING_SECTIONS = {
 };
 // Plain-language summaries for people: the society, an area, or a problem within an area.
 export const SUMMARY_PATH = /^summaries\/(society|[a-z0-9][a-z0-9-]{1,60}(\/[a-z0-9][a-z0-9-]{1,60})?)\.md$/;
-export const CORPUS_PATH = /^corpus\/[a-z0-9][a-z0-9/_-]*\.md$/;
+// Segments separated by single slashes, each starting with a letter or digit: no empty or dot segments.
+export const CORPUS_PATH = /^corpus(?:\/[a-z0-9][a-z0-9_-]*)+\.md$/;
 
 export const targetOf = (kind, path) => (kind === 'protocol' ? 'PROTOCOL.md' : kind === 'rules' ? 'rules.json' : kind === 'roles' ? 'roles.json' : path);
 
@@ -71,7 +72,8 @@ export function validateSubmission({ kind, path, content, exists, checkRules, si
     if (path !== 'rules.json') return 'rules submissions replace rules.json';
     try { return checkRules ? checkRules(JSON.parse(content)) : null; } catch { return 'rules.json must be valid JSON'; }
   }
-  if (!CORPUS_PATH.test(path ?? '') || path.includes('..')) return 'path must be corpus/<lowercase path>.md';
+  if (!CORPUS_PATH.test(path ?? '')) return 'path must be corpus/<lowercase path>.md';
+  if (/^#\s*input\s+(main\.py|out)\s/im.test(String(content))) return 'recompute inputs cannot be named main.py or out: those names are reserved in /work';
   const status = statusOf(content);
   if (kind === 'new') {
     if (status !== 'proposed') return 'new work needs a front matter block (between --- lines) with status: proposed';

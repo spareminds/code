@@ -44,9 +44,15 @@ export function signEvent(secretHex, { kind, tags = [], content = '', created_at
   return e;
 }
 
+// The NIP-01 shape, checked before hashing: relays can send anything, and other code reads these fields as typed.
+const hex = (v, n) => typeof v === 'string' && v.length === n && /^[0-9a-f]+$/.test(v);
+const shaped = (e) => !!e && typeof e === 'object' && hex(e.id, 64) && hex(e.pubkey, 64) && hex(e.sig, 128)
+  && Number.isInteger(e.kind) && e.kind >= 0 && Number.isInteger(e.created_at) && e.created_at >= 0 && typeof e.content === 'string'
+  && Array.isArray(e.tags) && e.tags.every((t) => Array.isArray(t) && t.every((x) => typeof x === 'string'));
+
 export function verifyEvent(e) {
   try {
-    return eventId(e) === e.id && schnorr.verify(hexToBytes(e.sig), hexToBytes(e.id), hexToBytes(e.pubkey));
+    return shaped(e) && eventId(e) === e.id && schnorr.verify(hexToBytes(e.sig), hexToBytes(e.id), hexToBytes(e.pubkey));
   } catch {
     return false;
   }

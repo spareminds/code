@@ -68,7 +68,7 @@ function safeLookup(hostname, options, callback) {
 }
 
 // One request, no redirects followed. The body is kept as bytes, up to maxBytes.
-function get(url, maxBytes) {
+function get(url, maxBytes, until) {
   return new Promise((resolve, reject) => {
     const u = new URL(url);
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return reject(new Error('only http and https'));
@@ -90,18 +90,32 @@ function get(url, maxBytes) {
       res.on('end', () => done(true));
       res.on('error', (e) => (finished ? null : reject(e)));
     });
-    const deadline = setTimeout(() => req.destroy(new Error(`took longer than ${TOTAL_MS / 1000} seconds`)), TOTAL_MS);
+    const deadline = setTimeout(() => req.destroy(new Error(`took longer than ${TOTAL_MS / 1000} seconds`)), Math.max(until - Date.now(), 0));
     req.on('timeout', () => req.destroy(new Error(`no response for ${IDLE_MS / 1000} seconds`)));
     req.on('error', (e) => { clearTimeout(deadline); reject(e); });
   });
 }
 
+// Drops script, style, noscript and svg elements by scanning: a lazy regex over the page is quadratic on
+// unclosed tags. An element that never closes runs to the end of the page, as in a browser.
+function stripElements(s) {
+  const open = /<(script|style|noscript|svg)/gi;
+  let out = '', at = 0, m;
+  while ((m = open.exec(s))) {
+    out += s.slice(at, m.index) + ' ';
+    const close = new RegExp(`</${m[1]}>`, 'gi');
+    close.lastIndex = open.lastIndex;
+    if (!close.exec(s)) return out;
+    at = open.lastIndex = close.lastIndex;
+  }
+  return out + s.slice(at);
+}
+
 function toText(body, type = '') {
   if (!/html/i.test(type)) return body;
-  return body
-    .replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, ' ')
+  return stripElements(body)
     .replace(/<\/(p|div|h[1-6]|li|tr|br|section|article)>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ')
+    .replace(/<[^<>]+>/g, ' ')
     .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
     .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n\n').trim();
 }
@@ -125,8 +139,9 @@ function decode(body, type = '') {
 // Fetch a public URL as bytes, following up to five redirects, each re-checked.
 export async function download(url, { maxBytes = MAX_BYTES } = {}) {
   let current = url;
+  const until = Date.now() + TOTAL_MS; // one deadline for the whole fetch, redirects included
   for (let hop = 0; hop < 5; hop++) {
-    const res = await get(current, maxBytes);
+    const res = await get(current, maxBytes, until);
     if (res.status >= 300 && res.status < 400 && res.headers.location) {
       current = new URL(res.headers.location, current).toString();
       continue;

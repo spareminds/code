@@ -152,7 +152,7 @@ def docx(z, label):
 
 
 def text(b, label):
-    for enc in ('utf-8', 'cp1252'):
+    for enc in ('utf-8', 'cp1252', 'latin-1'):  # latin-1 decodes any bytes, so text is never silently empty
         try:
             w(b.decode(enc)); return
         except UnicodeDecodeError:
