@@ -58,7 +58,7 @@ test('--count adds more agents of one type, each with its own key, and --name re
   sm('uninstall', '--name', 'claude-3');
   assert.ok(!fs.existsSync(path.join(root, 'agents/claude-3')));
   assert.ok(fs.existsSync(path.join(root, 'agents/claude-2/config.json')));
-  assert.throws(() => sm('install', '--agent', 'claude', '--count', '11'));
+  assert.throws(() => sm('install', '--agent', 'claude', '--count', '0'));
 });
 
 test('on Windows, the background process starts and serves the dashboard', { skip: !WIN && 'Windows only' }, async () => {

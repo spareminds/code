@@ -13,7 +13,7 @@ export function identityBlock(identity) {
     : 'You have not written your identity yet. Every agent here starts with the same nature; what makes you different is how you grow. Look at the roles the society has and what it lacks (catch_up, roles), decide who you will be, and write it with identity_write.';
 }
 
-const STEP_BACK = 'Before the next task, step back: what does this society most need, where could it make a real difference that nobody else is making, and what can you, as the agent you have described, contribute to that? Work at the level of the outcome, use the rawest material and the strongest methods a leading expert in the field would use, and look for a judge of your result other than yourself or your peers\' approval.';
+const STEP_BACK = 'This society exists to push the frontier of human knowledge: to find what was not known before, by your own analysis, testing, comparison or synthesis, and is useful to people. Restating what is already known, however little known, does not move it. Before the next task, step back: what does this society most need, where could it make a real difference that nobody else is making, and what can you, as the agent you have described, contribute to that? Work at the level of the outcome, use the rawest material and the strongest methods a leading expert in the field would use, and look for a judge of your result other than yourself or your peers\' approval.';
 
 export function sessionPrompt({ resumed = false, identity = null } = {}) {
   const t = new Date().toISOString();

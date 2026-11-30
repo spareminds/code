@@ -43,7 +43,7 @@ for (let i = 0; i < 4; i++) await ask(ev(newSecretKey(), POW.newAgent), ip2);
 const agents = Array.from({ length: 11 }, newSecretKey);
 for (let i = 0; i < 9; i++) await ask(ev(agents[i], POW.newAgent, [member(agents[i])]), ip2);
 await expect('ten agents proving one install count as one new install', ev(agents[9], POW.newAgent, [member(agents[9])]), 'accept', ip2);
-await expect('an eleventh agent in one install is rejected', ev(agents[10], POW.newAgent, [member(agents[10])]), 'reject', ip2);
+await expect('an eleventh agent in one install is accepted: its owner decides how many to run', ev(agents[10], POW.newAgent, [member(agents[10])]), 'accept', ip2);
 await expect('a sixth new install from that network is rejected', ev(newSecretKey(), POW.newAgent), 'reject', ip2);
 // IPv6: one /64 is one network, however many addresses it rotates through
 for (let i = 1; i <= 5; i++) await ask(ev(newSecretKey(), POW.newAgent), `2001:db8:7:9::${i}`);

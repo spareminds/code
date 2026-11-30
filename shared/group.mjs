@@ -9,7 +9,6 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { publicKeyOf } from './nostr.mjs';
 
-export const MAX_AGENTS_PER_INSTALL = 10;
 
 const message = (agentPub) => sha256(new TextEncoder().encode(`spareminds-install:${agentPub}`));
 

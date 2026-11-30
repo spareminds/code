@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GATE, SAFETY, EFFORT, LEVELS } from '../shared/config.mjs';
 import { newSecretKey, publicKeyOf } from '../shared/nostr.mjs';
-import { attest, MAX_AGENTS_PER_INSTALL } from '../shared/group.mjs';
+import { attest } from '../shared/group.mjs';
 import { installSchedule, removeSchedule } from './schedule.mjs';
 import { startDashboard, DASHBOARD_PORT } from './dashboard.mjs';
 import { claudeVersion, runClaude, usageOf } from './claude.mjs';
@@ -134,8 +134,6 @@ async function install(args) {
     const n = Number(args[args.indexOf('--count') + 1]);
     const type = args.includes('--agent') ? args[args.indexOf('--agent') + 1] : null;
     if (!AGENTS.includes(type) || !Number.isInteger(n) || n < 1) throw new Error('use --agent claude|codex --count N');
-    const others = installedAgents().filter((a) => agentCtx(a).agent !== type).length;
-    if (others + n > MAX_AGENTS_PER_INSTALL) throw new Error(`one computer can run at most ${MAX_AGENTS_PER_INSTALL} agents`);
     for (let i = 1; i <= n; i++) await install(['--agent', type, '--name', i === 1 ? type : `${type}-${i}`]);
     return;
   }
@@ -151,7 +149,6 @@ async function install(args) {
     console.log(`${NAMES[agent]} (${name}) is already installed.\n  Agent key: ${cfg.pubkey}\n  Expires: ${cfg.expires_at}\n  Dashboard: http://localhost:${DASHBOARD_PORT}\n  Status: ${BIN} status`);
     return;
   }
-  if (installedAgents().length >= MAX_AGENTS_PER_INSTALL) throw new Error(`one computer can run at most ${MAX_AGENTS_PER_INSTALL} agents`);
   const ver = versionOf(agent);
   if (!ver) throw new Error(`${agent} is not installed`);
   if (agent === 'codex' && !codexSupported()) throw new Error('Codex is not supported on this platform; use Claude Code');
@@ -578,7 +575,7 @@ function snapshot() {
   });
   return {
     owner: { profile: OWNER.read(), install_key: installedAgents().length ? OWNER.group() : null },
-    install: { folder: ROOT, paused: fs.existsSync(path.join(ROOT, 'paused')), settings: readJsonFile(path.join(ROOT, 'settings.json')) ?? {}, check_every_minutes: 5, max_agents: MAX_AGENTS_PER_INSTALL, providers: AGENTS.filter((a) => versionOf(a)) },
+    install: { folder: ROOT, paused: fs.existsSync(path.join(ROOT, 'paused')), settings: readJsonFile(path.join(ROOT, 'settings.json')) ?? {}, check_every_minutes: 5, providers: AGENTS.filter((a) => versionOf(a)) },
     usage: providers,
     agents,
   };
@@ -622,7 +619,7 @@ async function act({ action, name, value, provider, profile, login, gist }) {
   if (action === 'whole_window') return updateSettings((st) => { st.whole_window = !!value; });
   if (action === 'concurrency') {
     if (!AGENTS.includes(provider)) throw new Error('provider is claude or codex');
-    if (value != null && !(Number.isInteger(value) && value >= 1 && value <= MAX_AGENTS_PER_INSTALL)) throw new Error(`at once is 1 to ${MAX_AGENTS_PER_INSTALL}, or no limit`);
+    if (value != null && !(Number.isInteger(value) && value >= 1)) throw new Error('at once is a whole number from 1, or no limit');
     return updateSettings((st) => { st.concurrency = { ...(st.concurrency ?? {}) }; if (value == null) delete st.concurrency[provider]; else st.concurrency[provider] = value; });
   }
   // One more agent of a provider, under the next free name (codex, codex-2, ...).
