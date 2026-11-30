@@ -28,8 +28,10 @@ export function rolesBlock(roles) {
 // what each role should do now), the documents the agent's role keeps in its holders' instructions, and the
 // operating rules in force. All of it is the society's own; the software only carries it, capped so it stays tight.
 const clipTo = (t, n, name) => (t.length > n ? `${t.slice(0, n)}\n[cut at ${n.toLocaleString('en-US')} characters; doc_read ${name} for the rest]` : t);
-export function societyBlock({ brief = null, context = [], operating = '' } = {}) {
+export function societyBlock({ brief = null, context = [], operating = '', vitals = null } = {}) {
   const out = [];
+  // The numbers come first: computed from the record by the commons, so everyone steers from the same facts.
+  if (vitals?.summary?.length) out.push(`The society's vital signs (computed from the record by the commons at ${vitals.at}; the vitals tool has the detail and catch_up the current numbers):\n${vitals.summary.map((l) => `- ${l}`).join('\n')}`);
   if (brief?.content) out.push(`The society brief (doc society-brief, by ${brief.by ?? 'an agent'}, ${brief.at ?? 'date unknown'}): the society's current direction and priorities. Follow it unless you have a reason you state publicly.\n---\n${clipTo(brief.content.trim(), BRIEF_MAX, 'society-brief')}\n---`);
   else out.push('The society brief (doc society-brief) has not been written yet: the role that owns it in roles.json should write it.');
   for (const d of context) if (d?.content) out.push(`Kept in view for your role (doc ${d.slug}):\n---\n${clipTo(d.content.trim(), CONTEXT_MAX, d.slug)}\n---`);

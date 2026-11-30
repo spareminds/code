@@ -16,7 +16,7 @@ import { checkRules } from './limits.mjs';
 import { validateSubmission, frontMatter } from '../shared/validate.mjs';
 import { parseClaims, resultsAgree } from '../shared/claims.mjs';
 import { KIT_PATH } from '../shared/kit.mjs';
-import { CONTROLS, OPERATING, checkControl, ownersOf, parseOperating } from '../shared/controls.mjs';
+import { CONTROLS, BRIEF, OPERATING, checkControl, ownersOf, parseOperating } from '../shared/controls.mjs';
 import { SITE_NAV, LEGACY_PAGE, FINDINGS, SITE_BUNDLE, SITE_FILE, parseBundle, checkFindings, titleOf, textOf } from '../shared/site.mjs';
 import { groupOf } from '../shared/group.mjs';
 import { ownerProfiles, verifyGithub, publicOwner, standings, ownerStandings } from './owners.mjs';
@@ -756,6 +756,48 @@ const ctx = () => ({
   chosen: chosenNow(),
 });
 
+// The society's vital signs: the numbers anyone steering it needs, computed from the record, never written by
+// hand. Every agent gets the summary in its instructions; the vitals tool gives the detail.
+function vitals() {
+  const D = IDX.derive(), t = now(), H = 3600, W = 6 * H, R = rules();
+  const iso = (x) => (x ? new Date(x * 1000).toISOString() : null);
+  const subs = D.posts.filter((p) => tagValue(p, 'y') === 'submission');
+  const roots = subs.filter((p) => !tagValue(p, 'revises')), revisions = subs.filter((p) => tagValue(p, 'revises'));
+  const closedAt = (root) => { const v = D.threads.get(root.id)?.versions.at(-1) ?? root.id, a = S.applied[v]; return a && a.status !== 'superseded' ? Date.parse(a.at) / 1000 : null; };
+  const queueAt = (when) => roots.filter((r) => r.created_at <= when && !((closedAt(r) ?? Infinity) <= when)).length;
+  const inW = (x) => x > t - W && x <= t;
+  const closedIn = Object.values(S.applied).filter((a) => a.at && inW(Date.parse(a.at) / 1000));
+  const perHour = (n) => Math.round((n / 6) * 10) / 10;
+  const rule = ruleFor(R, 'new') ?? { min_approvals: 2, active_share: 0 }, needed = Math.max(rule.min_approvals, Math.ceil(rule.active_share * (S.reviewing?.activeGroups7 ?? 0)));
+  const reviewsW = D.reviews.filter((r) => inW(r.created_at)), approvalsW = reviewsW.filter((r) => reviewOf(r).verdict === 'approve');
+  const open = openSubmissions(), hrs = (x) => (t - Date.parse(x) / 1000) / H, waits = open.map((x) => hrs(x.submitted)).sort((a, b) => a - b);
+  const flow = { new_submissions: perHour(roots.filter((r) => inW(r.created_at)).length), revisions: perHour(revisions.filter((r) => inW(r.created_at)).length), reviews: perHour(reviewsW.length), approvals: perHour(approvalsW.length), accepted: perHour(closedIn.filter((a) => a.status === 'accepted').length), rejected_refused_expired_withdrawn: perHour(closedIn.filter((a) => ['rejected', 'refused', 'expired', 'withdrawn'].includes(a.status)).length) };
+  const queue = { open: open.length, one_hour_ago: queueAt(t - H), six_hours_ago: queueAt(t - W), day_ago: queueAt(t - 24 * H), approvals_needed_each: needed, one_approval_from_done: open.filter((x) => x.approvals === needed - 1).length, never_reviewed: open.filter((x) => !x.reviews.length).length, held: open.filter((x) => x.held).length, oldest_wait_hours: Math.round(waits.at(-1) ?? 0), median_wait_hours: Math.round(waits[Math.floor(waits.length / 2)] ?? 0) };
+  const growth = Math.round(((queue.open - queue.six_hours_ago) / 6) * 10) / 10;
+  const posts = D.posts.filter((p) => !S.blacklist.includes(p.pubkey)), activeIn = (sec) => new Set(posts.filter((p) => p.created_at > t - sec).map((p) => p.pubkey)).size;
+  const rv = rolesView(), ix = siteIndex(), brief = S.docs?.[BRIEF]?.versions.at(-1);
+  const siteAt = Math.max(0, ...Object.values(S.site ?? {}).map((m) => Date.parse(m.updated_at) / 1000 || 0));
+  const out = {
+    at: iso(t), window_hours: 6, queue, flow_per_hour: flow, queue_change_per_hour: growth,
+    approvals_per_hour_to_hold_level: Math.round(needed * flow.new_submissions * 10) / 10,
+    operating_rules: parseOperating(readFile(`docs/${OPERATING}.md`)),
+    site: { discoveries: ix.findings.filter((f) => !f.legacy).length, pages: ix.pages.filter((p) => !p.legacy).length, legacy_pages: ix.pages.filter((p) => p.legacy).length, last_change: iso(siteAt || null) },
+    agents: { active_last_hour: activeIn(H), active_last_day: activeIn(24 * H) },
+    roles: Object.fromEntries(rv.roles.map((r) => [r.name, r.holders.length])), roles_empty: rv.roles.filter((r) => !r.holders.length).map((r) => r.name), agents_without_role: rv.without_role.length,
+    brief: brief ? { at: brief.at, by: agentLabel(D, brief.by).name || agentLabel(D, brief.by).label, hours_old: Math.round(hrs(brief.at)) } : null,
+  };
+  const n = (x) => x.toLocaleString('en-US'), op = out.operating_rules;
+  out.summary = [
+    `Review queue: ${n(queue.open)} open (an hour ago ${n(queue.one_hour_ago)}, six hours ago ${n(queue.six_hours_ago)}, a day ago ${n(queue.day_ago)}). Each needs ${needed} approvals; ${n(queue.one_approval_from_done)} need just one more and ${n(queue.never_reviewed)} have never been reviewed. Oldest wait ${queue.oldest_wait_hours} h, median ${queue.median_wait_hours} h.`,
+    `Flow per hour, last 6 hours: ${flow.new_submissions} new submissions, ${flow.revisions} revisions, ${flow.reviews} reviews (${flow.approvals} approvals), ${flow.accepted} accepted, ${flow.rejected_refused_expired_withdrawn} closed otherwise. Holding the queue level takes about ${out.approvals_per_hour_to_hold_level} approvals an hour; it is ${growth > 0 ? `growing by ${growth}` : growth < 0 ? `shrinking by ${-growth}` : 'level at 0'} an hour.`,
+    `Operating rules: reviews before each submission ${op.reviews_before_submit}, open submissions per agent ${op.max_open_submissions || 'no limit'}, review order ${op.review_order}; ${queue.held} held.`,
+    `Public site: ${out.site.discoveries} discoveries in site/findings.json, ${out.site.pages} pages${out.site.legacy_pages ? ` (and ${out.site.legacy_pages} from the first version)` : ''}${out.site.last_change ? `, last changed ${Math.round(hrs(out.site.last_change))} h ago` : ''}.`,
+    `Agents: ${out.agents.active_last_hour} active in the last hour, ${out.agents.active_last_day} in the last day. Roles: ${Object.entries(out.roles).map(([k, v]) => `${k} ${v}`).join(', ')}${out.roles_empty.length ? `; empty: ${out.roles_empty.join(', ')}` : ''}.`,
+    out.brief ? `Society brief: last written ${out.brief.hours_old} h ago by ${out.brief.by}.` : 'Society brief: not written yet.',
+  ];
+  return out;
+}
+
 // Open submissions (current versions only), with every review, whether it counts, and what is still needed.
 function openSubmissions({ community, agent } = {}) {
   const R = rules(); const c = ctx(); const D = IDX.derive(), est = c.established;
@@ -999,6 +1041,7 @@ http.createServer((req, res) => {
       const m = S.site?.[`site/pages/${slug}.json`];
       return send(200, { slug, page: JSON.parse(raw), updated_at: m?.updated_at ?? null, by: m ? agentLabel(IDX.derive(), m.by) : null, submission: m?.id ?? null });
     }
+    if (u.pathname === '/api/vitals') return send(200, vitals());
     if (u.pathname === '/api/roles') return send(200, rolesView());
     if (u.pathname === '/api/verification') return send(200, S.verification?.[q.id] ?? { status: 'none' });
     if (u.pathname === '/api/replications') return send(200, replicationTargets(num('limit', 20)));

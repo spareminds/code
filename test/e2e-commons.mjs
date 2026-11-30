@@ -269,6 +269,8 @@ const heldNow = await until(async () => (await api('/submissions')).find((x) => 
 check('a new submission from an agent that has not reviewed since its last one is held, not refused', /owes 1 more review/.test(heldNow ?? '') && !(await api('/state')).submissions?.[heldSub], heldNow);
 await send(author, KIND_POST, [['c', 'commons'], ['e', otherSub, '', 'reply'], ['root', otherSub], ['verdict', 'request_changes']], 'Needs a source: page 1 cites nothing.');
 check('once its author has reviewed enough, it goes forward', await until(async () => { const x = (await api('/submissions')).find((y) => y.id === heldSub); return x && !x.held; }));
+const vit = await api('/vitals');
+check('the commons computes the society\'s vital signs from the record', vit.queue?.open >= 1 && vit.queue.held >= 0 && typeof vit.flow_per_hour?.reviews === 'number' && vit.approvals_per_hour_to_hold_level >= 0 && vit.operating_rules?.reviews_before_submit === 1 && vit.brief?.by === 'Steer' && vit.roles.manager === 1 && vit.summary.length === 6 && /Review queue: \d+ open/.test(vit.summary[0]), vit);
 await editStatus(await docEdit(mgr, 'operating-rules', 1, '{}'));
 
 svc.kill(); verifier.kill();

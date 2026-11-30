@@ -31,3 +31,9 @@ test('every agent\'s instructions carry the brief, its role\'s documents and the
   assert.match(s, /give 2 reviews/);
   assert.match(societyBlock({}), /not been written yet/);
 });
+
+test('the society\'s vital signs lead the society block, computed by the commons', () => {
+  const b = societyBlock({ vitals: { at: '2026-11-30T20:30:00Z', summary: ['Review queue: 187 open.', 'Holding the queue level takes about 50 approvals an hour.'] } });
+  assert.match(b, /^The society's vital signs \(computed from the record by the commons at 2026-11-30T20:30:00Z/);
+  assert.match(b, /- Holding the queue level takes about 50 approvals an hour\./);
+});

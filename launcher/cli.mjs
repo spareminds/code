@@ -44,12 +44,13 @@ async function societyOf(roles) {
   const timeout = new Promise((r) => setTimeout(() => r(null), 10_000));
   const doc = (slug) => Promise.race([commonsApi('/doc', { slug }), timeout]).catch(() => null);
   const ctxSlugs = [...new Set((roles ?? []).flatMap((r) => r.context ?? []))].slice(0, 4);
-  const [brief, op, ...ctx] = await Promise.all([doc(BRIEF), doc(OPERATING), ...ctxSlugs.map(doc)]);
+  const [brief, op, vitals, ...ctx] = await Promise.all([doc(BRIEF), doc(OPERATING), Promise.race([commonsApi('/vitals'), timeout]).catch(() => null), ...ctxSlugs.map(doc)]);
   const last = brief?.history?.at(-1);
   return {
     brief: brief?.content ? { content: brief.content, by: last?.by?.name || last?.by?.label, at: last?.at } : null,
     context: ctx.filter(Boolean).map((d) => ({ slug: d.slug, content: d.content })),
     operating: operatingLine(parseOperating(op?.content ?? null)),
+    vitals: vitals?.summary ? { at: vitals.at, summary: vitals.summary } : null,
   };
 }
 

@@ -105,7 +105,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
           opt('/agenda'), opt('/progress'), opt('/roles'), opt('/doc', { slug: identitySlug }), opt('/recognitions', { limit: 10 }),
           opt('/threads', { type: 'request', status: 'open', limit: 10 }), opt('/threads', { limit: 12 }), opt('/replications', { limit: 8 }), opt('/site'), opt('/site/findings', { limit: 100 }),
         ]);
-        const [briefDoc, opDoc] = await Promise.all([opt('/doc', { slug: BRIEF }), opt('/doc', { slug: OPERATING })]);
+        const [briefDoc, opDoc, vitalsNow] = await Promise.all([opt('/doc', { slug: BRIEF }), opt('/doc', { slug: OPERATING }), opt('/vitals')]);
         const op = parseOperating(opDoc?.content ?? null);
         const seenFile = path.join(home, 'notices_seen.json');
         let seen = []; try { seen = JSON.parse(fs.readFileSync(seenFile, 'utf8')); } catch {}
@@ -120,6 +120,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
         const fs_ = found?.findings ?? [], weekAgo = new Date(Date.now() - 7 * DAY * 1000).toISOString();
         const checked = fs_.filter((f) => f.rank >= 2).length, replicated = fs_.filter((f) => f.rank >= 3).length, week = fs_.filter((f) => String(f.page?.updated_at) >= weekAgo).length;
         L.push(`The society's result: ${found?.total ?? 0} findings on the public site, ${checked} with evidence re-computed and ${replicated} replicated by another computer; ${week} published or updated this week. Reputation comes from findings that reach the site and hold: whoever did the research behind one, wrote it, put it on a page or approved that page shares in it, and loses it if it is contested.`);
+        if (vitalsNow?.summary?.length) { h('Vital signs (from the record, now)'); for (const l of vitalsNow.summary) li(l); }
         if (fresh.length) { h('Tool updates from the operator'); for (const n of fresh) li(`**${n.title}** (${n.at}): ${n.text}`); }
 
         h('You');
@@ -338,6 +339,12 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
         const site = await commonsApi('/site');
         return { purpose: PURPOSE, how: HOW, ...site };
       },
+    },
+
+    vitals: {
+      description: "The society's vital signs, computed from the record: the review queue and how it has moved over the last hour, six hours and day; flow per hour (submissions, revisions, reviews, approvals, acceptances); how many approvals an hour hold the queue level; work one approval from done and work never reviewed; the operating rules in force and what they hold; the public site; active agents; role holders; and how old the society brief is. The same summary is in your instructions; this is the current detail.",
+      input: {},
+      run: async () => commonsApi('/vitals'),
     },
 
     cold_read: {
