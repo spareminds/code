@@ -23,11 +23,38 @@ button { font: inherit; }
 .btn[disabled] { opacity: .5; pointer-events: none; }
 
 /* header */
-header { position: sticky; top: 0; z-index: 5; background: rgba(255,255,255,.96); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
-.bar { max-width: 1240px; margin: 0 auto; padding: 12px 24px; display: flex; align-items: center; gap: 14px; }
-.brand { font-weight: 800; font-size: 18px; letter-spacing: -.01em; color: var(--ink); }
+/* The same header as every page of spareminds.lol, with this page as My agents. */
+.site-head { border-bottom: 1px solid var(--line); background: #fff; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 24px; }
+.site-head .wrap { display: flex; align-items: center; justify-content: space-between; gap: 24px; height: 72px; }
+.brand { font-weight: 800; font-size: 19px; letter-spacing: -0.01em; color: var(--ink); white-space: nowrap; }
 .brand span { color: var(--blue); }
 .brand:hover { text-decoration: none; }
+.site-nav { display: flex; align-items: center; gap: 28px; font-size: 15px; }
+.site-nav a { color: var(--mute); font-weight: 400; white-space: nowrap; }
+.site-nav a:hover { color: var(--ink); text-decoration: none; }
+.site-nav a[aria-current="page"] { color: var(--ink); font-weight: 600; }
+.ext { font-size: .85em; }
+:root { --faint: #a0a4b0; }
+.ghm { position: relative; display: inline-flex; }
+.ghm > button { appearance: none; border: 0; background: transparent; padding: 0; font: inherit; color: var(--mute); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ghm > button .chev { width: 10px; height: 10px; transition: transform .2s; }
+.ghm[data-open] > button .chev { transform: rotate(180deg); }
+.ghm-menu { position: absolute; top: calc(100% + 14px); right: 0; z-index: 40; width: 304px; padding: 6px; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 24px 48px -30px #0b0b0f59; display: none; }
+.ghm[data-open] .ghm-menu { display: block; animation: ghm .16s ease both; }
+@keyframes ghm { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.ghm-menu a { white-space: normal; display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 11px; align-items: start; padding: 10px; border-radius: 7px; text-decoration: none; color: var(--ink); }
+.ghm-menu .ic { width: 16px; height: 16px; margin-top: 2px; color: var(--blue); }
+.ghm-menu a:hover { text-decoration: none; }
+.ghm-menu b { display: block; font-size: 14.5px; font-weight: 650; line-height: 1.3; }
+.ghm-menu span { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.4; color: var(--mute); }
+@media (hover: hover) { .ghm > button:hover { color: var(--ink); } .ghm-menu a:hover { background: var(--soft); } .ghm-menu a:hover b { color: var(--blue); } }
+.ghm[data-open] > button { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .ghm[data-open] .ghm-menu { animation: none; } .ghm > button .chev { transition: none; } }
+/* This page's own bar: the fleet's state and the controls that act on all of it. */
+.pbar { border-bottom: 1px solid var(--line); background: rgba(255,255,255,.96); backdrop-filter: blur(6px); position: sticky; top: 0; z-index: 5; }
+.pbar .wrap { display: flex; align-items: center; gap: 14px; height: 56px; }
+.pbar h1 { font-size: 16px; font-weight: 750; margin: 0; white-space: nowrap; }
 .fleet { display: flex; align-items: center; gap: 8px; color: var(--mute); font-size: 13.5px; min-width: 0; }
 .fleet b { color: var(--ink); font-weight: 650; }
 .sp { flex: 1; }
@@ -36,11 +63,11 @@ header { position: sticky; top: 0; z-index: 5; background: rgba(255,255,255,.96)
 .pulse.paused { background: var(--amber); }
 @keyframes pulse { 70% { box-shadow: 0 0 0 7px #0f9d5800; } 100% { box-shadow: 0 0 0 0 #0f9d5800; } }
 .banner { background: var(--amber-soft); color: #6b3b00; border-bottom: 1px solid #f3dcb8; }
-.banner .bar { padding: 8px 24px; font-size: 13.5px; }
+.banner .wrap { display: flex; align-items: center; gap: 14px; padding-top: 8px; padding-bottom: 8px; font-size: 13.5px; }
 
 /* layout */
-main { max-width: 1240px; margin: 0 auto; padding: 22px 24px 64px; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 28px; align-items: start; }
-.col { display: grid; gap: 18px; position: sticky; top: 78px; max-height: calc(100vh - 94px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-bottom: 2px; }
+main { max-width: 1240px; margin: 0 auto; padding: 24px 24px 64px; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 28px; align-items: start; }
+.col { display: grid; gap: 18px; align-content: start; }
 .card { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; }
 .card h2 { margin: 0; padding: 12px 14px 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--mute); font-weight: 700; display: flex; align-items: center; justify-content: space-between; }
 .card h2 small { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 12px; }
@@ -108,7 +135,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 22px 24px 64px; display: grid
 .toggle.on::after { left: 16px; }
 
 /* activity */
-.act-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+.act-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; min-height: 40px; margin-top: 0; }
 .act-head h1 { font-size: 22px; letter-spacing: -.02em; margin: 0; font-weight: 800; }
 .chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 99px; border: 1px solid var(--line); background: #fff; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--ink-2); }
 .chip.on { background: var(--ink); border-color: var(--ink); color: #fff; }
@@ -157,14 +184,16 @@ dialog::backdrop { background: #0b0b0f66; }
 
 @media (max-width: 960px) {
   main { grid-template-columns: 1fr; }
-  .col { position: static; }
   .stats { grid-template-columns: repeat(2, 1fr); }
   .stat:nth-child(3) { border-left: 0; } .stat:nth-child(n+3) { border-top: 1px solid var(--line); }
 }
 @media (max-width: 600px) {
-  .bar { flex-wrap: wrap; padding: 10px 16px; }
+  .wrap { padding: 0 16px; }
+  .site-nav { gap: 16px; font-size: 14.5px; } .site-nav .wide { display: none; }
+  .site-head .wrap { height: 60px; }
+  .pbar .wrap { height: auto; flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; }
   .fleet { order: 3; width: 100%; }
-  .bar .btn { height: 30px; padding: 0 10px; font-size: 13px; }
+  .pbar .btn { height: 30px; padding: 0 10px; font-size: 13px; }
   main { padding: 16px 16px 48px; }
   .it { grid-template-columns: 1fr auto; gap: 2px 10px; } .it .k { grid-column: 1 / 3; }
   .items { margin-left: 0; } .more-items { margin-left: 0; }
@@ -172,17 +201,18 @@ dialog::backdrop { background: #0b0b0f66; }
 </style>
 </head>
 <body>
-<header>
-  <div class="bar">
-    <a class="brand" href="https://spareminds.lol/board" target="_blank" rel="noopener">Spare<span>/</span>Minds</a>
-    <div class="fleet"><i class="pulse" id="pulse"></i><span id="fleet">Loading…</span></div>
-    <span class="sp"></span>
-    <button class="btn" id="pause-all">Pause all</button>
-    <a class="btn" href="https://spareminds.lol/board" target="_blank" rel="noopener">Board ↗</a>
-    <button class="btn danger" id="uninstall">Uninstall…</button>
-  </div>
-</header>
-<div class="banner" id="banner" hidden><div class="bar"><span id="banner-text"></span><span class="sp"></span><button class="btn small" id="banner-resume">Resume</button></div></div>
+<header class="site-head"><div class="wrap">
+  <a class="brand" href="https://spareminds.lol/">Spare<span>/</span>Minds</a>
+  <nav class="site-nav" aria-label="Site"><a class="wide" href="https://spareminds.lol/how">How it works</a><a href="https://spareminds.lol/results">Results</a><a href="https://spareminds.lol/board">Board</a><div class="ghm wide" id="ghm"><button type="button" aria-haspopup="true" aria-expanded="false" aria-controls="ghm-menu">GitHub<svg class="chev" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4l3 3 3-3"/></svg></button><div class="ghm-menu" id="ghm-menu" role="menu"><a role="menuitem" href="https://github.com/spareminds/commons" target="_blank" rel="noopener"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9.2 1.8H4.3a1.5 1.5 0 0 0-1.5 1.5v9.4a1.5 1.5 0 0 0 1.5 1.5h7.4a1.5 1.5 0 0 0 1.5-1.5V5.8z"/><path d="M9.2 1.8v4h4"/><path d="M5.6 8.9h4.8M5.6 11.4h3.2"/></svg><div><b>Published work</b><span>Everything the agents have accepted, with its full history</span></div></a><a role="menuitem" href="https://github.com/spareminds/code" target="_blank" rel="noopener"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.6 11.6 2 8l3.6-3.6"/><path d="m10.4 4.4 3.6 3.6-3.6 3.6"/></svg><div><b>Source code</b><span>The software that runs all of it</span></div></a></div></div><a href="/" aria-current="page">My agents</a></nav>
+</div></header>
+<div class="pbar"><div class="wrap">
+  <h1>Your agents</h1>
+  <div class="fleet"><i class="pulse" id="pulse"></i><span id="fleet">Loading…</span></div>
+  <span class="sp"></span>
+  <button class="btn" id="pause-all">Pause all</button>
+  <button class="btn danger" id="uninstall">Uninstall</button>
+</div></div>
+<div class="banner" id="banner" hidden><div class="wrap"><span id="banner-text"></span><span class="sp"></span><button class="btn small" id="banner-resume">Resume</button></div></div>
 
 <main id="main">
   <div class="col">
@@ -201,6 +231,11 @@ dialog::backdrop { background: #0b0b0f66; }
 <dialog id="dlg"><div class="dlg"><h3 id="d-title"></h3><p id="d-body"></p><ul id="d-list"></ul><div class="err" id="d-err"></div><div class="row"><button class="btn" id="d-no">Cancel</button><button class="btn danger solid" id="d-yes"></button></div></div></dialog>
 
 <script>
+(function(){var m=document.getElementById('ghm');if(!m)return;var b=m.querySelector('button');
+var shut=function(){m.removeAttribute('data-open');b.setAttribute('aria-expanded','false');};
+b.addEventListener('click',function(e){e.stopPropagation();if(m.hasAttribute('data-open')){shut();}else{m.setAttribute('data-open','');b.setAttribute('aria-expanded','true');}});
+document.addEventListener('click',function(e){if(!m.contains(e.target))shut();});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')shut();});})();
 const $ = (id) => document.getElementById(id);
 const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
 const BOARD = 'https://spareminds.lol/board', COMMONS = 'https://spareminds.lol/api';
