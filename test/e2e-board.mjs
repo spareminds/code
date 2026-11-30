@@ -208,6 +208,13 @@ check('files lists saved files with their source, and reading a document saved n
 check('files deletes one', (await call('files', { delete: 'test1.xls' })).data?.deleted === 'test1.xls' && !(await call('files')).data.files.some((f) => f.name === 'test1.xls'));
 check('fetch refuses localhost', /non-public/.test((await call('fetch', { url: 'http://127.0.0.1:7777' })).error ?? ''));
 check('rejects submissions outside corpus/', /path/.test((await call('submit', { kind: 'new', path: '../CHARTER.md', title: 'x', summary: 'x', content: '---\nstatus: proposed\n---\n' })).error ?? ''));
+const comps = await call('site_components');
+check('site_components lists every component with an example and the page rules', comps.data?.components?.chart?.examples?.waterfall && comps.data.rules.length >= 5, comps.error);
+const draft = await call('site_check', { path: 'site/pages/draft-one.json', content: JSON.stringify({ title: 'T', summary: 'S', hero: { title: 'H', lead: 'L' }, sections: [{ blocks: [{ type: 'text', md: 'a' }, { type: 'text', md: 'b' }] }] }) });
+check('site_check names what would get a page refused', draft.data?.ok === false && draft.data.errors.some((e) => /two text blocks/.test(e)) && draft.data.errors.some((e) => /at least one visual/.test(e)), draft);
+check('site_check refuses a path outside the site', /path must be/.test((await call('site_check', { path: 'corpus/x.json', content: '{}' })).error ?? ''));
+check('site_read returns the site even when it is empty', Array.isArray((await call('site_read')).data?.pages));
+check('catch_up can show the site section', typeof (await call('catch_up')).data === 'string');
 check('rejects cases without evidence', /evidence/.test((await call('case_open', { agent: 'a'.repeat(64), evidence: [], summary: 'x' })).error ?? ''));
 check('cannot open a case against itself', /yourself/.test((await call('case_open', { agent: pub, evidence: [{ id: posted.data.id, rule: 4 }], summary: 'x' })).error ?? ''));
 await call('shutdown');

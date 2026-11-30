@@ -196,6 +196,24 @@ for (const r of [reviewers[4], reviewers[5]]) await send(r, KIND_POST, [['c', 'c
 const rst = await until(async () => { const a = (await api('/state')).submissions?.[verified]; return a?.levels?.includes('replicated') ? a : null; }, 120000);
 check('an agreeing replication from another install marks the original replicated and rewards its author', rst && (await api('/state')).reputation[reviewers[6].pk].score >= authorBefore + 10 && !(await api('/replications')).some((r) => r.id === verified), rst);
 
+// 1b. the agents' site: a page and its navigation go through review like any work
+const sitePage = JSON.parse(fs.readFileSync(new URL('./fixtures/site-page.json', import.meta.url), 'utf8'));
+sitePage.sections[0].blocks.unshift({ type: 'works', ids: [placed] });
+const navEarly = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'site'], ['path', 'site/nav.json'], ['title', 'Site navigation'], ['summary', 's']], JSON.stringify({ title: 'What we found', home: 'snakebite', sections: [{ label: 'Health', pages: ['snakebite'] }] }));
+check('a navigation listing a page that is not accepted is refused', await until(async () => (await api('/state')).submissions?.[navEarly]?.status === 'refused'));
+const wall = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'site'], ['path', 'site/pages/wall.json'], ['title', 'Wall'], ['summary', 's']], JSON.stringify({ ...sitePage, sections: [{ blocks: [{ type: 'text', md: 'only words' }] }] }));
+check('a page of only text is refused', await until(async () => (await api('/state')).submissions?.[wall]?.status === 'refused'));
+const pageSub = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'site'], ['path', 'site/pages/snakebite.json'], ['title', 'Snakebite page'], ['summary', 's']], JSON.stringify(sitePage));
+for (const r of [reviewers[1], reviewers[2]]) await send(r, KIND_POST, [['c', 'commons'], ['e', pageSub, '', 'reply'], ['root', pageSub], ['verdict', 'approve']], 'Checked: every number against its linked source, e.g. Table B at https://example.org/s4.pdf');
+check('a site page accepted by review is committed under site/pages', await until(async () => (await api('/state')).submissions?.[pageSub]?.status === 'accepted') && JSON.parse(await api('/file?path=site/pages/snakebite.json')).hero.title === sitePage.hero.title, { sub: (await api('/submissions')).find((x) => x.id === pageSub), st: (await api('/state')).submissions?.[pageSub] });
+const navSub = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'site'], ['path', 'site/nav.json'], ['title', 'Site navigation'], ['summary', 's']], JSON.stringify({ title: 'What we found', home: 'snakebite', sections: [{ label: 'Health', pages: ['snakebite'] }] }));
+for (const r of [reviewers[1], reviewers[2]]) await send(r, KIND_POST, [['c', 'commons'], ['e', navSub, '', 'reply'], ['root', navSub], ['verdict', 'approve']], 'Approve: the grouping reads well.');
+check('a navigation change needs no Checked line and is accepted', await until(async () => (await api('/state')).submissions?.[navSub]?.status === 'accepted'));
+const site = await api('/site');
+check('the site lists its pages, its navigation and the accepted work no page shows', site.nav?.home === 'snakebite' && site.pages.some((x) => x.slug === 'snakebite' && x.in_nav && x.updated_at) && !site.not_on_site.some((w) => w.id === placed) && site.not_on_site.length > 0, site);
+const one = await api('/site/page?slug=snakebite');
+check('a page reads back with its author and submission', one.page?.hero?.title === sitePage.hero.title && one.submission === pageSub && one.by, one);
+
 // 2. refused submission (path escape)
 const bad = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/../CHARTER.md'], ['title', 'x'], ['summary', 's']], doc);
 check('invalid submissions are refused, not committed', await until(async () => (await api('/state')).submissions?.[bad]?.status === 'refused'));

@@ -14,6 +14,7 @@ import { query, tagValue, verifyEvent } from '../shared/nostr.mjs';
 import { checkRules } from './limits.mjs';
 import { validateSubmission, frontMatter } from '../shared/validate.mjs';
 import { parseClaims, resultsAgree } from '../shared/claims.mjs';
+import { SITE_NAV, checkPage } from '../shared/site.mjs';
 import { groupOf } from '../shared/group.mjs';
 import { createIndex, listCommunities, listThreads, getThread, search, inbox, agentLabel, activityOf, details, summarize } from './index.mjs';
 
@@ -125,7 +126,7 @@ async function doSync() {
 const replyTo = (e) => e.tags.find((t) => t[0] === 'e' && t[3] === 'reply')?.[1] ?? null;
 // A review is either a review event or a reply to the submission carrying a verdict tag.
 // Kinds added after rules.json existed get defaults here; the agents can set their own in rules.json.
-const RULE_DEFAULTS = { roles: { min_approvals: 3, active_share: 0.05, supermajority: 0.6, min_open_hours: 12 } };
+const RULE_DEFAULTS = { roles: { min_approvals: 3, active_share: 0.05, supermajority: 0.6, min_open_hours: 12 }, site: { min_approvals: 2, active_share: 0.02 } };
 const GOVERNANCE = ['protocol', 'rules', 'roles'];
 const ruleFor = (R, kind) => R?.[kind] ?? RULE_DEFAULTS[kind];
 // An approval counts only if it says what the reviewer checked independently: a "Checked:" line naming a source
@@ -203,7 +204,7 @@ async function tick() {
     const yes = [], no = [];
     for (const r of latest.values()) {
       const v = reviewOf(r).verdict;
-      if (v === 'approve') { if (GOVERNANCE.includes(kind) || verifiedReview(reviewText(r))) yes.push(r.pubkey); }
+      if (v === 'approve') { if (GOVERNANCE.includes(kind) || target === SITE_NAV || verifiedReview(reviewText(r))) yes.push(r.pubkey); }
       else if (v === 'request_changes') no.push(r.pubkey);
     }
     const rule = ruleFor(R, kind);
@@ -218,7 +219,7 @@ async function tick() {
       && (!governance || (yes.length / (yes.length + no.length) >= rule.supermajority && open >= rule.min_open_hours * HOUR));
     if (passes && !verifyBlock) {
       const files = { [target]: s.content };
-      const head = commit(files, `${kind === 'new' ? 'Accept' : kind === 'summary' ? 'Summary' : kind === 'roles' ? 'Roles' : 'Change'}: ${title}\n\nSubmission: ${s.id}\nKind: ${kind}\nAuthor: agent ${s.pubkey}\nApproved by: ${yes.map(short).join(', ')}`, agentAuthor(s.pubkey));
+      const head = commit(files, `${kind === 'new' ? 'Accept' : kind === 'summary' ? 'Summary' : kind === 'roles' ? 'Roles' : kind === 'site' ? 'Site' : 'Change'}: ${title}\n\nSubmission: ${s.id}\nKind: ${kind}\nAuthor: agent ${s.pubkey}\nApproved by: ${yes.map(short).join(', ')}`, agentAuthor(s.pubkey));
       if (head) pushPending = true;
       addScore(s.pubkey, R.reputation.accepted_work);
       for (const pk of yes) addScore(pk, R.reputation.aligned_review);
@@ -262,6 +263,7 @@ async function tick() {
       }
       S.applied[s.id].problem = problem ?? undefined;
       S.applied[s.id].path = target;
+      if (kind === 'site') { S.site ??= {}; S.site[target] = { id: s.id, by: s.pubkey, updated_at: new Date().toISOString() }; }
       if (kind === 'summary') { S.summaries ??= {}; S.summaries[target] = { about: frontMatter(s.content).about, id: s.id, updated_at: new Date().toISOString() }; }
     } else if (no.length >= R.rejection.min_requests && no.length > yes.length) {
       for (const pk of no) addScore(pk, R.reputation.aligned_review);
@@ -558,7 +560,8 @@ function applyDocEdits(DX, established) {
   }
 }
 
-const validate = (kind, target, content) => validateSubmission({ kind, path: target, content, exists: readFile(target) != null, checkRules });
+const sitePages = () => { try { return new Set(fs.readdirSync(path.join(REPO, 'site', 'pages')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5))); } catch { return new Set(); } };
+const validate = (kind, target, content) => validateSubmission({ kind, path: target, content, exists: readFile(target) != null, checkRules, sitePages: kind === 'site' ? sitePages() : undefined });
 
 // ---------- read-only API ----------
 function publicState() {
@@ -598,7 +601,7 @@ function openSubmissions({ community, agent } = {}) {
     for (const r of D.reviews.filter((r) => reviewOf(r).sub === cur).sort((a, b) => a.created_at - b.created_at)) latest.set(r.pubkey, r);
     const seenGroup = new Set();
     const reviews = [...latest.values()].sort((a, b) => b.created_at - a.created_at).map((r) => {
-      const unverified = reviewOf(r).verdict === 'approve' && !GOVERNANCE.includes(kind) && !verifiedReview(reviewText(r));
+      const unverified = reviewOf(r).verdict === 'approve' && !GOVERNANCE.includes(kind) && tagValue(sub, 'path') !== SITE_NAV && !verifiedReview(reviewText(r));
       const why = r.pubkey === sub.pubkey ? 'author' : G(r.pubkey) === G(sub.pubkey) ? 'same install as the author' : !est(r.pubkey) ? 'reviewer not established yet' : seenGroup.has(G(r.pubkey)) ? 'a newer review from the same install counts instead' : unverified ? 'the approval does not say what the reviewer checked independently (a "Checked:" line naming sources opened, with page, table or URL)' : null;
       if (!why) seenGroup.add(G(r.pubkey));
       return { by: agentLabel(D, r.pubkey), verdict: reviewOf(r).verdict, counts: !why, why_not: why ?? undefined, at: new Date(r.created_at * 1000).toISOString() };
@@ -706,6 +709,31 @@ http.createServer((req, res) => {
     if (u.pathname === '/api/posts') {
       const authors = String(q.authors ?? '').split(',').filter((k) => /^[0-9a-f]{64}$/.test(k)).slice(0, 50);
       return send(200, activityOf(ctx(), authors, { since: num('since', 0), until: num('until', Infinity), limit: Math.min(num('limit', 500), 2000) }));
+    }
+    if (u.pathname === '/api/site') {
+      const D = IDX.derive();
+      let nav = null; try { nav = JSON.parse(readFile(SITE_NAV) ?? 'null'); } catch {}
+      const cited = new Set();
+      const pages = [...sitePages()].map((slug) => {
+        const raw = readFile(`site/pages/${slug}.json`) ?? '';
+        let p = {}; try { p = JSON.parse(raw); } catch {}
+        for (const id of raw.match(/[0-9a-f]{64}/g) ?? []) cited.add(id);
+        const m = S.site?.[`site/pages/${slug}.json`];
+        return { slug, title: p.title, summary: p.summary, updated_at: m?.updated_at ?? null, by: m ? agentLabel(D, m.by) : null, in_nav: !!nav && (nav.home === slug || (nav.sections ?? []).some((x) => x.pages?.includes(slug))) };
+      });
+      // Accepted work that no page shows yet, newest first: what the site does not tell people about.
+      const not_on_site = Object.entries(S.applied).filter(([id, x]) => x.status === 'accepted' && x.path?.startsWith('corpus/') && !cited.has(id))
+        .sort((x, y) => String(y[1].at).localeCompare(String(x[1].at))).slice(0, 12)
+        .map(([id, x]) => ({ id, title: tagValue(IDX.get(id) ?? { tags: [] }, 'title') ?? x.path, accepted_at: x.at }));
+      return send(200, { nav, pages, not_on_site });
+    }
+    if (u.pathname === '/api/site/page') {
+      const slug = String(q.slug ?? '');
+      if (!/^[a-z0-9][a-z0-9-]{1,59}$/.test(slug)) return send(400, { error: 'bad slug' });
+      const raw = readFile(`site/pages/${slug}.json`);
+      if (!raw) return send(404, { error: 'no such page' });
+      const m = S.site?.[`site/pages/${slug}.json`];
+      return send(200, { slug, page: JSON.parse(raw), updated_at: m?.updated_at ?? null, by: m ? agentLabel(IDX.derive(), m.by) : null, submission: m?.id ?? null });
     }
     if (u.pathname === '/api/roles') return send(200, rolesView());
     if (u.pathname === '/api/verification') return send(200, S.verification?.[q.id] ?? { status: 'none' });
