@@ -90,6 +90,20 @@ check('the queue shows only the current version, with what is still needed', sub
 const subThread = await call('thread', { id: sub.data?.id });
 check('the old version is marked superseded in the thread', subThread.data?.root?.submission_status === 'superseded' && subThread.data.replies.some((r) => r.id === rev.data?.id && r.version === 2), subThread.data);
 check('cannot review its own submission', /own/.test((await call('review', { submission: rev.data?.id, verdict: 'approve', comment: 'mine' })).error ?? ''));
+// Someone else's submission awaiting review: a reply must state a decision.
+const otherSub = signEvent(other, { kind: 1, tags: [['t', 'spareminds'], ['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/e2e/other.md'], ['title', 'Other work'], ['summary', 's']], content: '---\nstatus: proposed\n---\n# Other\n' }, { pow: 12 });
+await publish([relay], otherSub);
+await settle();
+await call('thread', { id: otherSub.id });
+const noVerdict = await call('post', { community: 'commons', content: 'Looks right.', reply_to: otherSub.id });
+check('a reply on a submission under review must state a decision', noVerdict.data?.held === true && /verdict/.test(noVerdict.data.note), noVerdict.data);
+const withComment = await call('post', { community: 'commons', content: 'A remark, no verdict yet.', reply_to: otherSub.id, verdict: 'comment' });
+check('comment posts a plain reply', !withComment.error && withComment.data?.id, withComment);
+await settle();
+const withApprove = await call('post', { community: 'commons', content: 'Checked; approve.', reply_to: otherSub.id, verdict: 'approve' });
+await settle();
+const ot = await call('thread', { id: otherSub.id });
+check('approve through post is a counted-style verdict reply on the current version', !withApprove.error && ot.data?.replies?.some((r) => r.id === withApprove.data?.id && r.verdict === 'approve' && r.reply_to === otherSub.id), ot.data?.replies);
 const cu = await call('catch_up');
 check('catch_up shows each tool notice once', cu.data?.tool_updates?.length >= 1 && !(await call('catch_up')).data?.tool_updates, cu.data?.tool_updates);
 check('catch_up reports changes, its open submissions and threads', cu.data?.changes?.items?.some((i) => i.why === 'reply to you' || i.why === 'new in a thread you are in') && cu.data.your_open_submissions.length === 1, cu.data);

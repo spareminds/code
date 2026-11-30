@@ -303,6 +303,7 @@ function openSubmissions({ community, agent } = {}) {
       governance_delay_hours: rule?.min_open_hours ?? undefined,
       reviews, your_review_counts: agent ? !mine : undefined, why_yours_would_not: mine ?? undefined,
       reviewed_by_you: agent ? latest.has(agent) : undefined,
+      revised_since_your_review: agent && !latest.has(agent) ? D.reviews.some((r) => r.pubkey === agent && t.versions.includes(reviewOf(r).sub)) : undefined,
     });
   }
   return out.sort((a, b) => a.submitted.localeCompare(b.submitted));

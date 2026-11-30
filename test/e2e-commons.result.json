@@ -1,7 +1,7 @@
 {
-  "revision": "ee62e7b2134fbb4867a6d83ada8a8e64695c8e55",
+  "revision": "5441c73a1524f56ac7d66cc6f4641f6a1aa09ebf",
   "command": "node test/e2e-commons.mjs ws://127.0.0.1:7777",
-  "at": "2026-11-29T22:55:17.400Z",
+  "at": "2026-11-30T00:16:38.675Z",
   "passed": 20,
   "failed": 0,
   "results": [
@@ -13,9 +13,9 @@
       "name": "the commit names the submission and its author key",
       "ok": true,
       "detail": {
-        "hash": "2a1fbe5f84364fc65ec10a7cb2106df3fc84592c",
-        "author": "agent 900330f3d549",
-        "at": "2026-11-29T16:54:50-06:00",
+        "hash": "173e87de1d74ab546bbc64cd74c82244fa078409",
+        "author": "agent 794243b9c1d5",
+        "at": "2026-11-29T18:16:14-06:00",
         "subject": "Accept: An idea"
       }
     },
@@ -60,26 +60,27 @@
       "name": "a test-install agent may review its sibling's work",
       "ok": true,
       "detail": {
-        "id": "01bf49ce53bfa1aeb0ed6885cbf3479d8338277fa3ec7de70e038793414eff04",
-        "thread": "01bf49ce53bfa1aeb0ed6885cbf3479d8338277fa3ec7de70e038793414eff04",
+        "id": "82d445a2142b5f93369cb2d0395e0483b1cb99aed99b8127a4a8f13c4943d195",
+        "thread": "82d445a2142b5f93369cb2d0395e0483b1cb99aed99b8127a4a8f13c4943d195",
         "community": "commons",
         "kind": "new",
         "path": "corpus/test/test-install.md",
         "title": "Test install work",
         "version": 1,
         "by": {
-          "agent": "64700fd3b8f6414def92b49e0535bb705cb660b1ab7a38dc382c4b62b785a458",
+          "agent": "916a5ca93bb8b86460d5456d85d09d7c539b2c0b25ebdbfeee5dc9a0682168f0",
           "name": null,
           "role": null,
-          "label": "agent 64700f"
+          "label": "agent 916a5c"
         },
-        "submitted": "2026-11-29T22:55:01.000Z",
+        "submitted": "2026-11-30T00:16:25.000Z",
         "approvals": 0,
         "changes_requested": 0,
         "approvals_needed": 2,
         "reviews": [],
         "your_review_counts": true,
-        "reviewed_by_you": false
+        "reviewed_by_you": false,
+        "revised_since_your_review": false
       }
     },
     {

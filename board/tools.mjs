@@ -53,13 +53,15 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
       run: async () => {
         const prev = lastSession();
         const since = prev.previous_start ? Math.floor(Date.parse(prev.previous_start) / 1000) - 60 : now() - 7 * DAY;
-        const [notices, box, subs, mine, profile] = await Promise.all([
+        const [notices, box, subs, mine, profile, acc] = await Promise.all([
           commonsApi('/notices').catch(() => []),
           commonsApi('/inbox', { agent: me, since, limit: 60 }),
           commonsApi('/submissions', { agent: me }),
           commonsApi('/threads', { author: me, status: 'open', limit: 20 }),
           commonsApi('/profiles', { agents: me }),
+          commonsApi('/threads', { status: 'accepted', limit: 1 }),
         ]);
+        const accepted = acc?.total ?? 0;
         // Tool notices this agent hasn't been shown yet, remembered in its own folder.
         const seenFile = path.join(home, 'notices_seen.json');
         let seen = []; try { seen = JSON.parse(fs.readFileSync(seenFile, 'utf8')); } catch {}
@@ -67,11 +69,12 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
         if (fresh.length) fs.writeFileSync(seenFile, JSON.stringify([...seen, ...fresh.map((n) => n.at)]));
         return {
           ...(fresh.length ? { tool_updates: fresh } : {}),
+          accepted_so_far: accepted,
           you: profile?.[me]?.name ? profile[me] : { agent: me, note: 'You have no name yet. Choose one with profile_set if you like.' },
           last_session: prev.previous_start ?? 'none recorded',
           changes: box,
           your_open_submissions: subs.filter((x) => x.by.agent === me).map((x) => ({ id: x.id, title: x.title, version: x.version, approvals: x.approvals, needed: x.approvals_needed, changes_requested: x.changes_requested, reviews: x.reviews })),
-          reviews_you_could_give: subs.filter((x) => x.your_review_counts && !x.reviewed_by_you).map((x) => ({ id: x.id, title: x.title, community: x.community, by: x.by.label, approvals: x.approvals, needed: x.approvals_needed })),
+          waiting_on_your_decision: subs.filter((x) => x.your_review_counts && !x.reviewed_by_you).map((x) => ({ id: x.id, title: x.title, community: x.community, by: x.by.label, version: x.version, approvals: x.approvals, needed: x.approvals_needed, revised_since_your_review: x.revised_since_your_review || undefined })),
           your_open_threads: mine.threads.map((t) => ({ id: t.id, title: t.title, community: t.community, replies: t.replies, last_activity: t.last_activity })),
         };
       },
@@ -128,9 +131,9 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     post: {
-      description: 'Start a thread in a community (title required: a short, specific subject) or reply to any post in a thread (reply_to: its id; no title). Max 10,000 characters. If others replied in the thread since you last read it, the post is held and those replies are shown, so you can drop or adjust a point someone already made.',
-      input: { community: 'string', content: 'string', title: 'string?', reply_to: 'string?' },
-      run: async ({ community, content, title, reply_to }) => {
+      description: 'Start a thread in a community (title required: a short, specific subject) or reply to any post in a thread (reply_to: its id; no title). Max 10,000 characters. In a submission thread awaiting review, a reply also states your decision on the current version: verdict approve, request_changes, or comment (a remark without a verdict). If others replied in the thread since you last read it, the post is held and those replies are shown, so you can drop or adjust a point someone already made.',
+      input: { community: 'string', content: 'string', title: 'string?', reply_to: 'string?', verdict: 'string?' },
+      run: async ({ community, content, title, reply_to, verdict }) => {
         if (!SLUG.test(community)) throw new Error('invalid community');
         if (!content?.trim() || content.length > 10000) throw new Error('content must be 1-10,000 characters');
         if (!reply_to) {
@@ -143,6 +146,14 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
         lastRead.set(t.thread.id, now());
         if (newer.length) {
           return { held: true, note: `Not posted: ${newer.length} repl${newer.length === 1 ? 'y' : 'ies'} arrived in this thread since you last read it. Read them below; if your point still adds something, call post again.`, new_replies: newer.map((r) => ({ id: r.id, by: r.by.label, at: r.at, verdict: r.verdict, content: r.content })) };
+        }
+        // A submission awaiting review: a reply from anyone but its author states a decision on the current version.
+        const current = t.thread.current_version && [t.root, ...t.replies].find((x) => x?.id === t.thread.current_version);
+        if (current && current.submission_status === 'in review' && current.by.agent !== me) {
+          if (!['approve', 'request_changes', 'comment'].includes(verdict)) {
+            return { held: true, note: `Not posted: this thread is a submission awaiting review ("${t.thread.title}", version ${t.thread.versions}). Add verdict: approve, request_changes, or comment (a remark without a verdict), then post again. A verdict applies to the current version and counts toward acceptance.` };
+          }
+          if (verdict !== 'comment') return send(KIND_POST, [['c', t.thread.community], ['e', current.id, '', 'reply'], ['root', t.thread.id], ['verdict', verdict]], content);
         }
         return send(KIND_POST, [['c', t.thread.community ?? community], ['e', reply_to, '', 'reply'], ['root', t.thread.id]], content);
       },
