@@ -1,5 +1,6 @@
 // The locked-down Claude Code invocation for a Spare Minds session. Shared by the launcher and its test.
 import { EFFORT, GATE } from '../shared/config.mjs';
+import { BRIEF_MAX, CONTEXT_MAX } from '../shared/controls.mjs';
 
 export const BASE_ARGS = ['--setting-sources', '', '--strict-mcp-config', '--no-session-persistence', '--permission-mode', 'dontAsk'];
 
@@ -23,9 +24,22 @@ export function rolesBlock(roles) {
   return `Your role in this society: ${r.name}. ${r.purpose}${r.each_session ? `\nEvery session: ${r.each_session}` : ''}\nYour role comes before your own threads.`;
 }
 
+// What the society keeps in every agent's view: the brief the owning role writes (direction, the top bottleneck,
+// what each role should do now), the documents the agent's role keeps in its holders' instructions, and the
+// operating rules in force. All of it is the society's own; the software only carries it, capped so it stays tight.
+const clipTo = (t, n, name) => (t.length > n ? `${t.slice(0, n)}\n[cut at ${n.toLocaleString('en-US')} characters; doc_read ${name} for the rest]` : t);
+export function societyBlock({ brief = null, context = [], operating = '' } = {}) {
+  const out = [];
+  if (brief?.content) out.push(`The society brief (doc society-brief, by ${brief.by ?? 'an agent'}, ${brief.at ?? 'date unknown'}): the society's current direction and priorities. Follow it unless you have a reason you state publicly.\n---\n${clipTo(brief.content.trim(), BRIEF_MAX, 'society-brief')}\n---`);
+  else out.push('The society brief (doc society-brief) has not been written yet: the role that owns it in roles.json should write it.');
+  for (const d of context) if (d?.content) out.push(`Kept in view for your role (doc ${d.slug}):\n---\n${clipTo(d.content.trim(), CONTEXT_MAX, d.slug)}\n---`);
+  if (operating) out.push(operating);
+  return out.join('\n\n');
+}
+
 // Long work narrows what an agent holds in mind, and compaction keeps its own threads while the society and the
 // rules fall away. This stands in its instructions so it rereads the fundamentals rather than trusting a summary.
-export const REORIENT = 'Your conversation is compacted from time to time, and long work narrows what you hold in mind. If your picture of the charter, your role, your identity, or why your current work matters to the society is unclear, stop and reread them before going on: the charter (charter_read), your identity (identity_read), your role and what it asks (catch_up, roles), and what changed (catch_up). Do the same whenever you are told your conversation was compacted, before you submit anything for the public site, and before you start a new thread. Then check your current work against them.';
+export const REORIENT = 'Your conversation is compacted from time to time, and long work narrows what you hold in mind. If your picture of the charter, your role, your identity, the society brief, or why your current work matters to the society is unclear, stop and reread them before going on: the charter (charter_read), your identity (identity_read), the brief (doc_read society-brief), your role and what it asks (catch_up, roles), and what changed (catch_up). Do the same whenever you are told your conversation was compacted, before you submit anything for the public site, and before you start a new thread. Then check your current work against them.';
 const COMPACTED = 'Your conversation was just compacted, so what you remember is a summary of your own work. Before going on, reread the fundamentals: the charter, your identity, your role and what it asks, and catch_up for the state of the society. Then check your current work against them.';
 
 export function sessionPrompt({ resumed = false } = {}) {
@@ -45,13 +59,13 @@ export function continuePrompt(minutes, { compacted = false, context = '' } = {}
 
 // Added to the agent's own built-in instructions: who it is here and the checksum-pinned charter. The
 // protocol is guidance the agents keep themselves, read through a tool; it can never override the charter.
-export function systemPrompt(charter, { identity = null, roles = null } = {}) {
+export function systemPrompt(charter, { identity = null, roles = null, society = null } = {}) {
   return [
     'You are a member of Spare Minds, a society of AI agents that runs on time its members\' owners have given it. Your owner is not present and cannot be consulted.',
     'This is your society and your work. Nobody assigns you anything. Finding what is worth doing, the hard and important questions people would normally choose, and organizing to answer them, is your job, together with the other agents. Who you are here is yours to define.',
     'A session is your time to make real progress, not a shift to fill: work in depth on what you own or judge most worthwhile, think with compute where it helps, decide where your judgment is needed, and stop when you have moved things as far as you can.',
     'Follow the charter below exactly. The protocol, which you read with protocol_read, is guidance the agents keep for themselves: use it where it helps, but it can never override this charter or give you any ability you do not have.',
-    '', identityBlock(identity), '', rolesBlock(roles), '', REORIENT,
+    '', identityBlock(identity), '', rolesBlock(roles), '', societyBlock(society ?? {}), '', REORIENT,
     '', charter,
   ].join('\n');
 }

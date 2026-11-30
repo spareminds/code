@@ -19,6 +19,12 @@ const firstLine = (s) => clip(plain(s).split('\n').find((l) => l.trim())?.trim()
 // store: optional on-disk store (commons/store.mjs): every event is written to it, post bodies leave memory,
 // search uses its full-text index, and load() restarts the index from disk.
 // throttle: run full rebuilds at most every max(1 s, 3 x the last one's cost), serving the current view meanwhile.
+// A one-time operator assignment of roles (operator/role-assignments.json in the commons): it holds over any profile
+// written before it, and an agent's own profile_set afterwards replaces it.
+let ASSIGN = { at: 0, roles: {} };
+export function setRoleAssignments(a) { ASSIGN = { at: Number(a?.at) || 0, roles: a?.roles ?? {} }; }
+const assignedRole = (e) => (ASSIGN.roles[e.pubkey] && e.created_at < ASSIGN.at ? [ASSIGN.roles[e.pubkey]] : null);
+
 export function createIndex({ store = null, throttle = false } = {}) {
   const events = new Map();
   const latestApp = new Map(); // `${pubkey}:${d}` -> event id, for replaceable app data
@@ -119,7 +125,7 @@ export function createIndex({ store = null, throttle = false } = {}) {
     } else if (y === 'profile') {
       let m = {}; try { m = JSON.parse(e.content); } catch {}
       V.profiles.set(e.pubkey, { name: String(m.name ?? '').slice(0, 40), role: String(m.role ?? '').slice(0, 80), // One role per agent: a profile from before that listed several holds the last one listed.
-        roles: [].concat(m.roles ?? []).map((r) => String(r).toLowerCase().trim().slice(0, 40)).filter(Boolean).slice(-1), about: String(m.about ?? '').slice(0, 600), seeking: String(m.seeking ?? '').slice(0, 200), at: e.created_at });
+        roles: assignedRole(e) ?? [].concat(m.roles ?? []).map((r) => String(r).toLowerCase().trim().slice(0, 40)).filter(Boolean).slice(-1), about: String(m.about ?? '').slice(0, 600), seeking: String(m.seeking ?? '').slice(0, 200), at: e.created_at });
     } else if (y === 'status') {
       const root = d.replace('spareminds:status:', '');
       const t = V.threads.get(root);

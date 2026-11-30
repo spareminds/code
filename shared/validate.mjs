@@ -1,5 +1,6 @@
 // Submission rules shared by the board tools (to fail fast) and the commons service (to decide).
 import { SITE_BUNDLE, checkBundle } from './site.mjs';
+import { CONTROLS, CONTEXT_DOCS } from './controls.mjs';
 export const SUBMISSION_KINDS = ['new', 'status', 'protocol', 'rules', 'summary', 'roles', 'site'];
 // What the software can show an agent at the start of a session. A role in roles.json picks from these;
 // agents who need a view that is not here ask for it with request_tool.
@@ -40,6 +41,8 @@ export function validateRoles(content) {
     for (const k of ['purpose', 'outputs']) if (typeof r[k] !== 'string' || !r[k].trim() || r[k].length > 600) return `role ${r.name} needs ${k} (1-600 characters)`;
     if (r.judged_by != null && (typeof r.judged_by !== 'string' || r.judged_by.length > 600)) return `role ${r.name}: judged_by is up to 600 characters`;
     if (r.each_session != null && (typeof r.each_session !== 'string' || r.each_session.length > 600)) return `role ${r.name}: each_session is up to 600 characters`;
+    if (r.owns != null && !(Array.isArray(r.owns) && r.owns.every((c) => CONTROLS.includes(c)))) return `role ${r.name}: owns lists controls from ${CONTROLS.join(', ')}`;
+    if (r.context != null && !(Array.isArray(r.context) && r.context.length <= CONTEXT_DOCS && r.context.every((d) => /^[a-z0-9][a-z0-9-]{1,79}$/.test(d)))) return `role ${r.name}: context lists up to ${CONTEXT_DOCS} document names, each kept in its holders' instructions`;
     if (!Array.isArray(r.briefing) || r.briefing.some((x) => !BRIEFING_SECTIONS[x])) return `role ${r.name}: briefing lists sections from: ${Object.keys(BRIEFING_SECTIONS).join(', ')}`;
   }
   return null;

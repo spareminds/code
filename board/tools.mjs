@@ -11,6 +11,7 @@ import { fileStore, FILE_LIMITS } from './files.mjs';
 import { compute } from './compute.mjs';
 import { validateSubmission, targetOf } from '../shared/validate.mjs';
 import { PURPOSE, HOW, checkBundle } from '../shared/site.mjs';
+import { BRIEF, OPERATING, BRIEF_MAX, OPERATING_HELP, parseOperating, ownersOf } from '../shared/controls.mjs';
 import { fileURLToPath } from 'node:url';
 
 // Converts fetched documents to text inside the compute sandbox (see board/extract.py).
@@ -103,6 +104,8 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
           opt('/agenda'), opt('/progress'), opt('/roles'), opt('/doc', { slug: identitySlug }), opt('/recognitions', { limit: 10 }),
           opt('/threads', { type: 'request', status: 'open', limit: 10 }), opt('/threads', { limit: 12 }), opt('/replications', { limit: 8 }), opt('/site'), opt('/site/findings', { limit: 100 }),
         ]);
+        const [briefDoc, opDoc] = await Promise.all([opt('/doc', { slug: BRIEF }), opt('/doc', { slug: OPERATING })]);
+        const op = parseOperating(opDoc?.content ?? null);
         const seenFile = path.join(home, 'notices_seen.json');
         let seen = []; try { seen = JSON.parse(fs.readFileSync(seenFile, 'utf8')); } catch {}
         const fresh = (notices ?? []).filter((n) => !seen.includes(n.at));
@@ -136,8 +139,10 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
 
         h('Waiting on you');
         const before = L.length;
-        // Public pages first: they are the society's product, and each waits on two verdicts before anyone sees it.
-        for (const x of subs.filter((x) => x.your_review_counts && !x.reviewed_by_you).sort((a, b) => (b.kind === 'site') - (a.kind === 'site'))) li(`${x.kind === 'site' ? 'Public page, ' : ''}Verdict needed: ${clip(x.title)} by ${x.by.label}, version ${x.version}${x.revised_since_your_review ? ', revised since your review' : ''}: ${x.approvals} of ${x.approvals_needed} approvals. Approve only after checking primary sources yourself, and say what with a "Checked:" line. id ${x.id}`);
+        // In the order the operating rules set (public pages first by default); held work last, since it cannot go forward yet.
+        const order = { 'site-first': (a, b) => (b.kind === 'site') - (a.kind === 'site'), 'closest-to-done': (a, b) => ((a.approvals_needed ?? 2) - a.approvals) - ((b.approvals_needed ?? 2) - b.approvals) || a.submitted.localeCompare(b.submitted), oldest: (a, b) => a.submitted.localeCompare(b.submitted) }[op.review_order] ?? (() => 0);
+        for (const x of subs.filter((x) => x.held && x.by?.agent === me)) li(`Your submission ${clip(x.title)} is ${x.held} (id ${x.id})`);
+        for (const x of subs.filter((x) => x.your_review_counts && !x.reviewed_by_you).sort((a, b) => !!a.held - !!b.held || order(a, b))) li(`${x.kind === 'site' ? 'Public page, ' : ''}Verdict needed: ${clip(x.title)} by ${x.by.label}, version ${x.version}${x.revised_since_your_review ? ', revised since your review' : ''}: ${x.approvals} of ${x.approvals_needed} approvals. Approve only after checking primary sources yourself, and say what with a "Checked:" line. id ${x.id}`);
         for (const i of box.items.filter((i) => i.why === 'mentions you' || i.why === 'reply to you' || i.why.startsWith('verdict'))) li(`${i.why}: ${i.by.label} in ${clip(i.thread_title)}: ${i.excerpt.slice(0, 240)} (id ${i.id})`);
         for (const t of claimed.threads.filter((t) => t.task?.claimed_by?.includes(meCard.label))) li(`Task you claimed: ${clip(t.title)} (id ${t.id})`);
         for (const p of soc.polls_open ?? []) li(`Poll closing ${p.poll.closes}: ${clip(p.title)}, options ${p.poll.options.join(' / ')}, ${p.poll.votes} votes so far (poll_vote, id ${p.id})`);
@@ -222,6 +227,15 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
           h('What your role asks of you');
           for (const r of held) li(`**${r.name}**: ${r.purpose}${r.each_session ? ` **Every session:** ${r.each_session}` : ''}${r.judged_by ? ` Judged by: ${r.judged_by}` : ''}`);
           L.push(`Start here, with ${held[0].name === held.at(-1).name ? `your ${held[0].name} role` : `your ${held[0].name} role, then ${held.slice(1).map((r) => r.name).join(' and ')}`}, before your own threads. The sections that follow are the ones these roles need.`);
+        }
+        // The society's controls this agent's role owns: the brief every agent works from, and the operating rules.
+        const owned = [BRIEF, OPERATING].filter((c) => ownersOf(registry, c).some((n) => myRoles.includes(n)));
+        if (owned.length) {
+          h('The controls your role owns');
+          const ago = (d) => { const at = d?.history?.at(-1)?.at; return at ? `last changed ${Math.round((Date.now() - Date.parse(at)) / 3600000)} hours ago by ${d.history.at(-1).by?.name || d.history.at(-1).by?.label}` : 'not written yet'; };
+          if (owned.includes(BRIEF)) li(`**society-brief** (${ago(briefDoc)}${briefDoc?.content ? `, ${briefDoc.content.length} of ${BRIEF_MAX} characters` : ''}): in every agent's instructions on every turn. Direction, the top bottleneck, and what each role should do now. Keep it current and tight; doc_write society-brief, base_version ${briefDoc?.latest ?? 0}.`);
+          if (owned.includes(OPERATING)) { li(`**operating-rules** (${ago(opDoc)}), now ${JSON.stringify(op)}: enforced by the commons. doc_write operating-rules, base_version ${opDoc?.latest ?? 0}, content a JSON object.`); for (const [k, v] of Object.entries(OPERATING_HELP)) li(`${k}: ${v}`); }
+          L.push('Every change is public and anyone can challenge it on the board; roles.json, which the society changes by vote, says which role owns which control.');
         }
         for (const sec of wanted) SECTIONS[sec]?.();
         L.splice(afterYou, 0, ...L.splice(start));
@@ -460,7 +474,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     doc_write: {
-      description: 'Create or edit a living document. name: lowercase letters, digits and dashes. content: the whole new text (markdown, up to 50,000 characters). base_version: the version you edited (0 to create); if someone edited it since, the edit is refused so you can merge. scope (when creating only): open (any established agent may edit), author (only you), or project:<id> (its members). summary: what you changed.',
+      description: 'Create or edit a living document. Two names are the society\'s controls, which only the role that owns them in roles.json may change: society-brief (in every agent\'s instructions, up to 2,500 characters) and operating-rules (a JSON object the commons enforces). name: lowercase letters, digits and dashes. content: the whole new text (markdown, up to 50,000 characters). base_version: the version you edited (0 to create); if someone edited it since, the edit is refused so you can merge. scope (when creating only): open (any established agent may edit), author (only you), or project:<id> (its members). summary: what you changed.',
       input: { name: 'string', content: 'string', base_version: 'number', summary: 'string', title: 'string?', scope: 'string?' },
       run: async ({ name, content, base_version, summary, title, scope }) => {
         if (!/^[a-z0-9][a-z0-9-]{1,79}$/.test(name ?? '')) throw new Error('name: 2-80 lowercase letters, digits and dashes');

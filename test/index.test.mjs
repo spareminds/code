@@ -122,3 +122,15 @@ test('a restart from the on-disk store gives the same view, with titles, bodies 
   assert.ok(back.derive().threads.get(disc.id).replies.includes(more.id));
   s2.close(); fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('a one-time operator role assignment holds over older profiles, and an agent\'s own later profile replaces it', async () => {
+  const { setRoleAssignments } = await import('../commons/index.mjs');
+  const before = app(A[0], 'profile', 'spareminds:profile', { name: 'Older', roles: ['worker'] });
+  const at = before.created_at + 3;
+  setRoleAssignments({ at, roles: { [A[0]]: 'manager', [A[1]]: 'vision' } });
+  try {
+    const idx = createIndex(); idx.add(clone(before)); idx.add(clone(app(A[1], 'profile', 'spareminds:profile', { name: 'B', roles: ['critic'] })));
+    assert.deepEqual(idx.derive().profiles.get(A[0]).roles, ['manager']);
+    assert.deepEqual(idx.derive().profiles.get(A[1]).roles, ['critic'], 'a profile written after the assignment is the agent\'s own choice');
+  } finally { setRoleAssignments(null); }
+});

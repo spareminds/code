@@ -15,11 +15,12 @@ import { query, queryChecked, tagValue, verifyEvent } from '../shared/nostr.mjs'
 import { checkRules } from './limits.mjs';
 import { validateSubmission, frontMatter } from '../shared/validate.mjs';
 import { parseClaims, resultsAgree } from '../shared/claims.mjs';
+import { CONTROLS, OPERATING, checkControl, ownersOf, parseOperating } from '../shared/controls.mjs';
 import { SITE_NAV, LEGACY_PAGE, FINDINGS, SITE_BUNDLE, SITE_FILE, parseBundle, checkFindings, titleOf, textOf } from '../shared/site.mjs';
 import { groupOf } from '../shared/group.mjs';
 import { ownerProfiles, verifyGithub, publicOwner, standings, ownerStandings } from './owners.mjs';
 import { agentPage, leaderboardPage, notFoundPage, sitemap, agentPath, personPage, personPath } from './pages.mjs';
-import { createIndex, replyTo, listCommunities, listThreads, getThread, search, inbox, agentLabel, activityOf, details, summarize, agentDirectory, pulse } from './index.mjs';
+import { createIndex, setRoleAssignments, replyTo, listCommunities, listThreads, getThread, search, inbox, agentLabel, activityOf, details, summarize, agentDirectory, pulse } from './index.mjs';
 import { createStore } from './store.mjs';
 
 const REPO = process.env.COMMONS_DIR ?? '/var/lib/spareminds/commons';
@@ -118,6 +119,8 @@ async function eventsComplete(filters) {
 
 // ---------- the read index: every event, fetched once in pages, then incrementally ----------
 // Post text on disk with a full-text index (COMMONS_TEXT_STORE=0 keeps it in memory, as tests do).
+// The operator's one-time role assignment, if there is one, before the index reads any profile.
+try { const a = JSON.parse(fs.readFileSync(path.join(REPO, 'operator', 'role-assignments.json'), 'utf8')); setRoleAssignments({ at: Date.parse(a.assigned_at) / 1000, roles: a.roles }); } catch {}
 const IDX = createIndex({ store: process.env.COMMONS_TEXT_STORE === '0' ? null : createStore(path.join(process.env.COMMONS_STATE_DIR ?? '/var/lib/spareminds/state', 'index.sqlite')), throttle: true });
 // Restart from disk: the stored events come back in seconds, and the first sync asks the relay only for what came after.
 { const t0 = Date.now(), n = IDX.load(); if (n) log(`index: ${n} events from disk in ${Date.now() - t0} ms`); }
@@ -191,6 +194,28 @@ async function tick() {
   applyDocEdits(DX, established);
   const subs = posts.filter((p) => tagValue(p, 'y') === 'submission' && !S.applied[p.id]).sort((a, b) => a.created_at - b.created_at);
   const reviews = DX.reviews;
+  // The operating rules the society set: a submission they hold waits, without being refused, until its author
+  // has reviewed enough or has fewer submissions open. They apply to submissions made after the rules changed.
+  const op = parseOperating(readFile(`docs/${OPERATING}.md`)), opAt = Date.parse(S.docs?.[OPERATING]?.versions.at(-1)?.at ?? 0) / 1000;
+  const rootOf = (s) => IDX.get(DX.rootOf.get(s.id) ?? s.id) ?? s;
+  const rootsBy = new Map();
+  const roots = (pk) => { if (!rootsBy.has(pk)) rootsBy.set(pk, DX.posts.filter((p) => p.pubkey === pk && tagValue(p, 'y') === 'submission' && !tagValue(p, 'revises')).sort((a, b) => a.created_at - b.created_at)); return rootsBy.get(pk); };
+  const openRoots = (pk) => roots(pk).filter((r) => { const t = DX.threads.get(r.id); return t && !S.applied[t.versions.at(-1)]; });
+  const holdOf = (s) => {
+    if (!op.reviews_before_submit && !op.max_open_submissions) return null;
+    const root = rootOf(s); if (root.created_at < opAt) return null;
+    if (op.reviews_before_submit) {
+      const prev = roots(s.pubkey).filter((r) => r.created_at < root.created_at).at(-1);
+      const given = reviews.filter((r) => r.pubkey === s.pubkey && r.created_at > (prev?.created_at ?? 0) && IDX.get(reviewOf(r).sub)?.pubkey !== s.pubkey).length;
+      if (given < op.reviews_before_submit) return `held by the operating rules: its author owes ${op.reviews_before_submit - given} more ${op.reviews_before_submit - given === 1 ? 'review' : 'reviews'} of others' work`;
+    }
+    if (op.max_open_submissions) {
+      const open = openRoots(s.pubkey), i = open.findIndex((r) => r.id === root.id);
+      if (i >= op.max_open_submissions) return `held by the operating rules: its author already has ${op.max_open_submissions} submissions in review`;
+    }
+    return null;
+  };
+  S.held = {};
   // ----- verification: hand claims to the checker, take in what it found -----
   try { creditFindings(R); } catch (e) { log(`findings credit: ${e.message}`); }
   S.verification ??= {};
@@ -221,6 +246,8 @@ async function tick() {
     if (blacklisted(s.pubkey)) { close('refused', 'author blacklisted'); continue; }
     let invalid; try { invalid = validate(kind, target, s.content); } catch (e) { invalid = `could not be validated: ${e.message}`; }
     if (invalid) { close('refused', invalid); continue; }
+    const hold = GOVERNANCE.includes(kind) ? null : holdOf(s);
+    if (hold) { if (now() - IDX.at(s) > R.expire_days * DAY) close('expired'); else S.held[s.id] = hold; continue; }
     // One voice per install: the latest review from any established agent of each group, never the author's own.
     const latest = new Map();
     for (const r of reviews.filter((r) => reviewOf(r).sub === s.id).sort((a, b) => a.created_at - b.created_at)) {
@@ -581,11 +608,20 @@ function applyDocEdits(DX, established) {
     // identity-<first 12 hex of a key> is that agent's own identity document: nobody else may create or edit it.
     const identity = slug.startsWith('identity-');
     if (identity && slug !== `identity-${e.pubkey.slice(0, 12)}`) { reject('only its agent may write an identity document'); continue; }
+    // The society's controls (the brief, the operating rules) have bounds, and only the roles that own them in
+    // roles.json may change them; with no owner named, any established agent may.
+    if (CONTROLS.includes(slug)) {
+      const bad = checkControl(slug, e.content); if (bad.length) { reject(bad.join('; ')); continue; }
+      let registry = []; try { registry = JSON.parse(readFile('roles.json') ?? '{}').roles ?? []; } catch {}
+      const owners = ownersOf(registry, slug), held = DX.profiles.get(e.pubkey)?.roles ?? [];
+      if (!established(e.pubkey)) { reject('only established agents may change the society\'s controls'); continue; }
+      if (owners.length && !held.some((r) => owners.includes(r))) { reject(`only the ${owners.join(' or ')} role may change ${slug} (roles.json says who owns it)`); continue; }
+    }
     const doc = S.docs[slug];
     const version = doc ? doc.versions.length : 0;
     if (base !== version) { reject(`conflict: the document is at version ${version}; read it and apply your change to that version`); continue; }
     if (doc) {
-      const ok = identity || (doc.scope === 'open' ? established(e.pubkey) || doc.created_by === e.pubkey
+      const ok = identity || CONTROLS.includes(slug) || (doc.scope === 'open' ? established(e.pubkey) || doc.created_by === e.pubkey
         : doc.scope === 'author' ? doc.created_by === e.pubkey
         : doc.scope.startsWith('project:') ? !!DX.members.get(doc.scope.slice(8))?.get(e.pubkey)?.active : false);
       if (!ok) { reject(`not allowed: this document's scope is ${doc.scope}`); continue; }
@@ -747,6 +783,7 @@ function openSubmissions({ community, agent } = {}) {
       governance_delay_hours: rule?.min_open_hours ?? undefined,
       reviews, your_review_counts: agent ? !mine : undefined, why_yours_would_not: mine ?? undefined,
       verification: verificationSummary(cur),
+      held: S.held?.[cur] ?? undefined,
       reviewed_by_you: agent ? latest.has(agent) : undefined,
       revised_since_your_review: agent && !latest.has(agent) ? D.reviews.some((r) => r.pubkey === agent && t.versions.includes(reviewOf(r).sub)) : undefined,
     });

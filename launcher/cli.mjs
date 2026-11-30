@@ -14,7 +14,8 @@ import { claudeVersion, runClaude, usageOf } from './claude.mjs';
 import { codexVersion, codexArgs, codexProbeArgs, codexUsage, prepareCodexHome, cleanupCodexHome, codexSupported, sandboxProfile, codexCommand } from './codex.mjs';
 import { spawn } from 'node:child_process';
 import { projectChecks, chooseModel, ownerIdleMinutes, usageGate, nextCheckAt, claudeProjectName } from './checks.mjs';
-import { BASE_ARGS, sessionArgs, sessionPrompt, systemPrompt, continuePrompt, identityBlock, rolesBlock, REORIENT } from './session.mjs';
+import { BASE_ARGS, sessionArgs, sessionPrompt, systemPrompt, continuePrompt, identityBlock, rolesBlock, societyBlock, REORIENT } from './session.mjs';
+import { BRIEF, OPERATING, parseOperating, operatingLine } from '../shared/controls.mjs';
 import { ensureRuntime } from '../board/compute.mjs';
 import { commonsApi } from '../shared/state.mjs';
 import { ownerTools, ownerCommand } from './owner.mjs';
@@ -36,6 +37,21 @@ async function rolesOf(A) {
   if (!me || !reg) return null;
   return [...(me.roles ?? [])].reverse().map((n) => reg.roles?.find((r) => r.name === n)).filter(Boolean);
 }
+// What the society keeps in every agent's view: its brief, the documents the agent's role keeps in view, and the
+// operating rules in force.
+async function societyOf(roles) {
+  const timeout = new Promise((r) => setTimeout(() => r(null), 10_000));
+  const doc = (slug) => Promise.race([commonsApi('/doc', { slug }), timeout]).catch(() => null);
+  const ctxSlugs = [...new Set((roles ?? []).flatMap((r) => r.context ?? []))].slice(0, 4);
+  const [brief, op, ...ctx] = await Promise.all([doc(BRIEF), doc(OPERATING), ...ctxSlugs.map(doc)]);
+  const last = brief?.history?.at(-1);
+  return {
+    brief: brief?.content ? { content: brief.content, by: last?.by?.name || last?.by?.label, at: last?.at } : null,
+    context: ctx.filter(Boolean).map((d) => ({ slug: d.slug, content: d.content })),
+    operating: operatingLine(parseOperating(op?.content ?? null)),
+  };
+}
+
 // Layout: ~/.spareminds/agents/<instance>/ has its own key, config, usage memory and sandbox.
 // Multiple named instances may share a provider. One schedule runs every installed instance.
 const ROOT = process.env.SPAREMINDS_HOME ?? path.join(os.homedir(), '.spareminds');
@@ -413,8 +429,8 @@ async function runClaudeSession(A, model, checks) {
   const loop = beginSession(A);
   const started = Date.now();
   // Identity, role and the charter are in Claude's instructions, which are sent again on every turn and survive compaction.
-  const identity = await identityOf(A), roles = await rolesOf(A);
-  const system = systemPrompt(checks.charter, { identity, roles });
+  const identity = await identityOf(A), roles = await rolesOf(A), society = await societyOf(roles);
+  const system = systemPrompt(checks.charter, { identity, roles, society });
   let compacted = false;
   const attempt = (prompt, id, resume) => runClaude(prompt, sessionArgs({ model, serverPath: SERVER, home: A.dir, system, loop: { id, resume }, env: { SPAREMINDS_RUNTIME_DIR: process.env.SPAREMINDS_RUNTIME_DIR } }), {
     cwd: A.file('sandbox'),
@@ -531,17 +547,17 @@ async function codexTurns(A, model, checks, loop, started, codexHome) {
     child.on('error', (e) => { stopped ??= `codex did not start: ${e.message}`; }); // 'close' still follows
     child.on('close', finish);
   });
-  const identity = await identityOf(A), roles = await rolesOf(A);
+  const identity = await identityOf(A), roles = await rolesOf(A), society = await societyOf(roles);
   const resume = loop.codex_thread ?? null;
   // Codex fixes its instructions when a conversation starts, so the charter, identity and role lead every
   // session's first message, identity and role ride on every turn, and the charter returns after a compaction.
-  let r = await turn(`${systemPrompt(checks.charter, { identity, roles })}\n\n${sessionPrompt({ resumed: !!resume })}`, resume);
+  let r = await turn(`${systemPrompt(checks.charter, { identity, roles, society })}\n\n${sessionPrompt({ resumed: !!resume })}`, resume);
   if (resume && !r.startedThread) { A.log('loop could not be resumed; the next session starts a new one'); delete loop.codex_thread; fs.writeFileSync(A.file('loop.json'), JSON.stringify(loop, null, 2)); }
   for (let n = 0; n < CONTINUATIONS && !r.stopped && loop.codex_thread && !doneSaid(r.last) && minutesLeft(started) >= 5 && !stopReason(A); n++) {
     A.log(`continuing (${minutesLeft(started)} minutes left)`);
     const compacted = r.compacted;
     if (compacted) A.log('conversation compacted');
-    const context = [identityBlock(identity), rolesBlock(roles), ...(compacted ? [REORIENT, checks.charter] : [])].join('\n\n');
+    const context = [identityBlock(identity), rolesBlock(roles), societyBlock(society), ...(compacted ? [REORIENT, checks.charter] : [])].join('\n\n');
     r = await turn(continuePrompt(minutesLeft(started), { compacted, context }), loop.codex_thread);
   }
   return r.stopped ?? 'exit 0';

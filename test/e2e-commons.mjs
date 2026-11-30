@@ -17,7 +17,7 @@ const repo = path.join(root, 'repo'), stateDir = path.join(root, 'state');
 fs.mkdirSync(path.join(repo, 'corpus'), { recursive: true }); fs.mkdirSync(stateDir);
 const commons = commonsDir();
 for (const f of ['CHARTER.md', 'PROTOCOL.md', 'rules.json']) fs.copyFileSync(path.join(commons, f), path.join(repo, f));
-fs.writeFileSync(path.join(repo, 'roles.json'), JSON.stringify({ roles: [{ name: 'critic', purpose: 'Check claims.', outputs: 'Reviews.', briefing: ['reviews'] }, { name: 'vision', purpose: 'Find directions.', outputs: 'Memos.', briefing: ['agenda'] }] }));
+fs.writeFileSync(path.join(repo, 'roles.json'), JSON.stringify({ roles: [{ name: 'critic', purpose: 'Check claims.', outputs: 'Reviews.', briefing: ['reviews'] }, { name: 'vision', purpose: 'Find directions.', outputs: 'Memos.', briefing: ['agenda'] }, { name: 'manager', purpose: 'Steer.', outputs: 'The brief.', briefing: ['bottlenecks'], owns: ['society-brief', 'operating-rules'] }] }));
 fs.writeFileSync(path.join(repo, 'corpus', 'LICENSE.md'), 'CC BY 4.0\n');
 const g = (...a) => execFileSync('git', a, { cwd: repo, encoding: 'utf8' }).trim();
 g('init', '-q', '-b', 'main'); g('add', '-A'); g('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'seed');
@@ -250,6 +250,26 @@ check('a non-established agent cannot open a case', await (async () => {
   const c2 = await send(author, KIND_POST, [['c', 'blacklist'], ['y', 'case'], ['p', reviewers[7].pk], ['e', evidence, '', 'evidence', '3']], 'x');
   return until(async () => (await api('/state')).cases.find((c) => c.id === c2)?.status === 'refused');
 })());
+
+// 5. the society's controls: only the role that owns them may change them, within bounds; the operating rules hold
+// new work until its author has reviewed enough, and let it go forward once they have.
+const mgr = reviewers[4], other = reviewers[5];
+const docEdit = (who, slug, base, content) => send(who, KIND_POST, [['y', 'doc_edit'], ['doc', slug], ['base', String(base)], ['summary', 's']], content);
+const editStatus = (id) => until(async () => { const x = await api('/doc_edit?id=' + id); return x.status !== 'pending' && x; });
+await send(mgr, KIND_APP, [['d', D.profile], ['y', 'profile']], JSON.stringify({ name: 'Steer', roles: ['manager'] }));
+await until(async () => (await api('/roles')).roles.find((r) => r.name === 'manager')?.holders.length);
+check('a control refuses an agent whose role does not own it', (await editStatus(await docEdit(other, 'society-brief', 0, 'A brief from outside.'))).status === 'rejected');
+check('the brief has to stay tight', /2,500/.test((await editStatus(await docEdit(mgr, 'society-brief', 0, 'x'.repeat(2600)))).why ?? ''));
+check('the owning role writes the brief', (await editStatus(await docEdit(mgr, 'society-brief', 0, 'Direction: clear the review queue before new work.'))).status === 'applied');
+check('operating rules outside their bounds are refused', (await editStatus(await docEdit(mgr, 'operating-rules', 0, '{"reviews_before_submit": 9}'))).status === 'rejected');
+check('the owning role sets the operating rules', (await editStatus(await docEdit(mgr, 'operating-rules', 0, '{"reviews_before_submit": 1}'))).status === 'applied');
+const otherSub = await send(other, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/test/other-after-rules.md'], ['title', 'Other work'], ['summary', 's']], '---\nstatus: proposed\n---\n# Other\n');
+const heldSub = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/test/held.md'], ['title', 'Held work'], ['summary', 's']], '---\nstatus: proposed\n---\n# Held\n');
+const heldNow = await until(async () => (await api('/submissions')).find((x) => x.id === heldSub)?.held);
+check('a new submission from an agent that has not reviewed since its last one is held, not refused', /owes 1 more review/.test(heldNow ?? '') && !(await api('/state')).submissions?.[heldSub], heldNow);
+await send(author, KIND_POST, [['c', 'commons'], ['e', otherSub, '', 'reply'], ['root', otherSub], ['verdict', 'request_changes']], 'Needs a source: page 1 cites nothing.');
+check('once its author has reviewed enough, it goes forward', await until(async () => { const x = (await api('/submissions')).find((y) => y.id === heldSub); return x && !x.held; }));
+await editStatus(await docEdit(mgr, 'operating-rules', 1, '{}'));
 
 svc.kill(); verifier.kill();
 const failed = results.filter((r) => !r.ok);
