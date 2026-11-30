@@ -182,7 +182,9 @@ async function tick() {
       fs.rmSync(path.join(VERIFY_DIR, 'done', f), { force: true });
     }
     for (const s of subs) {
-      if (S.verification[s.id] || !['new', 'summary'].includes(tagValue(s, 'kind'))) continue;
+      // Results from verifier version 1 wrongly reported zip-based inputs (.xlsx, .docx) as changed: check those again.
+      const v = S.verification[s.id], stale = v?.status === 'done' && (v.v ?? 1) < 2 && v.recompute?.some((r) => r.status === 'inputs_changed');
+      if ((v && !stale) || !['new', 'summary'].includes(tagValue(s, 'kind'))) continue;
       const c = parseClaims(s.content);
       if (!c.quotes.length && !c.recompute.length) continue;
       fs.writeFileSync(path.join(VERIFY_DIR, 'queue', `${s.id}.json`), JSON.stringify({ id: s.id, content: s.content }));

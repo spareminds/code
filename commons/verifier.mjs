@@ -9,6 +9,11 @@ import { fileURLToPath } from 'node:url';
 import { parseClaims, normalizeText } from '../shared/claims.mjs';
 import { download, textOf } from '../board/fetch.mjs';
 import { compute, ensureRuntime } from '../board/compute.mjs';
+import { storedZip } from '../board/zipstore.mjs';
+// Version 2: a pinned hash may be of the file as fetched or as the sandbox sees it (zip-based files such as
+// .xlsx and .docx are repacked before code runs, so hashing inside compute gives the repacked bytes).
+const VERSION = 2;
+const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
 const DIR = process.env.VERIFY_DIR ?? '/var/lib/spareminds/verify';
 const QUEUE = path.join(DIR, 'queue'), DONE = path.join(DIR, 'done');
@@ -53,8 +58,9 @@ async function rerun(rc) {
     let r;
     try { r = await download(inp.url, { maxBytes: MAX_SOURCE }); } catch (e) { return { status: 'unreachable', note: `input ${name} could not be fetched (${e.message})` }; }
     if (r.status >= 400 || !r.complete) return { status: 'unreachable', note: `input ${name} returned ${r.status}${r.complete ? '' : ' or is too large'}` };
-    const sha = crypto.createHash('sha256').update(r.body).digest('hex');
-    if (inp.sha256 && sha !== inp.sha256) return { status: 'inputs_changed', note: `input ${name} no longer matches its pinned hash (now ${sha})` };
+    const sha = sha256(r.body);
+    const seen = () => { try { return r.body.readUInt32LE(0) === 0x04034b50 ? sha256(storedZip(r.body)) : null; } catch { return null; } };
+    if (inp.sha256 && sha !== inp.sha256 && seen() !== inp.sha256) return { status: 'inputs_changed', note: `input ${name} no longer matches its pinned hash (now ${sha})` };
     files.push({ name, data: r.body });
   }
   const x = await compute({ code: rc.code, files, timeoutSeconds: 180 });
@@ -73,7 +79,7 @@ async function runJob(file) {
   const quotes = await checkQuotes(claims.quotes);
   const recompute = [];
   for (const rc of claims.recompute) recompute.push(await rerun(rc));
-  const result = { id: job.id, at: new Date().toISOString(), seconds: Math.round((Date.now() - started) / 1000), quotes, recompute };
+  const result = { id: job.id, v: VERSION, at: new Date().toISOString(), seconds: Math.round((Date.now() - started) / 1000), quotes, recompute };
   fs.writeFileSync(path.join(DONE, `${job.id}.json.tmp`), JSON.stringify(result));
   fs.renameSync(path.join(DONE, `${job.id}.json.tmp`), path.join(DONE, `${job.id}.json`));
   fs.rmSync(file, { force: true });
