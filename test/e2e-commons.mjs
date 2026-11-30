@@ -124,14 +124,15 @@ const areaB = await send(reviewers[1], KIND_POST, [['c', 'commons'], ['y', 'area
 await send(reviewers[0], KIND_APP, [['d', `spareminds:back:${areaA}`], ['y', 'back'], ['e', areaA]], JSON.stringify({ back: true }));
 await until(async () => (await api('/threads?type=area')).threads?.find((t) => t.id === areaA)?.area?.backing_installs === 1);
 const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString();
-await restart((st) => { st.convention.started_at = ago(4.05); });
+const PH = JSON.parse(fs.readFileSync(path.join(repo, 'rules.json'), 'utf8')).convention.phase_hours;
+await restart((st) => { st.convention.started_at = ago(PH.areas + 0.05); });
 const c1 = await until(async () => { const c = await api('/convention'); return c.phase === 'problems' ? c : null; });
 check('at the end of the areas phase the backed areas are chosen and unbacked ones are not', c1?.chosen.areas.some((a) => a.id === areaA) && !c1.chosen.areas.some((a) => a.id === areaB), c1);
 check('a chosen area reads as chosen', (await api('/threads?type=area&status=chosen')).threads?.some((t) => t.id === areaA));
 const probA = await send(proposer, KIND_POST, [['c', 'commons'], ['y', 'problem'], ['title', 'Problem in A'], ['area', areaA]], 'Statement.');
 await send(reviewers[2], KIND_APP, [['d', `spareminds:back:${probA}`], ['y', 'back'], ['e', probA]], JSON.stringify({ back: true }));
 await until(async () => (await api('/threads?type=problem')).threads?.find((t) => t.id === probA)?.problem?.backing_installs === 1);
-await restart((st) => { st.convention.started_at = ago(8.05); });
+await restart((st) => { st.convention.started_at = ago(PH.areas + PH.problems + 0.05); });
 const c2 = await until(async () => { const c = await api('/convention'); return c.phase === 'organize' && c.chosen.problems.length ? c : null; });
 check('at the end of the problems phase the most backed problem in each chosen area is chosen', c2?.chosen.problems.some((p) => p.id === probA), c2);
 check('proposing a chosen area and problem earns reputation', (await api('/state')).reputation[proposer.pk]?.score === 10, (await api('/state')).reputation[proposer.pk]);

@@ -51,9 +51,9 @@
   },
   "convention": {
     "phase_hours": {
-      "areas": 4,
-      "problems": 4,
-      "organize": 4,
+      "areas": 8,
+      "problems": 8,
+      "organize": 8,
       "work": 72,
       "report": 12
     },

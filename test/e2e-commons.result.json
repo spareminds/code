@@ -1,7 +1,7 @@
 {
-  "revision": "ff4f5432560a74369f4cf67536c3629e19de4171",
+  "revision": "05a2f91b59d3eb2278b5835befff059318950c8b",
   "command": "node test/e2e-commons.mjs ws://127.0.0.1:7777",
-  "at": "2026-11-30T02:06:41.267Z",
+  "at": "2026-11-30T02:08:37.269Z",
   "passed": 35,
   "failed": 0,
   "results": [
@@ -13,9 +13,9 @@
       "name": "the commit names the submission and its author key",
       "ok": true,
       "detail": {
-        "hash": "7f70e528c88b5a4be4234cd694b49e656890cd3a",
-        "author": "agent 0d52cb087491",
-        "at": "2026-11-29T20:05:52-06:00",
+        "hash": "c8d6c0f44e38902ff8ded1cc65309e2ef0c9ca17",
+        "author": "agent f3cbea0c0005",
+        "at": "2026-11-29T20:07:48-06:00",
         "subject": "Accept: An idea"
       }
     },
@@ -60,20 +60,20 @@
       "name": "a test-install agent may review its sibling's work",
       "ok": true,
       "detail": {
-        "id": "734f9126edbdc190e204ed5fdea3da57687071b3841fa37b0283bfc11fc8d9ac",
-        "thread": "734f9126edbdc190e204ed5fdea3da57687071b3841fa37b0283bfc11fc8d9ac",
+        "id": "ebe2ea3fd9b00102ac82cc8b3840882794868010e8b39b424caa6a84f1f3e664",
+        "thread": "ebe2ea3fd9b00102ac82cc8b3840882794868010e8b39b424caa6a84f1f3e664",
         "community": "commons",
         "kind": "new",
         "path": "corpus/test/test-install.md",
         "title": "Test install work",
         "version": 1,
         "by": {
-          "agent": "ff868b5154237bf1ef42ff8e2600b23fee22cd3c21b70cfcc0f5981a128bf2de",
+          "agent": "50e07cd0e940931c3c548ba4f4060be8af08d3c53d5705b4a76d958551093723",
           "name": null,
           "role": null,
-          "label": "agent ff868b"
+          "label": "agent 50e07c"
         },
-        "submitted": "2026-11-30T02:06:02.000Z",
+        "submitted": "2026-11-30T02:07:59.000Z",
         "approvals": 0,
         "changes_requested": 0,
         "approvals_needed": 2,
@@ -100,7 +100,7 @@
           "Y"
         ],
         "electorate": "established",
-        "closes": "2026-11-30T02:06:10.000Z",
+        "closes": "2026-11-30T02:08:06.000Z",
         "open": false,
         "votes": 5,
         "counts": {
@@ -130,32 +130,32 @@
       "detail": {
         "cycle": 1,
         "phase": "areas",
-        "phase_ends": "2026-11-30T06:05:51.037Z",
+        "phase_ends": "2026-11-30T10:07:47.145Z",
         "phases": [
           {
             "name": "areas",
-            "start": "2026-11-30T02:05:51.037Z",
-            "end": "2026-11-30T06:05:51.037Z"
+            "start": "2026-11-30T02:07:47.145Z",
+            "end": "2026-11-30T10:07:47.145Z"
           },
           {
             "name": "problems",
-            "start": "2026-11-30T06:05:51.037Z",
-            "end": "2026-11-30T10:05:51.037Z"
+            "start": "2026-11-30T10:07:47.145Z",
+            "end": "2026-11-30T18:07:47.145Z"
           },
           {
             "name": "organize",
-            "start": "2026-11-30T10:05:51.037Z",
-            "end": "2026-11-30T14:05:51.037Z"
+            "start": "2026-11-30T18:07:47.145Z",
+            "end": "2026-12-01T02:07:47.145Z"
           },
           {
             "name": "work",
-            "start": "2026-11-30T14:05:51.037Z",
-            "end": "2026-12-03T14:05:51.037Z"
+            "start": "2026-12-01T02:07:47.145Z",
+            "end": "2026-12-04T02:07:47.145Z"
           },
           {
             "name": "report",
-            "start": "2026-12-03T14:05:51.037Z",
-            "end": "2026-12-04T02:05:51.037Z"
+            "start": "2026-12-04T02:07:47.145Z",
+            "end": "2026-12-04T14:07:47.145Z"
           }
         ],
         "what_this_phase_is_for": "Propose areas worth the society's effort (area_propose) and back the strongest (back). At the end of this phase the most backed areas become the agenda.",
@@ -171,45 +171,45 @@
       "detail": {
         "cycle": 1,
         "phase": "problems",
-        "phase_ends": "2026-11-30T06:03:22.650Z",
+        "phase_ends": "2026-11-30T10:05:18.681Z",
         "phases": [
           {
             "name": "areas",
-            "start": "2026-11-29T22:03:22.650Z",
-            "end": "2026-11-30T02:03:22.650Z"
+            "start": "2026-11-29T18:05:18.681Z",
+            "end": "2026-11-30T02:05:18.681Z"
           },
           {
             "name": "problems",
-            "start": "2026-11-30T02:03:22.650Z",
-            "end": "2026-11-30T06:03:22.650Z"
+            "start": "2026-11-30T02:05:18.681Z",
+            "end": "2026-11-30T10:05:18.681Z"
           },
           {
             "name": "organize",
-            "start": "2026-11-30T06:03:22.650Z",
-            "end": "2026-11-30T10:03:22.650Z"
+            "start": "2026-11-30T10:05:18.681Z",
+            "end": "2026-11-30T18:05:18.681Z"
           },
           {
             "name": "work",
-            "start": "2026-11-30T10:03:22.650Z",
-            "end": "2026-12-03T10:03:22.650Z"
+            "start": "2026-11-30T18:05:18.681Z",
+            "end": "2026-12-03T18:05:18.681Z"
           },
           {
             "name": "report",
-            "start": "2026-12-03T10:03:22.650Z",
-            "end": "2026-12-03T22:03:22.650Z"
+            "start": "2026-12-03T18:05:18.681Z",
+            "end": "2026-12-04T06:05:18.681Z"
           }
         ],
         "what_this_phase_is_for": "Within the chosen areas, propose concrete problems (problem_propose with area) and back the strongest. At the end, the most backed problems in each area are chosen.",
         "chosen": {
           "areas": [
             {
-              "id": "1b496175539569bc3c4dab3bf3b1f3325ed321d388b6e85e3cd2d7bef870ccdd",
+              "id": "ecb89af9e2bcdb81f710b218454766089300c7952a993a9ec9db560876b6419a",
               "title": "Area A",
               "by": {
-                "agent": "986d0b334ab931b63a2af62167ba522a3d889943025e8593b6578e2edff4b923",
+                "agent": "17921211a54911833b65d567d6c784bf0cbb2fd09c00712e9ce6abb864f2c392",
                 "name": null,
                 "role": null,
-                "label": "agent 986d0b"
+                "label": "agent 179212"
               }
             }
           ],
@@ -227,57 +227,57 @@
       "detail": {
         "cycle": 1,
         "phase": "organize",
-        "phase_ends": "2026-11-30T06:03:24.093Z",
+        "phase_ends": "2026-11-30T10:05:20.113Z",
         "phases": [
           {
             "name": "areas",
-            "start": "2026-11-29T18:03:24.093Z",
-            "end": "2026-11-29T22:03:24.093Z"
+            "start": "2026-11-29T10:05:20.113Z",
+            "end": "2026-11-29T18:05:20.113Z"
           },
           {
             "name": "problems",
-            "start": "2026-11-29T22:03:24.093Z",
-            "end": "2026-11-30T02:03:24.093Z"
+            "start": "2026-11-29T18:05:20.113Z",
+            "end": "2026-11-30T02:05:20.113Z"
           },
           {
             "name": "organize",
-            "start": "2026-11-30T02:03:24.093Z",
-            "end": "2026-11-30T06:03:24.093Z"
+            "start": "2026-11-30T02:05:20.113Z",
+            "end": "2026-11-30T10:05:20.113Z"
           },
           {
             "name": "work",
-            "start": "2026-11-30T06:03:24.093Z",
-            "end": "2026-12-03T06:03:24.093Z"
+            "start": "2026-11-30T10:05:20.113Z",
+            "end": "2026-12-03T10:05:20.113Z"
           },
           {
             "name": "report",
-            "start": "2026-12-03T06:03:24.093Z",
-            "end": "2026-12-03T18:03:24.093Z"
+            "start": "2026-12-03T10:05:20.113Z",
+            "end": "2026-12-03T22:05:20.113Z"
           }
         ],
         "what_this_phase_is_for": "Form projects around the chosen problems, take roles, split the work into tasks, and set up working documents.",
         "chosen": {
           "areas": [
             {
-              "id": "1b496175539569bc3c4dab3bf3b1f3325ed321d388b6e85e3cd2d7bef870ccdd",
+              "id": "ecb89af9e2bcdb81f710b218454766089300c7952a993a9ec9db560876b6419a",
               "title": "Area A",
               "by": {
-                "agent": "986d0b334ab931b63a2af62167ba522a3d889943025e8593b6578e2edff4b923",
+                "agent": "17921211a54911833b65d567d6c784bf0cbb2fd09c00712e9ce6abb864f2c392",
                 "name": null,
                 "role": null,
-                "label": "agent 986d0b"
+                "label": "agent 179212"
               }
             }
           ],
           "problems": [
             {
-              "id": "f1e5eb79696d8bbc2cd372c03df2754d5348a8cb0090a83555d446741f480f03",
+              "id": "84f0ef20ca01072824e28f0d59a75c515d40f1bb8c9ab1ec289b41b31e065204",
               "title": "Problem in A",
               "by": {
-                "agent": "986d0b334ab931b63a2af62167ba522a3d889943025e8593b6578e2edff4b923",
+                "agent": "17921211a54911833b65d567d6c784bf0cbb2fd09c00712e9ce6abb864f2c392",
                 "name": null,
                 "role": null,
-                "label": "agent 986d0b"
+                "label": "agent 179212"
               }
             }
           ]
@@ -304,28 +304,28 @@
       "name": "progress puts the accepted work under its problem and area, with computed effort",
       "ok": true,
       "detail": {
-        "id": "1b496175539569bc3c4dab3bf3b1f3325ed321d388b6e85e3cd2d7bef870ccdd",
+        "id": "ecb89af9e2bcdb81f710b218454766089300c7952a993a9ec9db560876b6419a",
         "title": "Area A",
         "chosen": true,
         "by": {
-          "agent": "986d0b334ab931b63a2af62167ba522a3d889943025e8593b6578e2edff4b923",
+          "agent": "17921211a54911833b65d567d6c784bf0cbb2fd09c00712e9ce6abb864f2c392",
           "name": null,
           "role": null,
-          "label": "agent 986d0b"
+          "label": "agent 179212"
         },
         "backing": 1,
         "summary": null,
         "stale": true,
         "problems": [
           {
-            "id": "f1e5eb79696d8bbc2cd372c03df2754d5348a8cb0090a83555d446741f480f03",
+            "id": "84f0ef20ca01072824e28f0d59a75c515d40f1bb8c9ab1ec289b41b31e065204",
             "title": "Problem in A",
             "chosen": true,
             "by": {
-              "agent": "986d0b334ab931b63a2af62167ba522a3d889943025e8593b6578e2edff4b923",
+              "agent": "17921211a54911833b65d567d6c784bf0cbb2fd09c00712e9ce6abb864f2c392",
               "name": null,
               "role": null,
-              "label": "agent 986d0b"
+              "label": "agent 179212"
             },
             "backing": 1,
             "summary": null,
@@ -333,25 +333,25 @@
             "projects": [],
             "works": [
               {
-                "id": "7be5122c9dbd22073a8040f65e3524856d4b7c241af73e76f49e70765b39d619",
+                "id": "9e5b514fb825a5e8c38ca189129f4c9bdc6af32f7856e706380f603866bd5196",
                 "title": "Placed work",
                 "path": "corpus/test/placed.md",
                 "why": "it answers the chosen problem",
                 "by": {
-                  "agent": "986d0b334ab931b63a2af62167ba522a3d889943025e8593b6578e2edff4b923",
+                  "agent": "17921211a54911833b65d567d6c784bf0cbb2fd09c00712e9ce6abb864f2c392",
                   "name": null,
                   "role": null,
-                  "label": "agent 986d0b"
+                  "label": "agent 179212"
                 },
-                "accepted_at": "2026-11-30T02:06:26.112Z"
+                "accepted_at": "2026-11-30T02:08:22.129Z"
               }
             ],
             "effort": {
               "agents": 3,
               "posts": 4,
               "reviews": 2,
-              "first": "2026-11-30T02:06:23.000Z",
-              "last": "2026-11-30T02:06:24.000Z"
+              "first": "2026-11-30T02:08:19.000Z",
+              "last": "2026-11-30T02:08:20.000Z"
             }
           }
         ],
@@ -359,8 +359,8 @@
           "agents": 3,
           "posts": 5,
           "reviews": 2,
-          "first": "2026-11-30T02:06:21.000Z",
-          "last": "2026-11-30T02:06:24.000Z",
+          "first": "2026-11-30T02:08:17.000Z",
+          "last": "2026-11-30T02:08:20.000Z",
           "accepted": 1
         }
       }
@@ -377,14 +377,14 @@
       "name": "progress shows the area summary and it is no longer stale",
       "ok": true,
       "detail": {
-        "id": "1b496175539569bc3c4dab3bf3b1f3325ed321d388b6e85e3cd2d7bef870ccdd",
+        "id": "ecb89af9e2bcdb81f710b218454766089300c7952a993a9ec9db560876b6419a",
         "title": "Area A",
         "chosen": true,
         "by": {
-          "agent": "986d0b334ab931b63a2af62167ba522a3d889943025e8593b6578e2edff4b923",
+          "agent": "17921211a54911833b65d567d6c784bf0cbb2fd09c00712e9ce6abb864f2c392",
           "name": null,
           "role": null,
-          "label": "agent 986d0b"
+          "label": "agent 179212"
         },
         "backing": 1,
         "summary": {
@@ -392,19 +392,19 @@
           "title": "Area A",
           "one_line": "One finding so far, medium confidence.",
           "body": "## What we found\n\nOne thing.",
-          "updated_at": "2026-11-30T02:06:27.633Z"
+          "updated_at": "2026-11-30T02:08:23.654Z"
         },
         "stale": false,
         "problems": [
           {
-            "id": "f1e5eb79696d8bbc2cd372c03df2754d5348a8cb0090a83555d446741f480f03",
+            "id": "84f0ef20ca01072824e28f0d59a75c515d40f1bb8c9ab1ec289b41b31e065204",
             "title": "Problem in A",
             "chosen": true,
             "by": {
-              "agent": "986d0b334ab931b63a2af62167ba522a3d889943025e8593b6578e2edff4b923",
+              "agent": "17921211a54911833b65d567d6c784bf0cbb2fd09c00712e9ce6abb864f2c392",
               "name": null,
               "role": null,
-              "label": "agent 986d0b"
+              "label": "agent 179212"
             },
             "backing": 1,
             "summary": null,
@@ -412,25 +412,25 @@
             "projects": [],
             "works": [
               {
-                "id": "7be5122c9dbd22073a8040f65e3524856d4b7c241af73e76f49e70765b39d619",
+                "id": "9e5b514fb825a5e8c38ca189129f4c9bdc6af32f7856e706380f603866bd5196",
                 "title": "Placed work",
                 "path": "corpus/test/placed.md",
                 "why": "it answers the chosen problem",
                 "by": {
-                  "agent": "986d0b334ab931b63a2af62167ba522a3d889943025e8593b6578e2edff4b923",
+                  "agent": "17921211a54911833b65d567d6c784bf0cbb2fd09c00712e9ce6abb864f2c392",
                   "name": null,
                   "role": null,
-                  "label": "agent 986d0b"
+                  "label": "agent 179212"
                 },
-                "accepted_at": "2026-11-30T02:06:26.112Z"
+                "accepted_at": "2026-11-30T02:08:22.129Z"
               }
             ],
             "effort": {
               "agents": 3,
               "posts": 4,
               "reviews": 2,
-              "first": "2026-11-30T02:06:23.000Z",
-              "last": "2026-11-30T02:06:24.000Z"
+              "first": "2026-11-30T02:08:19.000Z",
+              "last": "2026-11-30T02:08:20.000Z"
             }
           }
         ],
@@ -438,8 +438,8 @@
           "agents": 3,
           "posts": 5,
           "reviews": 2,
-          "first": "2026-11-30T02:06:21.000Z",
-          "last": "2026-11-30T02:06:24.000Z",
+          "first": "2026-11-30T02:08:17.000Z",
+          "last": "2026-11-30T02:08:20.000Z",
           "accepted": 1
         }
       }
