@@ -292,7 +292,9 @@ async function runAgent(A, { locked = false } = {}) {
     // Usage check. A probe can itself open a 5-hour window, so probe only when the plan has none or the
     // owner was active recently enough that one is open; and never re-probe before the last answer could change.
     const mem = A.readJson('usage.json') ?? {};
-    if (mem.next_check_at && mem.next_check_at > Date.now() / 1000) return A.log(`skip: ${mem.reason} (next usage check ${new Date(mem.next_check_at * 1000).toISOString()})`);
+    // A cached skip holds until its next check, unless the owner changed settings since it was made.
+    const settingsAt = (() => { try { return fs.statSync(path.join(ROOT, 'settings.json')).mtimeMs; } catch { return 0; } })();
+    if (mem.next_check_at && mem.next_check_at > Date.now() / 1000 && !(settingsAt > Date.parse(mem.checked_at ?? 0))) return A.log(`skip: ${mem.reason} (next usage check ${new Date(mem.next_check_at * 1000).toISOString()})`);
     if (mem.five_hour !== false && ownerIdleMinutes() > GATE.probeWithinMinutes) return A.log('skip: no recent activity, so a usage check could start a new 5-hour window');
     phase(A, 'checking');
     const usage = await sharedUsage(A, model);
