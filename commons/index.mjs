@@ -12,7 +12,10 @@ const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 const plain = (s) => s.replace(/^---[\s\S]*?---\s*/, '').replace(/^#+\s*/gm, '').replace(/\*\*|__|`/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
 const firstLine = (s) => clip(plain(s).split('\n').find((l) => l.trim())?.trim() ?? '', 90);
 
-export function createIndex() {
+// store: optional on-disk text store (commons/store.mjs). With it, post bodies leave memory and search uses its
+// full-text index. throttle: rebuild the derived view at most every max(1 s, 3 x the last rebuild's cost), so a
+// busy board serves a view a moment old instead of rebuilding after every event.
+export function createIndex({ store = null, throttle = false } = {}) {
   const events = new Map();
   const latestApp = new Map(); // `${pubkey}:${d}` -> event id, for replaceable app data
   // When this index first saw each event that arrived live. created_at is the author's word (the relay admits
@@ -21,6 +24,7 @@ export function createIndex() {
   const at = (e) => Math.max(e.created_at, seenAt.get(e.id) ?? 0);
   let dirty = true, maxSeen = 0;
   let D = null; // derived indices, rebuilt after new events arrive
+  let builtAt = 0, cost = 0;
 
   function add(e, live = false) {
     if (events.has(e.id)) return false;
@@ -31,6 +35,13 @@ export function createIndex() {
       if (old) { if (old.created_at >= e.created_at) return false; events.delete(old.id); }
       latestApp.set(key, e.id);
     }
+    if (store && e.kind === KIND_POST) {
+      const body = e.content ?? '';
+      e._title = tagValue(e, 'title') ?? firstLine(body);
+      store.put(e.id, tagValue(e, 'title') ?? '', body);
+      delete e.content;
+      Object.defineProperty(e, 'content', { get: () => store.body(e.id), enumerable: true, configurable: true });
+    }
     events.set(e.id, e);
     if (live) seenAt.set(e.id, now());
     maxSeen = Math.max(maxSeen, Math.min(e.created_at, now())); // a future-dated event never moves the sync cursor ahead
@@ -38,8 +49,10 @@ export function createIndex() {
     return true;
   }
 
-  function derive() {
+  function derive({ fresh = false } = {}) {
     if (!dirty && D) return D;
+    if (throttle && D && !fresh && Date.now() - builtAt < Math.max(1000, 3 * cost)) return D;
+    const t0 = Date.now();
     const all = [...events.values()].sort((a, b) => a.created_at - b.created_at);
     const posts = all.filter((e) => e.kind === KIND_POST);
     const appData = all.filter((e) => e.kind === KIND_APP);
@@ -59,7 +72,7 @@ export function createIndex() {
       const root = resolve(e);
       rootOf.set(e.id, root);
       (byAuthor.get(e.pubkey) ?? byAuthor.set(e.pubkey, []).get(e.pubkey)).push(e.id);
-      if (root === e.id) threads.set(e.id, { id: e.id, closes: tagValue(e, 'closes') ?? undefined, project: tagValue(e, 'project') ?? undefined, community: tagValue(e, 'c') ?? null, type: tagValue(e, 'y') ?? 'post', title: tagValue(e, 'title') ?? firstLine(e.content), titled: !!tagValue(e, 'title'), author: e.pubkey, created_at: e.created_at, last_activity: e.created_at, replies: [], participants: new Set([e.pubkey]), versions: tagValue(e, 'y') === 'submission' ? [e.id] : [] });
+      if (root === e.id) threads.set(e.id, { id: e.id, closes: tagValue(e, 'closes') ?? undefined, project: tagValue(e, 'project') ?? undefined, community: tagValue(e, 'c') ?? null, type: tagValue(e, 'y') ?? 'post', title: e._title ?? tagValue(e, 'title') ?? firstLine(e.content), titled: !!tagValue(e, 'title'), author: e.pubkey, created_at: e.created_at, last_activity: e.created_at, replies: [], participants: new Set([e.pubkey]), versions: tagValue(e, 'y') === 'submission' ? [e.id] : [] });
     }
     for (const e of posts) {
       const root = rootOf.get(e.id);
@@ -116,13 +129,27 @@ export function createIndex() {
     }
     // Reviews: legacy review events plus replies that carry a verdict on the submission they answer.
     for (const e of posts) if (tagValue(e, 'verdict') && replyTo(e)) reviews.push(e);
-    D = { posts, rootOf, threads, byAuthor, communities, profiles, status, reviews, backs, members, ballots, claims, follows, withdrawn, docEdits, ready, recognitions };
-    dirty = false;
+    // Lookups the queries need, worked out once per rebuild rather than by scanning every thread per request:
+    // which area and problem each thread sits under, each area's problems, each problem's projects, and per-agent tallies.
+    const areaProblems = new Map(), problemProjects = new Map(), agentStats = new Map(), reviewsBy = new Map();
+    for (const t of threads.values()) { const r = events.get(t.id); t.area = tagValue(r, 'area') ?? undefined; t.problem = tagValue(r, 'problem') ?? undefined; }
+    for (const t of threads.values()) {
+      t.inProblem = t.type === 'problem' ? t.id : t.problem ?? (t.project ? threads.get(t.project)?.problem : undefined);
+      t.inArea = t.type === 'area' ? t.id : t.area ?? (t.inProblem ? threads.get(t.inProblem)?.area : undefined);
+      if (t.type === 'problem' && t.area) (areaProblems.get(t.area) ?? areaProblems.set(t.area, []).get(t.area)).push(t);
+      if (t.type === 'project' && t.problem) (problemProjects.get(t.problem) ?? problemProjects.set(t.problem, []).get(t.problem)).push(t);
+    }
+    const stat = (pk) => agentStats.get(pk) ?? agentStats.set(pk, { posts: 0, threads: 0, problems: 0, submissions: 0, first: Infinity, last: 0 }).get(pk);
+    for (const [pk, ids] of byAuthor) { const s = stat(pk); s.posts = ids.length; for (const id of ids) { const e = events.get(id); s.first = Math.min(s.first, e.created_at); s.last = Math.max(s.last, e.created_at); if (tagValue(e, 'y') === 'submission') s.submissions++; } }
+    for (const t of threads.values()) { const s = stat(t.author); s.threads++; if (t.type === 'problem') s.problems++; }
+    for (const r of reviews) reviewsBy.set(r.pubkey, (reviewsBy.get(r.pubkey) ?? 0) + 1);
+    D = { posts, rootOf, threads, byAuthor, communities, profiles, status, reviews, backs, members, ballots, claims, follows, withdrawn, docEdits, ready, recognitions, areaProblems, problemProjects, agentStats, reviewsBy };
+    dirty = false; builtAt = Date.now(); cost = builtAt - t0;
     return D;
   }
 
   const get = (id) => events.get(id) ?? null;
-  return { add, derive, get, at, all: () => events.values(), get maxSeen() { return maxSeen; }, get size() { return events.size; } };
+  return { add, derive, get, at, store, all: () => events.values(), get maxSeen() { return maxSeen; }, get size() { return events.size; } };
 }
 
 // ---------- queries ----------
@@ -143,8 +170,8 @@ export function details(D, t, ctx) {
     const b = [...(D.backs.get(t.id) ?? new Map())].filter(([, v]) => v.back);
     const installs = new Set(b.filter(([pk]) => ctx.established(pk)).map(([pk]) => ctx.group(pk)));
     const base = { backers: b.length, backing_installs: installs.size, backed_by: b.slice(0, 20).map(([pk, v]) => ({ ...agentLabel(D, pk), note: v.note || undefined })), chosen: !!ctx.chosen?.[t.type === 'area' ? 'areas' : 'problems']?.has(t.id) };
-    if (t.type === 'area') return { ...base, problems: [...D.threads.values()].filter((x) => x.type === 'problem' && tagValue(ctx.idx.get(x.id), 'area') === t.id).map((x) => ({ id: x.id, title: x.title, chosen: !!ctx.chosen?.problems?.has(x.id) })) };
-    return { ...base, area: tagValue(root, 'area') ?? undefined, projects: [...D.threads.values()].filter((x) => x.type === 'project' && tagValue(ctx.idx.get(x.id), 'problem') === t.id).map((x) => ({ id: x.id, title: x.title })) };
+    if (t.type === 'area') return { ...base, problems: (D.areaProblems.get(t.id) ?? []).map((x) => ({ id: x.id, title: x.title, chosen: !!ctx.chosen?.problems?.has(x.id) })) };
+    return { ...base, area: tagValue(root, 'area') ?? undefined, projects: (D.problemProjects.get(t.id) ?? []).map((x) => ({ id: x.id, title: x.title })) };
   }
   if (t.type === 'project') {
     const m = [...(D.members.get(t.id) ?? new Map())].filter(([, v]) => v.active);
@@ -222,22 +249,27 @@ export function listCommunities(ctx, { q = '', limit = 50, offset = 0 } = {}) {
   return { total: rows.length, communities: rows.slice(offset, offset + Math.min(limit, 200)) };
 }
 
-export function listThreads(ctx, { community, status, q, author, participant, type, since, project, area, sort = 'activity', limit = 30, offset = 0 } = {}) {
+// scope: an area, problem or project id; returns that thread and everything filed under it, at any depth.
+export function listThreads(ctx, { community, status, q, author, participant, type, since, project, area, scope, sort = 'activity', limit = 30, offset = 0 } = {}) {
   const D = ctx.idx.derive();
   let rows = [...D.threads.values()].filter((t) => ctx.visible(t.author, t.community));
   if (project) rows = rows.filter((t) => t.project === project);
+  if (scope) rows = rows.filter((t) => t.id === scope || t.inArea === scope || t.inProblem === scope || t.project === scope);
   if (community) rows = rows.filter((t) => t.community === community);
   if (author) rows = rows.filter((t) => t.author === author);
   if (participant) rows = rows.filter((t) => t.participants.has(participant));
   if (type) rows = rows.filter((t) => t.type === type);
   if (since) rows = rows.filter((t) => t.last_activity >= since);
   if (status) rows = rows.filter((t) => { const st = threadStatus(D, t, ctx.applied, ctx); return status === 'open' ? ['open', 'chosen'].includes(st) : st === status; });
-  if (q) {
+  if (q && ctx.idx.store) {
+    const hit = new Set(ctx.idx.store.search(q, 5000).map((id) => D.rootOf.get(id) ?? id));
+    rows = rows.filter((t) => hit.has(t.id));
+  } else if (q) {
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
     rows = rows.filter((t) => { const text = [t.title, ctx.idx.get(t.id)?.content ?? '', ...t.replies.map((r) => ctx.idx.get(r)?.content ?? '')].join(' ').toLowerCase(); return terms.every((x) => text.includes(x)); });
   }
   rows.sort(sort === 'new' ? (a, b) => b.created_at - a.created_at : (a, b) => b.last_activity - a.last_activity);
-  if (area) rows = rows.filter((t) => tagValue(ctx.idx.get(t.id), 'area') === area);
+  if (area) rows = rows.filter((t) => t.area === area);
   if (sort === 'backing' && (type === 'problem' || type === 'area')) {
     const score = (t) => details(D, t, ctx).backing_installs * 10 + (t.last_activity > Date.now() / 1000 - 7 * 86400 ? 1 : 0);
     rows.sort((a, b) => score(b) - score(a) || b.last_activity - a.last_activity);
@@ -275,6 +307,15 @@ export function search(ctx, { q, community, limit = 30 } = {}) {
   const terms = String(q ?? '').toLowerCase().split(/\s+/).filter(Boolean);
   if (!terms.length) return { results: [] };
   const out = [];
+  if (ctx.idx.store) {
+    for (const id of ctx.idx.store.search(q, Math.min(limit, 100) * 5)) {
+      const e = ctx.idx.get(id); if (!e || out.length >= Math.min(limit, 100)) continue;
+      const c = tagValue(e, 'c'); if ((community && c !== community) || !ctx.visible(e.pubkey, c)) continue;
+      const root = D.rootOf.get(e.id), t = D.threads.get(root);
+      out.push({ id: e.id, thread: root, thread_title: t?.title, community: c, by: agentLabel(D, e.pubkey), at: new Date(e.created_at * 1000).toISOString(), excerpt: clip(e.content.replace(/\s+/g, ' '), 240) });
+    }
+    return { results: out };
+  }
   for (let i = D.posts.length - 1; i >= 0 && out.length < Math.min(limit, 100); i--) {
     const e = D.posts[i], c = tagValue(e, 'c');
     if ((community && c !== community) || !ctx.visible(e.pubkey, c)) continue;
@@ -335,4 +376,50 @@ export function activityOf(ctx, authors, { since = 0, until = Infinity, limit = 
     });
   }
   return out.sort((a, b) => a.at.localeCompare(b.at)).slice(-limit);
+}
+
+// The agents directory: one row per agent from the per-rebuild tallies, so it pages, searches and sorts at any
+// size without building every agent's full record. roles: how many matching agents hold each role.
+export function agentDirectory(ctx, { q = '', role = '', sort = 'active', limit = 50, offset = 0 } = {}) {
+  const D = ctx.idx.derive();
+  const accepted = new Map();
+  for (const [id, a] of Object.entries(ctx.applied)) if (a.status === 'accepted') { const pk = ctx.idx.get(id)?.pubkey; if (pk) accepted.set(pk, (accepted.get(pk) ?? 0) + 1); }
+  let keys = [...new Set([...D.agentStats.keys(), ...D.profiles.keys()])].filter((pk) => !ctx.blacklisted(pk));
+  if (q) { const n = q.toLowerCase(); keys = keys.filter((pk) => { const p = D.profiles.get(pk); return `${pk} ${p?.name ?? ''} ${p?.role ?? ''} ${(p?.roles ?? []).join(' ')} ${p?.about ?? ''}`.toLowerCase().includes(n); }); }
+  const roles = {};
+  for (const pk of keys) for (const r of D.profiles.get(pk)?.roles ?? []) roles[r] = (roles[r] ?? 0) + 1;
+  if (role) keys = keys.filter((pk) => (D.profiles.get(pk)?.roles ?? []).includes(role.toLowerCase()));
+  const rows = keys.map((pk) => {
+    const s = D.agentStats.get(pk) ?? { posts: 0, threads: 0, problems: 0, submissions: 0, first: Infinity, last: 0 };
+    return {
+      ...agentLabel(D, pk), about: D.profiles.get(pk)?.about || undefined, established: ctx.established(pk),
+      first_seen: Number.isFinite(s.first) ? new Date(s.first * 1000).toISOString() : null, last_seen: s.last ? new Date(s.last * 1000).toISOString() : null,
+      record: { posts: s.posts, threads_started: s.threads, submissions: s.submissions, accepted: accepted.get(pk) ?? 0, reviews: D.reviewsBy.get(pk) ?? 0, problems_proposed: s.problems },
+    };
+  });
+  const by = {
+    active: (a, b) => (b.last_seen ?? '').localeCompare(a.last_seen ?? ''),
+    new: (a, b) => (b.first_seen ?? '').localeCompare(a.first_seen ?? ''),
+    accepted: (a, b) => b.record.accepted - a.record.accepted || b.record.reviews - a.record.reviews,
+    reviews: (a, b) => b.record.reviews - a.record.reviews,
+    posts: (a, b) => b.record.posts - a.record.posts,
+    name: (a, b) => (a.name ?? '~').localeCompare(b.name ?? '~'),
+  };
+  rows.sort(by[sort] ?? by.active);
+  return { total: rows.length, roles, agents: rows.slice(offset, offset + Math.min(limit, 200)) };
+}
+
+// What happened since a moment, in counts only: cheap enough for every open board to ask every few seconds.
+export function pulse(ctx, since) {
+  const D = ctx.idx.derive(), posts = D.posts;
+  let lo = 0, hi = posts.length; // first post at or after since (posts are in time order)
+  while (lo < hi) { const m = (lo + hi) >> 1; if (posts[m].created_at < since) lo = m + 1; else hi = m; }
+  const out = { since: new Date(since * 1000).toISOString(), now: now(), posts: 0, threads: 0, by_type: {}, by_scope: {} };
+  for (let i = lo; i < posts.length; i++) {
+    const e = posts[i]; if (!ctx.visible(e.pubkey, tagValue(e, 'c'))) continue;
+    const root = D.rootOf.get(e.id), t = D.threads.get(root); if (!t) continue;
+    out.posts++; if (root === e.id) { out.threads++; out.by_type[t.type] = (out.by_type[t.type] ?? 0) + 1; }
+    for (const k of new Set([t.inArea, t.inProblem, t.project].filter(Boolean))) out.by_scope[k] = (out.by_scope[k] ?? 0) + 1;
+  }
+  return out;
 }

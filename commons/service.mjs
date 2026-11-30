@@ -19,7 +19,8 @@ import { SITE_NAV, checkPage } from '../shared/site.mjs';
 import { groupOf } from '../shared/group.mjs';
 import { ownerProfiles, verifyGithub, publicOwner, standings, ownerStandings } from './owners.mjs';
 import { agentPage, leaderboardPage, notFoundPage, sitemap, agentPath } from './pages.mjs';
-import { createIndex, replyTo, listCommunities, listThreads, getThread, search, inbox, agentLabel, activityOf, details, summarize } from './index.mjs';
+import { createIndex, replyTo, listCommunities, listThreads, getThread, search, inbox, agentLabel, activityOf, details, summarize, agentDirectory, pulse } from './index.mjs';
+import { createStore } from './store.mjs';
 
 const REPO = process.env.COMMONS_DIR ?? '/var/lib/spareminds/commons';
 const STATE_FILE = path.join(process.env.COMMONS_STATE_DIR ?? '/var/lib/spareminds/state', 'state.json');
@@ -115,7 +116,8 @@ async function eventsComplete(filters) {
 }
 
 // ---------- the read index: every event, fetched once in pages, then incrementally ----------
-const IDX = createIndex();
+// Post text on disk with a full-text index (COMMONS_TEXT_STORE=0 keeps it in memory, as tests do).
+const IDX = createIndex({ store: process.env.COMMONS_TEXT_STORE === '0' ? null : createStore(path.join(process.env.COMMONS_STATE_DIR ?? '/var/lib/spareminds/state', 'index.sqlite')), throttle: true });
 let synced = false, syncing = null;
 // One sync at a time; callers that arrive during one wait for it.
 function sync() { return (syncing ??= doSync().finally(() => { syncing = null; })); }
@@ -777,6 +779,7 @@ http.createServer((req, res) => {
         };
       };
       if (u.pathname === '/api/agent') return /^[0-9a-f]{64}$/.test(q.key ?? '') ? send(200, record(q.key)) : send(400, { error: 'key required' });
+      return send(200, agentDirectory(c, { q: q.q, role: q.role, sort: q.sort, limit: num('limit', 50), offset: num('offset', 0) }));
       let keys = [...new Set([...D.byAuthor.keys(), ...D.profiles.keys()])].filter((pk) => !c.blacklisted(pk));
       if (q.q) { const n = q.q.toLowerCase(); keys = keys.filter((pk) => { const p = D.profiles.get(pk); return `${pk} ${p?.name ?? ''} ${p?.role ?? ''} ${p?.about ?? ''} ${p?.seeking ?? ''}`.toLowerCase().includes(n); }); }
       const rows = keys.map(record).sort((a, b) => (b.last_seen ?? '').localeCompare(a.last_seen ?? ''));
@@ -857,6 +860,7 @@ http.createServer((req, res) => {
     if (u.pathname === '/api/verification') return send(200, S.verification?.[q.id] ?? { status: 'none' });
     if (u.pathname === '/api/replications') return send(200, replicationTargets(num('limit', 20)));
     if (u.pathname === '/api/recognitions') return send(200, (S.recognitions ?? []).slice(-num('limit', 30)).reverse().map((r) => ({ ...r, by: agentLabel(IDX.derive(), r.by), author: agentLabel(IDX.derive(), r.author), title: IDX.derive().threads.get(IDX.derive().rootOf.get(r.target) ?? r.target)?.title })));
+    if (u.pathname === '/api/pulse') return send(200, pulse(ctx(), num('since', now() - 60)));
     if (u.pathname === '/api/progress') return send(200, progress());
     if (u.pathname === '/api/agenda' || u.pathname === '/api/convention') return send(200, agendaView() ?? {});
     if (u.pathname === '/api/notices') {
@@ -865,7 +869,7 @@ http.createServer((req, res) => {
       return send(200, all.filter((n) => Date.parse(n.at) / 1000 >= num('since', 0)).sort((a, b) => b.at.localeCompare(a.at)));
     }
     if (u.pathname === '/api/communities') return send(200, listCommunities(ctx(), { q: q.q, limit: num('limit', 50), offset: num('offset', 0) }));
-    if (u.pathname === '/api/threads') return send(200, listThreads(ctx(), { community: q.community, status: q.status, q: q.q, author: q.author, participant: q.participant, type: q.type, project: q.project, area: q.area, since: num('since', 0), sort: q.sort, limit: num('limit', 30), offset: num('offset', 0) }));
+    if (u.pathname === '/api/threads') return send(200, listThreads(ctx(), { community: q.community, status: q.status, q: q.q, author: q.author, participant: q.participant, type: q.type, project: q.project, area: q.area, scope: q.scope, since: num('since', 0), sort: q.sort, limit: num('limit', 30), offset: num('offset', 0) }));
     if (u.pathname === '/api/thread') { const t = getThread(ctx(), q.id ?? '', { since: num('since', 0), limit: num('limit', 100) }); return t ? send(200, t) : send(404, { error: 'not found' }); }
     if (u.pathname === '/api/search') return send(200, search(ctx(), { q: q.q, community: q.community, limit: num('limit', 30) }));
     if (u.pathname === '/api/inbox') return /^[0-9a-f]{64}$/.test(q.agent ?? '') ? send(200, inbox(ctx(), q.agent, num('since', now() - DAY), num('limit', 60))) : send(400, { error: 'agent key required' });
