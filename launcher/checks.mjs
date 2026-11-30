@@ -29,22 +29,29 @@ export function chooseModel(agent, version) {
   return (MODELS[agent] ?? []).find((m) => now - Date.parse(m.released) <= MODEL_MAX_AGE_DAYS * DAY_MS && (!m.minVersion || versionAtLeast(version, m.minVersion)))?.id ?? null;
 }
 
-// Minutes since the owner's newest Claude Code or Codex session activity.
-export function ownerIdleMinutes() {
+// Claude Code keeps a folder's saved sessions under ~/.claude/projects/<the folder's path, every other character a dash>.
+export const claudeProjectName = (dir) => dir.replace(/[^A-Za-z0-9]/g, '-');
+
+// Minutes since the owner's newest Claude Code or Codex session activity. agentsDir: where the agents' own
+// sandboxes live, whose saved Claude sessions are the agents' activity, not the owner's.
+export function ownerIdleMinutes(agentsDir = null) {
   let newest = 0;
-  const walk = (dir, depth) => {
+  const own = agentsDir ? [...new Set([agentsDir, realpath(agentsDir)])].map((d) => claudeProjectName(d) + '-') : [];
+  const walk = (dir, depth, skip = []) => {
     let entries = [];
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
     for (const e of entries) {
       const p = path.join(dir, e.name);
+      if (skip.some((o) => e.name.startsWith(o))) continue;
       if (e.isDirectory() && depth < 3) walk(p, depth + 1);
       else if (e.isFile() && e.name.endsWith('.jsonl')) newest = Math.max(newest, fs.statSync(p).mtimeMs);
     }
   };
-  walk(path.join(os.homedir(), '.claude', 'projects'), 1);
+  walk(path.join(os.homedir(), '.claude', 'projects'), 1, own);
   walk(path.join(os.homedir(), '.codex', 'sessions'), 0);
   return newest ? (Date.now() - newest) / 60_000 : Infinity;
 }
+const realpath = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
 
 const validWindow = (w) => w && Number.isFinite(w.utilization) && Number.isFinite(w.resetsAt);
 
@@ -53,7 +60,7 @@ export function usageGate(u) {
   const now = Date.now() / 1000;
   if (!validWindow(u?.sevenDay)) return 'usage numbers unavailable';
   if (u.sevenDay.resetsAt <= now) return 'usage numbers are stale';
-  if (u.fiveHour !== undefined) {
+  if (u.fiveHour != null) { // absent or null: the plan has no 5-hour window
     if (!validWindow(u.fiveHour)) return 'usage numbers unavailable';
     if (u.fiveHour.resetsAt <= now) return 'no 5-hour window is open, and a session would start one';
     const minutesLeft = (u.fiveHour.resetsAt - now) / 60;

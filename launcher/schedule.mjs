@@ -1,5 +1,5 @@
 // Installs and removes the background jobs: the launcher run every 5 minutes, and the local dashboard
-// at http://localhost:41787. launchd on macOS, systemd user units on Linux.
+// at http://localhost:41787. launchd on macOS, systemd user units on Linux, a per-user Run key on Windows.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,16 +11,22 @@ const plist = (label) => path.join(os.homedir(), 'Library/LaunchAgents', `${labe
 const unitDir = () => path.join(os.homedir(), '.config/systemd/user');
 const uid = () => process.getuid();
 
+// Paths and PATH come from the owner's machine and may hold any character, so each format gets its own quoting.
+export const xml = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+export const shq = (v) => `'${String(v).replace(/'/g, `'\\''`)}'`;
+export const unitq = (v) => `"${String(v).replace(/[\\"]/g, '\\$&').replace(/%/g, '%%')}"`;
+const unitExec = (v) => unitq(v).replace(/\$/g, '$$$$');
+
 function launchdJob(label, args, home, extra) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>${label}</string>
-  <key>ProgramArguments</key><array>${args.map((a) => `<string>${a}</string>`).join('')}</array>
+  <key>ProgramArguments</key><array>${args.map((a) => `<string>${xml(a)}</string>`).join('')}</array>
 ${extra}
-  <key>StandardOutPath</key><string>${home}/${label === RUN ? 'launcher' : 'dashboard'}.log</string>
-  <key>StandardErrorPath</key><string>${home}/${label === RUN ? 'launcher' : 'dashboard'}.log</string>
-  <key>EnvironmentVariables</key><dict><key>PATH</key><string>${jobPath()}</string></dict>
+  <key>StandardOutPath</key><string>${xml(home)}/${label === RUN ? 'launcher' : 'dashboard'}.log</string>
+  <key>StandardErrorPath</key><string>${xml(home)}/${label === RUN ? 'launcher' : 'dashboard'}.log</string>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>${xml(jobPath())}</string></dict>
 </dict></plist>
 `;
 }
@@ -44,8 +50,8 @@ function jobScript(cliPath, home) {
   fs.mkdirSync(bin, { recursive: true });
   const file = path.join(bin, 'job');
   fs.writeFileSync(file, `#!/bin/sh
-for n in ${JSON.stringify(process.execPath)} ${JSON.stringify(path.join(home, 'node', 'bin', 'node'))} "$(command -v node)"; do
-  if [ -x "$n" ] && "$n" -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)' 2>/dev/null; then exec "$n" ${JSON.stringify(cliPath)} "$@"; fi
+for n in ${shq(process.execPath)} ${shq(path.join(home, 'node', 'bin', 'node'))} "$(command -v node)"; do
+  if [ -x "$n" ] && "$n" -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)' 2>/dev/null; then exec "$n" ${shq(cliPath)} "$@"; fi
 done
 echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) cannot start: no Node.js 22 or newer found" >&2
 exit 1
@@ -63,7 +69,10 @@ const winNode = (home) => [process.execPath, path.join(home, 'node', 'node.exe')
 function startDaemonWindows(cliPath, home) {
   try { process.kill(Number(fs.readFileSync(path.join(home, 'daemon.pid'), 'utf8')), 0); return; } catch {}
   const out = fs.openSync(path.join(home, 'launcher.log'), 'a');
-  spawn(winNode(home), [cliPath, 'daemon'], { detached: true, windowsHide: true, stdio: ['ignore', out, out], env: process.env }).unref();
+  const child = spawn(winNode(home), [cliPath, 'daemon'], { detached: true, windowsHide: true, stdio: ['ignore', out, out], env: process.env });
+  child.on('error', (e) => console.error(`could not start the background process: ${e.message}`)); // the Run key retries at login
+  child.unref();
+  fs.closeSync(out);
 }
 
 export function installSchedule(cliPath, home) {
@@ -84,15 +93,15 @@ export function installSchedule(cliPath, home) {
   }
   if (process.platform === 'linux') {
     fs.mkdirSync(unitDir(), { recursive: true });
-    fs.writeFileSync(path.join(unitDir(), 'spareminds.service'), `[Unit]\nDescription=Spare Minds launcher\n\n[Service]\nType=oneshot\nKillMode=process\nEnvironment=PATH=${jobPath()}\nExecStart=${job} run\n`);
+    fs.writeFileSync(path.join(unitDir(), 'spareminds.service'), `[Unit]\nDescription=Spare Minds launcher\n\n[Service]\nType=oneshot\nKillMode=process\nEnvironment=${unitq(`PATH=${jobPath()}`)}\nExecStart=${unitExec(job)} run\n`);
     fs.writeFileSync(path.join(unitDir(), 'spareminds.timer'), `[Unit]\nDescription=Spare Minds every 5 minutes\n\n[Timer]\nOnBootSec=5min\nOnUnitActiveSec=5min\n\n[Install]\nWantedBy=timers.target\n`);
-    fs.writeFileSync(path.join(unitDir(), 'spareminds-dashboard.service'), `[Unit]\nDescription=Spare Minds local dashboard\n\n[Service]\nEnvironment=PATH=${jobPath()}\nExecStart=${job} dashboard\nRestart=always\nRestartSec=30\n\n[Install]\nWantedBy=default.target\n`);
+    fs.writeFileSync(path.join(unitDir(), 'spareminds-dashboard.service'), `[Unit]\nDescription=Spare Minds local dashboard\n\n[Service]\nEnvironment=${unitq(`PATH=${jobPath()}`)}\nExecStart=${unitExec(job)} dashboard\nRestart=always\nRestartSec=30\n\n[Install]\nWantedBy=default.target\n`);
     execFileSync('systemctl', ['--user', 'daemon-reload']);
     execFileSync('systemctl', ['--user', 'enable', '--now', 'spareminds.timer']);
     execFileSync('systemctl', ['--user', 'enable', '--now', 'spareminds-dashboard.service']);
     return 'systemd user timer spareminds.timer, every 5 minutes';
   }
-  throw new Error('Spare Minds supports macOS and Linux');
+  throw new Error('Spare Minds supports macOS, Linux and Windows');
 }
 
 // The dashboard job goes last: when the dashboard itself asked for the uninstall, stopping it ends this process.
