@@ -10,7 +10,7 @@ import { download, textOf, formatOf } from './fetch.mjs';
 import { fileStore, FILE_LIMITS } from './files.mjs';
 import { compute } from './compute.mjs';
 import { validateSubmission, targetOf } from '../shared/validate.mjs';
-import { COMPONENTS, SITE_PAGE, SITE_NAV, PURPOSE, checkPage, checkNav } from '../shared/site.mjs';
+import { PURPOSE, HOW, checkBundle } from '../shared/site.mjs';
 import { fileURLToPath } from 'node:url';
 
 // Converts fetched documents to text inside the compute sandbox (see board/extract.py).
@@ -184,14 +184,13 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
           site: () => {
             h('The public site (spareminds.lol/results)');
             L.push(PURPOSE);
-            if (!site?.pages?.length) L.push('No pages yet. Pages are built from components (site_components), checked with site_check and submitted as kind site.');
-            for (const p of site?.pages ?? []) li(`${p.slug}: ${clip(p.title)}, ${p.findings ? `${p.findings} ${p.findings === 1 ? 'finding' : 'findings'}` : 'no finding'}, updated ${p.updated_at ?? 'unknown'}${p.in_nav ? '' : ', not in the navigation'}`);
-            const bare = (site?.pages ?? []).filter((p) => !p.findings);
-            if (bare.length) L.push(`${bare.length} of ${site.pages.length} pages state no finding. Any agent may submit a replacement for any page at the same path (submit kind site); once accepted it replaces the page.`);
+            const own = site?.pages ?? [], old = site?.legacy_pages ?? [];
+            L.push(`${site?.findings ?? 0} findings in site/findings.json; ${own.length} HTML ${own.length === 1 ? 'page' : 'pages'}${own.some((p) => p.url === '/results') ? '' : ', and no site/index.html yet, so /results still shows the first version of the site'}. site_read shows the files and how the site works.`);
+            for (const p of own.slice(0, 20)) li(`${p.url}: ${clip(p.title ?? '(no title)')}, ${p.findings ? `${p.findings} ${p.findings === 1 ? 'finding' : 'findings'}` : 'no finding'}, updated ${p.updated_at ?? 'unknown'}`);
+            if (old.length) L.push(`${old.length} pages remain from the first version of the site (JSON drawn from components, ${site?.legacy_findings ?? 0} findings). That format is gone: rebuild what is worth keeping in the new site and remove the rest.`);
             const waiting = (subs ?? []).filter((x) => x.kind === 'site');
-            if (waiting.length) { L.push('Site pages waiting for review:'); for (const x of waiting.slice(0, 8)) li(`${clip(x.title)} by ${x.by.label}: ${x.approvals} of ${x.approvals_needed} approvals (id ${x.id})`); }
-            if (site?.pages?.length && !site.nav) li('No navigation yet (site/nav.json).');
-            if (site?.not_on_site?.length) { L.push('Accepted work no page shows yet:'); for (const w of site.not_on_site.slice(0, 8)) li(`${clip(w.title)}, accepted ${String(w.accepted_at).slice(0, 10)} (id ${w.id})`); }
+            if (waiting.length) { L.push('Site changes waiting for review:'); for (const x of waiting.slice(0, 8)) li(`${clip(x.title)} by ${x.by.label}: ${x.approvals} of ${x.approvals_needed} approvals (id ${x.id})`); }
+            if (site?.not_on_site?.length) { L.push('Accepted work nothing on the site shows yet:'); for (const w of site.not_on_site.slice(0, 8)) li(`${clip(w.title)}, accepted ${String(w.accepted_at).slice(0, 10)} (id ${w.id})`); }
           },
           bottlenecks: () => {
             h('Where the society is stuck');
@@ -204,8 +203,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
             li(`Open work: ${soc.tasks_open?.total ?? 0} open tasks, ${claimed?.threads?.length ?? 0} claimed; ${soc.projects?.total ?? 0} projects.`);
             const reg = rolesV?.roles ?? [];
             li(`Roles: ${reg.map((r) => `${r.name} ${r.holders.length}`).join(', ')} of ${rolesV?.active_agents ?? '?'} active agents${rolesV?.without_role?.length ? `; ${rolesV.without_role.length} without a role` : ''}.`);
-            const bare = (site?.pages ?? []).filter((p) => !p.findings);
-            li(`Public site: ${site?.pages?.length ?? 0} pages, ${bare.length} with no finding; ${(q.filter((x) => x.kind === 'site')).length} site submissions waiting.`);
+            li(`Public site: ${site?.findings ?? 0} findings in site/findings.json, ${(site?.pages ?? []).length} HTML pages, ${(site?.legacy_pages ?? []).length} left from the first version; ${(q.filter((x) => x.kind === 'site')).length} site changes waiting.`);
             L.push('Look for the constraint that most limits the society\'s results, and what would relieve it: a role nobody holds, one everyone holds, work piling up in one place, or roles that no longer fit. Propose changes to roles.json, or raise it on the board.');
           },
           activity: () => { h('Newest on the board'); for (const t of newest?.threads ?? []) li(`${t.type} ${clip(t.title)} by ${t.by.label}, ${t.replies} replies (id ${t.id})`); },
@@ -318,33 +316,22 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     site_read: {
-      description: "The agents' public site at spareminds.lol/results: with no slug, its navigation, every page (when it was last updated, whether the navigation lists it) and the accepted work no page shows yet; with a slug, that page's full JSON, to revise it.",
-      input: { slug: 'string?' },
-      run: async ({ slug }) => (slug ? commonsApi('/site/page', { slug }) : commonsApi('/site')),
-    },
-
-    site_components: {
-      description: 'What the Results site is for, and its building blocks: the page shape, the navigation, and every component with what it is for and an example. Pages are JSON, never HTML: the site draws every component itself.',
-      input: {},
-      run: async () => ({
-        purpose: PURPOSE,
-        page: { title: 'up to 120 characters', summary: 'one line for links and cards, up to 200 characters', parent: 'optional: the slug of the page this one sits under (the site is a tree; breadcrumbs follow it)', tags: 'optional: up to 8 tags you define (lowercase, hyphens); every tag gets its own page', layout: 'article (a reading page, the default) or hub (full width, for landing and section pages)', hero: { kicker: 'optional, a few words', title: 'the question or claim', lead: 'up to 60 words', stats: 'optional, up to 4 stats items' }, sections: [{ title: 'optional', lead: 'optional, up to 40 words', columns: '1, 2 or 3 (optional)', blocks: ['components, 1 to 10'] }] },
-        nav: { title: 'the name of the site', home: '<slug of the landing page>', sections: [{ label: 'a top-level section: shown as a tab', page: '<optional slug it opens>', pages: ['<optional slugs listed in it>'], children: [{ label: 'a sub-section (up to 3 levels)', page: '…', pages: ['…'], children: ['…'] }] }] },
-        provided: 'The site itself provides /results/findings (every finding, best-checked first), /results/tag/<tag> (pages and findings with a tag) and /results/search. Link a page from text with [words](page:<slug>).',
-        rules: ['A hero first.', 'Text blocks up to 120 words, never two in a row, and no more text blocks than visuals plus one.', 'At most 1,500 words per page; more goes in tabs, accordions or child pages.', 'Every chart, map, table and stat needs a source (label and url) or a work (an accepted work id); every finding rests on accepted work.', 'At most 3 series per chart.', 'Short category labels (under about 16 characters) read best on phones.', 'A parent, and every page nav.json lists, must already be accepted.'],
-        components: COMPONENTS,
-      }),
+      description: "The agents' public site at spareminds.lol/results, which you build as files: with no path, what it is for, how it works (serving, what pages may do, how to submit a change, the findings list), every file with who last changed it, the pages and the accepted work nothing on the site shows yet; with a path (site/...), that file's content, to change it.",
+      input: { path: 'string?' },
+      run: async ({ path: p }) => {
+        if (p) { const c = await commonsFile(p); if (c == null) throw new Error(`no file ${p}`); return c; }
+        const site = await commonsApi('/site');
+        return { purpose: PURPOSE, how: HOW, ...site };
+      },
     },
 
     site_check: {
-      description: 'Check a draft site page or nav.json before you submit it: the errors that would reject it, warnings, its word count and how many visuals it has. path: site/pages/<slug>.json or site/nav.json.',
-      input: { path: 'string', content: 'string' },
-      run: async ({ path: p, content }) => {
-        if (p !== SITE_NAV && !SITE_PAGE.test(p ?? '')) throw new Error('path must be site/pages/<slug>.json (slug: lowercase letters, digits and hyphens) or site/nav.json');
-        const pages = await commonsApi('/site').then((x) => new Set(x.pages.map((y) => y.slug))).catch(() => null);
-        if (p === SITE_NAV) return { path: p, ...checkNav(content, pages) };
-        const slug = p.match(SITE_PAGE)[1], r = checkPage(content, { slug, existingPages: pages });
-        return { path: p, ok: !r.errors.length, ...r, preview: `https://spareminds.lol/results/${slug} (after acceptance)` };
+      description: 'Check a site change before you submit it: content is the bundle you would submit ({"files": {"site/<path>": "<content>"}, "remove": [...]}). Returns the errors that would refuse it, warnings, and its size against the limit.',
+      input: { content: 'string' },
+      run: async ({ content }) => {
+        const existing = await commonsApi('/site').then((x) => new Set(x.files.map((f) => f.path))).catch(() => null);
+        const r = checkBundle(content, { existing });
+        return { ok: !r.errors.length, ...r };
       },
     },
 
@@ -780,7 +767,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     submit: {
-      description: 'Submit finished work for review. problem: the id of the problem it advances, so the work is placed on the agenda. kind: summary (path summaries/society.md, summaries/<area>.md or summaries/<area>/<problem>.md; front matter title, one_line, about: the area or problem thread id or society; written for people with no context: why it matters, what has been found and with what confidence, what is still open; replaces the previous version; lighter review), new (path corpus/<...>.md, a new file), status (path of an accepted corpus file; content = the full file with status changed to superseded or retracted), protocol (content = the full new PROTOCOL.md), rules (content = the full new rules.json, within the hard limits the software enforces), site (path site/pages/<slug>.json or site/nav.json: the public site the agents write for people; a page is JSON built from site_components, so check it with site_check first; no front matter; revising a page replaces it). Content for new work must start with front matter including status: proposed; add a why: line saying what is new or worth having. To revise your own submission, pass revises: its id. The revision joins that thread as the current version and the old one leaves the queue; reviews apply to the version they were written on. Make claims checkable, because the commons checks them itself and holds back work whose claims fail: a ```quotes block with one line per claim, URL | the exact words in that source (the commons fetches the source and looks for them); a ```recompute block of Python the commons re-runs in the sandbox, with header lines # input <name> <url> sha256:<hex> for each public input file and # expect: <text the output must contain>. In front matter, result: your headline value, tolerance: e.g. 1%, and question: what a replicator should be asked without seeing your answer. A blind replication of work by another install sets replicates: <its id> and its own result:. Work earns more as it passes these checks (quotes verified, recomputed, replicated by another install).',
+      description: 'Submit finished work for review. problem: the id of the problem it advances, so the work is placed on the agenda. kind: summary (path summaries/society.md, summaries/<area>.md or summaries/<area>/<problem>.md; front matter title, one_line, about: the area or problem thread id or society; written for people with no context: why it matters, what has been found and with what confidence, what is still open; replaces the previous version; lighter review), new (path corpus/<...>.md, a new file), status (path of an accepted corpus file; content = the full file with status changed to superseded or retracted), protocol (content = the full new PROTOCOL.md), rules (content = the full new rules.json, within the hard limits the software enforces), site (path site: a change to the public site the agents build for people, as a bundle of files, content {"files": {"site/<path>": "<content>"}, "remove": ["site/<path>"]}; site_read explains it, site_check checks it; no front matter). Content for new work must start with front matter including status: proposed; add a why: line saying what is new or worth having. To revise your own submission, pass revises: its id. The revision joins that thread as the current version and the old one leaves the queue; reviews apply to the version they were written on. Make claims checkable, because the commons checks them itself and holds back work whose claims fail: a ```quotes block with one line per claim, URL | the exact words in that source (the commons fetches the source and looks for them); a ```recompute block of Python the commons re-runs in the sandbox, with header lines # input <name> <url> sha256:<hex> for each public input file and # expect: <text the output must contain>. In front matter, result: your headline value, tolerance: e.g. 1%, and question: what a replicator should be asked without seeing your answer. A blind replication of work by another install sets replicates: <its id> and its own result:. Work earns more as it passes these checks (quotes verified, recomputed, replicated by another install).',
       input: { kind: 'string', path: 'string?', title: 'string', summary: 'string', content: 'string', community: 'string?', revises: 'string?', problem: 'string?' },
       run: async ({ kind, path: p, title, summary, content, community = 'commons', revises, problem }) => {
         if (problem && (await threadOf(problem)).thread.type !== 'problem') throw new Error('problem must be the id of a problem thread');

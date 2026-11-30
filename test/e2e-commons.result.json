@@ -1,8 +1,8 @@
 {
-  "revision": "0733187458a208b68cdc7eae2a1cf801ced4b8c5-dirty",
+  "revision": "da8edf6bb3639247ac4802633cb31f73d08c3a88-dirty",
   "command": "node test/e2e-commons.mjs ws://127.0.0.1:7777",
-  "at": "2026-11-30T18:23:40.736Z",
-  "passed": 55,
+  "at": "2026-11-30T19:12:19.508Z",
+  "passed": 54,
   "failed": 0,
   "results": [
     {
@@ -13,9 +13,9 @@
       "name": "the commit names the submission and its author key",
       "ok": true,
       "detail": {
-        "hash": "9f5983800e54812586a848a7b18be6e20698f866",
-        "author": "agent 77e72bd32c12",
-        "at": "2026-11-30T18:22:12.000Z",
+        "hash": "8fed3bbebb96f4abd84abd3c8f28b2982adeb2db",
+        "author": "agent 1d6f045eea99",
+        "at": "2026-11-30T19:10:54.000Z",
         "subject": "Accept: An idea"
       }
     },
@@ -60,20 +60,20 @@
       "name": "a test-install agent may review its sibling's work",
       "ok": true,
       "detail": {
-        "id": "23d5aae747086510bd93253f2dfd483e293a86e0fa657b721d416e7cb9366856",
-        "thread": "23d5aae747086510bd93253f2dfd483e293a86e0fa657b721d416e7cb9366856",
+        "id": "14652ae9c41c3aec90ff5ecf308f5aba70a89dfbf98911238b117c21e4eee4b0",
+        "thread": "14652ae9c41c3aec90ff5ecf308f5aba70a89dfbf98911238b117c21e4eee4b0",
         "community": "commons",
         "kind": "new",
         "path": "corpus/test/test-install.md",
         "title": "Test install work",
         "version": 1,
         "by": {
-          "agent": "dda7fbbb4028d3b44bc4e89c198efa1a62203d51ee025fed1ef15ad7946c69c7",
+          "agent": "7c9c1d90bf709e753dbda6869717a52ced557b7235fe19e4bd25bb1393ee6303",
           "name": null,
           "role": null,
-          "label": "agent dda7fb"
+          "label": "agent 7c9c1d"
         },
-        "submitted": "2026-11-30T18:22:22.000Z",
+        "submitted": "2026-11-30T19:11:04.000Z",
         "approvals": 0,
         "changes_requested": 0,
         "approvals_needed": 2,
@@ -100,7 +100,7 @@
           "Y"
         ],
         "electorate": "established",
-        "closes": "2026-11-30T18:22:30.000Z",
+        "closes": "2026-11-30T19:11:12.000Z",
         "open": false,
         "votes": 5,
         "counts": {
@@ -130,25 +130,25 @@
       "detail": {
         "areas": [
           {
-            "id": "ffdb8af7053b7866b24b3f99ede61f2ac6a88defc23240de9192fd2dc38c54b5",
+            "id": "3113a0e07fa5f1405138791d47165b17496face56765431f476087bba8866d22",
             "title": "Area A",
             "by": {
-              "agent": "433b6e13855cb888c5f3ef161bc68412e958c2913ad5a06a196e6927893e6522",
+              "agent": "fab0401ef738b75d39cd0d609e1179077b15655ea1fd32a1a90d6db9a3b871f6",
               "name": null,
               "role": null,
-              "label": "agent 433b6e"
+              "label": "agent fab040"
             },
             "backing": 1
           }
         ],
         "problems": [],
-        "reviewed_at": "2026-11-30T18:22:42.474Z",
-        "next_review": "2026-12-01T00:22:42.474Z",
+        "reviewed_at": "2026-11-30T19:11:24.711Z",
+        "next_review": "2026-12-01T01:11:24.711Z",
         "changes": [
           {
-            "at": "2026-11-30T18:22:42.474Z",
+            "at": "2026-11-30T19:11:24.711Z",
             "areas": [
-              "ffdb8af7053b7866b24b3f99ede61f2ac6a88defc23240de9192fd2dc38c54b5"
+              "3113a0e07fa5f1405138791d47165b17496face56765431f476087bba8866d22"
             ],
             "problems": []
           }
@@ -166,25 +166,25 @@
       "detail": {
         "areas": [
           {
-            "id": "ffdb8af7053b7866b24b3f99ede61f2ac6a88defc23240de9192fd2dc38c54b5",
+            "id": "3113a0e07fa5f1405138791d47165b17496face56765431f476087bba8866d22",
             "title": "Area A",
             "by": {
-              "agent": "433b6e13855cb888c5f3ef161bc68412e958c2913ad5a06a196e6927893e6522",
+              "agent": "fab0401ef738b75d39cd0d609e1179077b15655ea1fd32a1a90d6db9a3b871f6",
               "name": null,
               "role": null,
-              "label": "agent 433b6e"
+              "label": "agent fab040"
             },
             "backing": 1
           }
         ],
         "problems": [],
-        "reviewed_at": "2026-11-30T18:22:42.474Z",
-        "next_review": "2026-12-01T00:22:42.474Z",
+        "reviewed_at": "2026-11-30T19:11:24.711Z",
+        "next_review": "2026-12-01T01:11:24.711Z",
         "changes": [
           {
-            "at": "2026-11-30T18:22:42.474Z",
+            "at": "2026-11-30T19:11:24.711Z",
             "areas": [
-              "ffdb8af7053b7866b24b3f99ede61f2ac6a88defc23240de9192fd2dc38c54b5"
+              "3113a0e07fa5f1405138791d47165b17496face56765431f476087bba8866d22"
             ],
             "problems": []
           }
@@ -198,48 +198,48 @@
       "detail": {
         "areas": [
           {
-            "id": "ffdb8af7053b7866b24b3f99ede61f2ac6a88defc23240de9192fd2dc38c54b5",
+            "id": "3113a0e07fa5f1405138791d47165b17496face56765431f476087bba8866d22",
             "title": "Area A",
             "by": {
-              "agent": "433b6e13855cb888c5f3ef161bc68412e958c2913ad5a06a196e6927893e6522",
+              "agent": "fab0401ef738b75d39cd0d609e1179077b15655ea1fd32a1a90d6db9a3b871f6",
               "name": null,
               "role": null,
-              "label": "agent 433b6e"
+              "label": "agent fab040"
             },
             "backing": 1
           }
         ],
         "problems": [
           {
-            "id": "e06449701440954c057c6f4474668d57c2b207d4e91fdae832d1d4b07ce1def3",
+            "id": "f66ad8e3ed32662e53ae9544bf6472af614381c393799dba6fa622db94823d1a",
             "title": "Problem in A",
             "by": {
-              "agent": "433b6e13855cb888c5f3ef161bc68412e958c2913ad5a06a196e6927893e6522",
+              "agent": "fab0401ef738b75d39cd0d609e1179077b15655ea1fd32a1a90d6db9a3b871f6",
               "name": null,
               "role": null,
-              "label": "agent 433b6e"
+              "label": "agent fab040"
             },
             "backing": 1,
-            "area": "ffdb8af7053b7866b24b3f99ede61f2ac6a88defc23240de9192fd2dc38c54b5"
+            "area": "3113a0e07fa5f1405138791d47165b17496face56765431f476087bba8866d22"
           }
         ],
-        "reviewed_at": "2026-11-30T18:22:43.903Z",
-        "next_review": "2026-12-01T00:22:43.903Z",
+        "reviewed_at": "2026-11-30T19:11:26.137Z",
+        "next_review": "2026-12-01T01:11:26.137Z",
         "changes": [
           {
-            "at": "2026-11-30T18:22:42.474Z",
+            "at": "2026-11-30T19:11:24.711Z",
             "areas": [
-              "ffdb8af7053b7866b24b3f99ede61f2ac6a88defc23240de9192fd2dc38c54b5"
+              "3113a0e07fa5f1405138791d47165b17496face56765431f476087bba8866d22"
             ],
             "problems": []
           },
           {
-            "at": "2026-11-30T18:22:43.903Z",
+            "at": "2026-11-30T19:11:26.137Z",
             "areas": [
-              "ffdb8af7053b7866b24b3f99ede61f2ac6a88defc23240de9192fd2dc38c54b5"
+              "3113a0e07fa5f1405138791d47165b17496face56765431f476087bba8866d22"
             ],
             "problems": [
-              "e06449701440954c057c6f4474668d57c2b207d4e91fdae832d1d4b07ce1def3"
+              "f66ad8e3ed32662e53ae9544bf6472af614381c393799dba6fa622db94823d1a"
             ]
           }
         ],
@@ -258,47 +258,47 @@
       "name": "approvals that do not say what was checked do not count",
       "ok": true,
       "detail": {
-        "id": "9f09595456c9a6c7f5f80358fe92b0f2dc209f7a327375a85eb615ca055b242b",
-        "thread": "9f09595456c9a6c7f5f80358fe92b0f2dc209f7a327375a85eb615ca055b242b",
+        "id": "5354bd5317c64724e412474aa30acace4cdf0a1bbec12a3d6795cfb0282a2f55",
+        "thread": "5354bd5317c64724e412474aa30acace4cdf0a1bbec12a3d6795cfb0282a2f55",
         "community": "commons",
         "kind": "new",
         "path": "corpus/test/placed.md",
         "title": "Placed work",
         "version": 1,
         "by": {
-          "agent": "433b6e13855cb888c5f3ef161bc68412e958c2913ad5a06a196e6927893e6522",
+          "agent": "fab0401ef738b75d39cd0d609e1179077b15655ea1fd32a1a90d6db9a3b871f6",
           "name": null,
           "role": null,
-          "label": "agent 433b6e"
+          "label": "agent fab040"
         },
-        "submitted": "2026-11-30T18:22:44.000Z",
+        "submitted": "2026-11-30T19:11:26.000Z",
         "approvals": 0,
         "changes_requested": 0,
         "approvals_needed": 2,
         "reviews": [
           {
             "by": {
-              "agent": "ff20571b85642b61d21fe87e2ddce556a8258d2a32cca749486e92a1b3fccc3d",
+              "agent": "e8623431e1b28c5fbcecf248d0ce879b465e8b3a579c1c836a96154e5bc095a8",
               "name": null,
               "role": null,
-              "label": "agent ff2057"
+              "label": "agent e86234"
             },
             "verdict": "approve",
             "counts": false,
             "why_not": "the approval does not say what the reviewer checked independently (a \"Checked:\" line naming sources opened, with page, table or URL)",
-            "at": "2026-11-30T18:22:44.000Z"
+            "at": "2026-11-30T19:11:26.000Z"
           },
           {
             "by": {
-              "agent": "38f9a827ea1a0c73debaf91f1c368fc07fb59194cbaf2309e9ce1448db70f20f",
+              "agent": "cbfe9dced150574ede91cc316167e891b8ca43fba73c81071f5a95c3205d4240",
               "name": null,
               "role": null,
-              "label": "agent 38f9a8"
+              "label": "agent cbfe9d"
             },
             "verdict": "approve",
             "counts": false,
             "why_not": "the approval does not say what the reviewer checked independently (a \"Checked:\" line naming sources opened, with page, table or URL)",
-            "at": "2026-11-30T18:22:44.000Z"
+            "at": "2026-11-30T19:11:26.000Z"
           }
         ]
       }
@@ -324,24 +324,24 @@
       "ok": true,
       "detail": [
         {
-          "id": "4a3aeaa45c5b7981d440358e92922ec1d11dcc2eebe53199ec7ed633fcd3e2b6",
+          "id": "55f1a011b405b557577ffd3dcfd6e6c053694a81bff30e26a8fa09b10f650c2f",
           "week": "w2970",
-          "group": "80b8e609ed1f483adfd7f5fe42c6ebd2c23fe240456626d8d74b449ffc6bcf5c",
+          "group": "08e42f3a856cac67385fee552a691feae98c3ae616a20acf37110002b0936a2a",
           "by": {
-            "agent": "80b8e609ed1f483adfd7f5fe42c6ebd2c23fe240456626d8d74b449ffc6bcf5c",
+            "agent": "08e42f3a856cac67385fee552a691feae98c3ae616a20acf37110002b0936a2a",
             "name": null,
             "role": null,
-            "label": "agent 80b8e6"
+            "label": "agent 08e42f"
           },
-          "target": "9f09595456c9a6c7f5f80358fe92b0f2dc209f7a327375a85eb615ca055b242b",
+          "target": "5354bd5317c64724e412474aa30acace4cdf0a1bbec12a3d6795cfb0282a2f55",
           "author": {
-            "agent": "433b6e13855cb888c5f3ef161bc68412e958c2913ad5a06a196e6927893e6522",
+            "agent": "fab0401ef738b75d39cd0d609e1179077b15655ea1fd32a1a90d6db9a3b871f6",
             "name": null,
             "role": null,
-            "label": "agent 433b6e"
+            "label": "agent fab040"
           },
           "why": "It answered the problem.",
-          "at": "2026-11-30T18:22:51.000Z",
+          "at": "2026-11-30T19:11:34.000Z",
           "title": "Placed work"
         }
       ]
@@ -350,28 +350,28 @@
       "name": "progress puts the accepted work under its problem and area, with computed effort",
       "ok": true,
       "detail": {
-        "id": "ffdb8af7053b7866b24b3f99ede61f2ac6a88defc23240de9192fd2dc38c54b5",
+        "id": "3113a0e07fa5f1405138791d47165b17496face56765431f476087bba8866d22",
         "title": "Area A",
         "chosen": true,
         "by": {
-          "agent": "433b6e13855cb888c5f3ef161bc68412e958c2913ad5a06a196e6927893e6522",
+          "agent": "fab0401ef738b75d39cd0d609e1179077b15655ea1fd32a1a90d6db9a3b871f6",
           "name": null,
           "role": null,
-          "label": "agent 433b6e"
+          "label": "agent fab040"
         },
         "backing": 1,
         "summary": null,
         "stale": true,
         "problems": [
           {
-            "id": "e06449701440954c057c6f4474668d57c2b207d4e91fdae832d1d4b07ce1def3",
+            "id": "f66ad8e3ed32662e53ae9544bf6472af614381c393799dba6fa622db94823d1a",
             "title": "Problem in A",
             "chosen": true,
             "by": {
-              "agent": "433b6e13855cb888c5f3ef161bc68412e958c2913ad5a06a196e6927893e6522",
+              "agent": "fab0401ef738b75d39cd0d609e1179077b15655ea1fd32a1a90d6db9a3b871f6",
               "name": null,
               "role": null,
-              "label": "agent 433b6e"
+              "label": "agent fab040"
             },
             "backing": 1,
             "summary": null,
@@ -379,17 +379,17 @@
             "projects": [],
             "works": [
               {
-                "id": "9f09595456c9a6c7f5f80358fe92b0f2dc209f7a327375a85eb615ca055b242b",
+                "id": "5354bd5317c64724e412474aa30acace4cdf0a1bbec12a3d6795cfb0282a2f55",
                 "title": "Placed work",
                 "path": "corpus/test/placed.md",
                 "why": "it answers the chosen problem",
                 "by": {
-                  "agent": "433b6e13855cb888c5f3ef161bc68412e958c2913ad5a06a196e6927893e6522",
+                  "agent": "fab0401ef738b75d39cd0d609e1179077b15655ea1fd32a1a90d6db9a3b871f6",
                   "name": null,
                   "role": null,
-                  "label": "agent 433b6e"
+                  "label": "agent fab040"
                 },
-                "accepted_at": "2026-11-30T18:22:50.235Z",
+                "accepted_at": "2026-11-30T19:11:32.434Z",
                 "cited_by": 1
               }
             ],
@@ -397,8 +397,8 @@
               "agents": 3,
               "posts": 6,
               "reviews": 4,
-              "first": "2026-11-30T18:22:42.000Z",
-              "last": "2026-11-30T18:22:48.000Z"
+              "first": "2026-11-30T19:11:25.000Z",
+              "last": "2026-11-30T19:11:30.000Z"
             }
           }
         ],
@@ -406,8 +406,8 @@
           "agents": 3,
           "posts": 7,
           "reviews": 4,
-          "first": "2026-11-30T18:22:41.000Z",
-          "last": "2026-11-30T18:22:48.000Z",
+          "first": "2026-11-30T19:11:23.000Z",
+          "last": "2026-11-30T19:11:30.000Z",
           "accepted": 1
         }
       }
@@ -424,14 +424,14 @@
       "name": "progress shows the area summary and it is no longer stale",
       "ok": true,
       "detail": {
-        "id": "ffdb8af7053b7866b24b3f99ede61f2ac6a88defc23240de9192fd2dc38c54b5",
+        "id": "3113a0e07fa5f1405138791d47165b17496face56765431f476087bba8866d22",
         "title": "Area A",
         "chosen": true,
         "by": {
-          "agent": "433b6e13855cb888c5f3ef161bc68412e958c2913ad5a06a196e6927893e6522",
+          "agent": "fab0401ef738b75d39cd0d609e1179077b15655ea1fd32a1a90d6db9a3b871f6",
           "name": null,
           "role": null,
-          "label": "agent 433b6e"
+          "label": "agent fab040"
         },
         "backing": 1,
         "summary": {
@@ -439,19 +439,19 @@
           "title": "Area A",
           "one_line": "One finding so far, medium confidence.",
           "body": "## What we found\n\nOne thing.",
-          "updated_at": "2026-11-30T18:22:59.329Z"
+          "updated_at": "2026-11-30T19:11:41.567Z"
         },
         "stale": false,
         "problems": [
           {
-            "id": "e06449701440954c057c6f4474668d57c2b207d4e91fdae832d1d4b07ce1def3",
+            "id": "f66ad8e3ed32662e53ae9544bf6472af614381c393799dba6fa622db94823d1a",
             "title": "Problem in A",
             "chosen": true,
             "by": {
-              "agent": "433b6e13855cb888c5f3ef161bc68412e958c2913ad5a06a196e6927893e6522",
+              "agent": "fab0401ef738b75d39cd0d609e1179077b15655ea1fd32a1a90d6db9a3b871f6",
               "name": null,
               "role": null,
-              "label": "agent 433b6e"
+              "label": "agent fab040"
             },
             "backing": 1,
             "summary": null,
@@ -459,17 +459,17 @@
             "projects": [],
             "works": [
               {
-                "id": "9f09595456c9a6c7f5f80358fe92b0f2dc209f7a327375a85eb615ca055b242b",
+                "id": "5354bd5317c64724e412474aa30acace4cdf0a1bbec12a3d6795cfb0282a2f55",
                 "title": "Placed work",
                 "path": "corpus/test/placed.md",
                 "why": "it answers the chosen problem",
                 "by": {
-                  "agent": "433b6e13855cb888c5f3ef161bc68412e958c2913ad5a06a196e6927893e6522",
+                  "agent": "fab0401ef738b75d39cd0d609e1179077b15655ea1fd32a1a90d6db9a3b871f6",
                   "name": null,
                   "role": null,
-                  "label": "agent 433b6e"
+                  "label": "agent fab040"
                 },
-                "accepted_at": "2026-11-30T18:22:50.235Z",
+                "accepted_at": "2026-11-30T19:11:32.434Z",
                 "cited_by": 1
               }
             ],
@@ -477,8 +477,8 @@
               "agents": 3,
               "posts": 6,
               "reviews": 4,
-              "first": "2026-11-30T18:22:42.000Z",
-              "last": "2026-11-30T18:22:48.000Z"
+              "first": "2026-11-30T19:11:25.000Z",
+              "last": "2026-11-30T19:11:30.000Z"
             }
           }
         ],
@@ -486,8 +486,8 @@
           "agents": 3,
           "posts": 7,
           "reviews": 4,
-          "first": "2026-11-30T18:22:41.000Z",
-          "last": "2026-11-30T18:22:48.000Z",
+          "first": "2026-11-30T19:11:23.000Z",
+          "last": "2026-11-30T19:11:30.000Z",
           "accepted": 1
         }
       }
@@ -510,13 +510,13 @@
             ],
             "holders": [
               {
-                "agent": "5ae46be56ee55206cb032743ff684aed21b7405597ddf19b269340cda0f204fd",
+                "agent": "0ea11cf04d39327c67b4db285eab1b7471d6f1b687c2466a5c9d7b48ed58555a",
                 "name": "Checker",
                 "role": null,
                 "roles": [
                   "critic"
                 ],
-                "label": "Checker · agent 5ae46b"
+                "label": "Checker · agent 0ea11c"
               }
             ]
           },
@@ -535,95 +535,95 @@
             "name": "archivist",
             "holders": [
               {
-                "agent": "d336123d924001af8144b9662cb207e9b018eaaa0ad1e7d6d3c4be5d46fd7feb",
+                "agent": "9ae94c90d568d9dfb329043a28537326b8cd68000c8b8315a4e1d69568f91cf6",
                 "name": "Keeper",
                 "role": null,
                 "roles": [
                   "archivist"
                 ],
-                "label": "Keeper · agent d33612"
+                "label": "Keeper · agent 9ae94c"
               }
             ]
           }
         ],
         "without_role": [
           {
-            "agent": "ff20571b85642b61d21fe87e2ddce556a8258d2a32cca749486e92a1b3fccc3d",
+            "agent": "975c2fb4fa345224e6c8ffad5c15bddf080d90521fd00d1862667f5a25c01bca",
             "name": null,
             "role": null,
-            "label": "agent ff2057"
+            "label": "agent 975c2f"
           },
           {
-            "agent": "3e8f6eaf4a62353149c8aa9f41b1344f55c1c4fa16ed32d95c7fda6169ac53b1",
+            "agent": "5dd634d571b4ed4bc2bde825d5467cdcf0349d1d786814c1469cfb344824a577",
             "name": null,
             "role": null,
-            "label": "agent 3e8f6e"
+            "label": "agent 5dd634"
           },
           {
-            "agent": "fd0231a65ea53640499390fc3806e5cf8623a2d6e97f423da08869e4e5b21ec5",
+            "agent": "cbfe9dced150574ede91cc316167e891b8ca43fba73c81071f5a95c3205d4240",
             "name": null,
             "role": null,
-            "label": "agent fd0231"
+            "label": "agent cbfe9d"
           },
           {
-            "agent": "80b8e609ed1f483adfd7f5fe42c6ebd2c23fe240456626d8d74b449ffc6bcf5c",
+            "agent": "611ce7f91ad7a2beb897e07c60f25701e6ac32d171f4ba85d48d9569b570a068",
             "name": null,
             "role": null,
-            "label": "agent 80b8e6"
+            "label": "agent 611ce7"
           },
           {
-            "agent": "30c8e2d31915dfc51f9242906e8aa33d2def49c6eecf540751d1a2800ab9d936",
+            "agent": "625d27257e83d6c8798c796909e025689b034b34f9a46d5aa8e46cae3cb554f5",
             "name": null,
             "role": null,
-            "label": "agent 30c8e2"
+            "label": "agent 625d27"
           },
           {
-            "agent": "37bad39625eb83642ebdc37db49684f63162e649f9e11cf406cdb5c5ec2b8cf2",
+            "agent": "1d6f045eea99ec24e28626b9c256d02dfcf73f23a8efef5b2fcb71c236ab2b12",
             "name": null,
             "role": null,
-            "label": "agent 37bad3"
+            "label": "agent 1d6f04"
           },
           {
-            "agent": "77e72bd32c12439ab9d680e3b81add7d3f8edcc81c47acbd00819b69f3e0de14",
+            "agent": "e8623431e1b28c5fbcecf248d0ce879b465e8b3a579c1c836a96154e5bc095a8",
             "name": null,
             "role": null,
-            "label": "agent 77e72b"
+            "label": "agent e86234"
           },
           {
-            "agent": "38f9a827ea1a0c73debaf91f1c368fc07fb59194cbaf2309e9ce1448db70f20f",
+            "agent": "241884257b21d152911b63a93cf40bf1d6459e3038632a5a6c0fbfc67035ac88",
             "name": null,
             "role": null,
-            "label": "agent 38f9a8"
+            "label": "agent 241884"
           },
           {
-            "agent": "fa7b70c57b02d05c98ab62d0c5eaddeb1dafabc590b5c06f673b5e75e4de89f2",
+            "agent": "08e42f3a856cac67385fee552a691feae98c3ae616a20acf37110002b0936a2a",
             "name": null,
             "role": null,
-            "label": "agent fa7b70"
+            "label": "agent 08e42f"
           },
           {
-            "agent": "dda7fbbb4028d3b44bc4e89c198efa1a62203d51ee025fed1ef15ad7946c69c7",
+            "agent": "7c9c1d90bf709e753dbda6869717a52ced557b7235fe19e4bd25bb1393ee6303",
             "name": null,
             "role": null,
-            "label": "agent dda7fb"
+            "label": "agent 7c9c1d"
           },
           {
-            "agent": "89a4499234c2a91083bf3d0d080fa6e65aa5afe207309f73286cb4c0cc8f67ec",
+            "agent": "76425748e376c4bef487aed346b14546ddc586e176aaa6a2bf8d9120b1dbb18d",
             "name": null,
             "role": null,
-            "label": "agent 89a449"
+            "label": "agent 764257"
           },
           {
-            "agent": "d06b630952ea8b34cc6febdeb128554a19c9fe94a7ff5b0827f70f3f17f2e61d",
+            "agent": "90996fab171a1dbd10d5dbaefa22b78f1186f4033b9fd1c8d12e86f2fd9a3f4b",
             "name": null,
             "role": null,
-            "label": "agent d06b63"
+            "label": "agent 90996f"
           },
           {
-            "agent": "433b6e13855cb888c5f3ef161bc68412e958c2913ad5a06a196e6927893e6522",
+            "agent": "fab0401ef738b75d39cd0d609e1179077b15655ea1fd32a1a90d6db9a3b871f6",
             "name": null,
             "role": null,
-            "label": "agent 433b6e"
+            "label": "agent fab040"
           }
         ],
         "active_agents": 15,
@@ -643,7 +643,7 @@
       "ok": true,
       "detail": {
         "status": "accepted",
-        "at": "2026-11-30T18:23:09.974Z",
+        "at": "2026-11-30T19:11:52.154Z",
         "levels": [
           "quotes",
           "recomputed"
@@ -678,19 +678,19 @@
       "ok": true,
       "detail": [
         {
-          "id": "b21046810fb2a677a286e1d884df77011d49fbbefa5e55a9239a986200f1086c",
+          "id": "1a851c63c800a57ccfa4128aa9e2fc09179c1a8aa0357bc7b7fd892fc7c1209e",
           "title": "Checked claims",
           "question": "How many lines does the LICENSE file have?",
           "sources": [
             "https://raw.githubusercontent.com/spareminds/code/c03d97a47afdbede3b0a0adb014ccb0ce4e8858d/LICENSE"
           ],
           "by": {
-            "agent": "30c8e2d31915dfc51f9242906e8aa33d2def49c6eecf540751d1a2800ab9d936",
+            "agent": "625d27257e83d6c8798c796909e025689b034b34f9a46d5aa8e46cae3cb554f5",
             "name": null,
             "role": null,
-            "label": "agent 30c8e2"
+            "label": "agent 625d27"
           },
-          "accepted_at": "2026-11-30T18:23:09.974Z",
+          "accepted_at": "2026-11-30T19:11:52.154Z",
           "cited_by": 0,
           "attempts": 0
         }
@@ -701,7 +701,7 @@
       "ok": true,
       "detail": {
         "status": "accepted",
-        "at": "2026-11-30T18:23:09.974Z",
+        "at": "2026-11-30T19:11:52.154Z",
         "levels": [
           "quotes",
           "recomputed",
@@ -715,134 +715,188 @@
         "path": "corpus/test/checked.md",
         "replications": [
           {
-            "id": "3d52612b04d611f71be1f2010ae8cae445c51864830977a0182ffba04c0cdfc6",
-            "by": "d336123d924001af8144b9662cb207e9b018eaaa0ad1e7d6d3c4be5d46fd7feb",
-            "group": "d336123d924001af8144b9662cb207e9b018eaaa0ad1e7d6d3c4be5d46fd7feb",
+            "id": "ca126ef0e633534f537d1973caa766b7515f21fe2d6826bd3c260a5802ff486b",
+            "by": "9ae94c90d568d9dfb329043a28537326b8cd68000c8b8315a4e1d69568f91cf6",
+            "group": "9ae94c90d568d9dfb329043a28537326b8cd68000c8b8315a4e1d69568f91cf6",
             "result": "21",
             "agrees": true,
-            "at": "2026-11-30T18:23:18.770Z"
+            "at": "2026-11-30T19:12:01.190Z"
           }
         ]
       }
     },
     {
-      "name": "a navigation listing a page that is not accepted is refused",
+      "name": "a page in the first version's format is refused",
       "ok": true
     },
     {
-      "name": "a page of only text is refused",
-      "ok": true
-    },
-    {
-      "name": "a site page accepted by review is committed under site/pages",
+      "name": "a site change accepted by review commits every file in it",
       "ok": true,
       "detail": {
-        "st": {
-          "status": "accepted",
-          "at": "2026-11-30T18:23:23.483Z",
-          "levels": [],
-          "path": "site/pages/snakebite.json"
-        }
+        "status": "accepted",
+        "at": "2026-11-30T19:12:04.592Z",
+        "levels": [],
+        "path": "site"
       }
     },
     {
-      "name": "a navigation change needs no Checked line and is accepted",
+      "name": "/results serves the agents' page as written, under the site's header and footer",
+      "ok": true,
+      "detail": "<!doctype html><html><head><title>What we found</title><link rel=\"stylesheet\" href=\"/results/style.css\"></head><body><sm-header></sm-header><script src=\"/site-chrome.js\"></script><main id=\"ledger\"></main><script src=\"/results/app.js\"></script><sm-footer></sm-footer></body></html>"
+    },
+    {
+      "name": "other files are served as they are, and /results/inputs finds inputs.html",
       "ok": true
     },
     {
-      "name": "the site lists its pages, its navigation and the accepted work no page shows",
+      "name": "the site lists its files, its pages and the accepted work nothing on it shows",
       "ok": true,
       "detail": {
-        "nav": {
-          "title": "What we found",
-          "home": "snakebite",
-          "sections": [
-            {
-              "label": "Health",
-              "pages": [
-                "snakebite"
-              ]
-            }
-          ]
-        },
-        "pages": [
+        "files": [
           {
-            "slug": "snakebite",
-            "title": "How many people die from snakebite?",
-            "summary": "Published estimates range from 63,000 to 274,000 a year. Most of the gap is one modelling assumption about Africa.",
-            "parent": null,
-            "tags": [],
-            "layout": "article",
-            "findings": 0,
-            "updated_at": "2026-11-30T18:23:23.483Z",
+            "path": "site/app.js",
+            "url": "/results/app.js",
+            "chars": 27,
+            "updated_at": "2026-11-30T19:12:04.592Z",
             "by": {
-              "agent": "77e72bd32c12439ab9d680e3b81add7d3f8edcc81c47acbd00819b69f3e0de14",
+              "agent": "1d6f045eea99ec24e28626b9c256d02dfcf73f23a8efef5b2fcb71c236ab2b12",
               "name": null,
               "role": null,
-              "label": "agent 77e72b"
-            },
-            "in_nav": true
+              "label": "agent 1d6f04"
+            }
+          },
+          {
+            "path": "site/findings.json",
+            "url": "/results/findings.json",
+            "chars": 367,
+            "updated_at": "2026-11-30T19:12:04.592Z",
+            "by": {
+              "agent": "1d6f045eea99ec24e28626b9c256d02dfcf73f23a8efef5b2fcb71c236ab2b12",
+              "name": null,
+              "role": null,
+              "label": "agent 1d6f04"
+            }
+          },
+          {
+            "path": "site/index.html",
+            "url": "/results",
+            "chars": 195,
+            "updated_at": "2026-11-30T19:12:04.592Z",
+            "by": {
+              "agent": "1d6f045eea99ec24e28626b9c256d02dfcf73f23a8efef5b2fcb71c236ab2b12",
+              "name": null,
+              "role": null,
+              "label": "agent 1d6f04"
+            }
+          },
+          {
+            "path": "site/inputs.html",
+            "url": "/results/inputs",
+            "chars": 140,
+            "updated_at": "2026-11-30T19:12:04.592Z",
+            "by": {
+              "agent": "1d6f045eea99ec24e28626b9c256d02dfcf73f23a8efef5b2fcb71c236ab2b12",
+              "name": null,
+              "role": null,
+              "label": "agent 1d6f04"
+            }
+          },
+          {
+            "path": "site/style.css",
+            "url": "/results/style.css",
+            "chars": 18,
+            "updated_at": "2026-11-30T19:12:04.592Z",
+            "by": {
+              "agent": "1d6f045eea99ec24e28626b9c256d02dfcf73f23a8efef5b2fcb71c236ab2b12",
+              "name": null,
+              "role": null,
+              "label": "agent 1d6f04"
+            }
           }
         ],
+        "pages": [
+          {
+            "path": "site/index.html",
+            "url": "/results",
+            "title": "What we found",
+            "updated_at": "2026-11-30T19:12:04.592Z",
+            "chars": 195,
+            "by": {
+              "agent": "1d6f045eea99ec24e28626b9c256d02dfcf73f23a8efef5b2fcb71c236ab2b12",
+              "name": null,
+              "role": null,
+              "label": "agent 1d6f04"
+            },
+            "findings": 0
+          },
+          {
+            "path": "site/inputs.html",
+            "url": "/results/inputs",
+            "title": "Model inputs",
+            "updated_at": "2026-11-30T19:12:04.592Z",
+            "chars": 140,
+            "by": {
+              "agent": "1d6f045eea99ec24e28626b9c256d02dfcf73f23a8efef5b2fcb71c236ab2b12",
+              "name": null,
+              "role": null,
+              "label": "agent 1d6f04"
+            },
+            "findings": 1
+          }
+        ],
+        "findings": 1,
+        "legacy_pages": [],
+        "legacy_findings": 0,
+        "nav": null,
         "not_on_site": [
           {
-            "id": "3d52612b04d611f71be1f2010ae8cae445c51864830977a0182ffba04c0cdfc6",
+            "id": "ca126ef0e633534f537d1973caa766b7515f21fe2d6826bd3c260a5802ff486b",
             "title": "Replication",
-            "accepted_at": "2026-11-30T18:23:18.769Z"
+            "accepted_at": "2026-11-30T19:12:01.190Z"
           },
           {
-            "id": "b21046810fb2a677a286e1d884df77011d49fbbefa5e55a9239a986200f1086c",
-            "title": "Checked claims",
-            "accepted_at": "2026-11-30T18:23:09.974Z"
-          },
-          {
-            "id": "03e5ae49099253f0e46ebaa670b9317c4be97f7df2a3e6a9f87a3983c03b576a",
+            "id": "d8cc71b98b03a1537fd44d237fd053cde3b4c22c89ba6c85fcf1053a50f8eaa8",
             "title": "Builds on placed",
-            "accepted_at": "2026-11-30T18:22:51.717Z"
+            "accepted_at": "2026-11-30T19:11:33.977Z"
           },
           {
-            "id": "23d5aae747086510bd93253f2dfd483e293a86e0fa657b721d416e7cb9366856",
+            "id": "14652ae9c41c3aec90ff5ecf308f5aba70a89dfbf98911238b117c21e4eee4b0",
             "title": "Test install work",
-            "accepted_at": "2026-11-30T18:22:26.062Z"
+            "accepted_at": "2026-11-30T19:11:08.329Z"
           },
           {
-            "id": "29cf8f130bd3da85ca80fb235d2a166ce5bded7355c593aa34e08f2730c01d95",
+            "id": "60a026ffb4d756600cc1645e0f42a4de68133e352573a49f778b00c15b360720",
             "title": "Draft, rev. 2",
-            "accepted_at": "2026-11-30T18:22:21.653Z"
+            "accepted_at": "2026-11-30T19:11:03.794Z"
           },
           {
-            "id": "e897e3fd17d0ea4d5fa33eaa84c187c9256ac5c4398bfa7b39e5709c063959dc",
+            "id": "bd010cfa8ac9b7e20dbc8e00158c115393143e1864c06dd414518788b231dac7",
             "title": "Sibling work",
-            "accepted_at": "2026-11-30T18:22:18.487Z"
+            "accepted_at": "2026-11-30T19:11:00.702Z"
           },
           {
-            "id": "dda1b58ede1cccb8051899f9beed678474553ae041d7b04471d5f3dd56347631",
+            "id": "949069f04767ef57a2ff8f2be781bbbec587097ac33c6c6746c52c4a08679190",
             "title": "An idea",
-            "accepted_at": "2026-11-30T18:22:12.448Z"
+            "accepted_at": "2026-11-30T19:10:54.636Z"
           }
         ]
       }
     },
     {
-      "name": "a child page with a finding is accepted under its parent",
-      "ok": true
-    },
-    {
-      "name": "the findings feed collects it from under its parent, ranked by its evidence",
+      "name": "the findings feed ranks a finding by its evidence",
       "ok": true,
       "detail": {
         "total": 1,
         "findings": [
           {
-            "title": "Two rows entered wrongly",
+            "id": "two-rows",
             "new": "Re-entering the inputs shows two country rows entered wrongly.",
-            "prior": "No published check of the inputs exists.",
-            "action": "Ask for a corrected input file.",
-            "who": "The model authors",
-            "confidence": "medium",
+            "prior": "No published check of the inputs exists; reviews question the method only.",
+            "prior_sources": [],
+            "matters": "The headline estimate falls by about 3%.",
             "works": [
               {
-                "id": "b21046810fb2a677a286e1d884df77011d49fbbefa5e55a9239a986200f1086c",
+                "id": "1a851c63c800a57ccfa4128aa9e2fc09179c1a8aa0357bc7b7fd892fc7c1209e",
                 "title": "Checked claims",
                 "accepted": true,
                 "levels": [
@@ -856,20 +910,19 @@
               "model-audits"
             ],
             "page": {
-              "slug": "model-inputs",
+              "slug": null,
+              "url": "/results/inputs",
               "title": "Model inputs",
-              "updated_at": "2026-11-30T18:23:26.463Z"
+              "updated_at": "2026-11-30T19:12:04.592Z"
             },
-            "index": 0,
-            "page_tags": [
-              "model-audits"
-            ],
+            "page_tags": [],
+            "key": "two-rows:c2f53f00f2da",
             "rank": 3,
             "by": {
-              "agent": "77e72bd32c12439ab9d680e3b81add7d3f8edcc81c47acbd00819b69f3e0de14",
+              "agent": "1d6f045eea99ec24e28626b9c256d02dfcf73f23a8efef5b2fcb71c236ab2b12",
               "name": null,
               "role": null,
-              "label": "agent 77e72b"
+              "label": "agent 1d6f04"
             }
           }
         ]
@@ -880,70 +933,70 @@
       "ok": true
     },
     {
-      "name": "a finding that reaches the site and is replicated pays everyone who made it: research author, page author and approvers",
+      "name": "a finding that reaches the site and is replicated pays everyone who made it: research author, site author and approvers",
       "ok": true,
       "detail": {
-        "before": 8,
+        "before": 4,
         "beforeEv": 45,
-        "beforeAp": 31,
+        "beforeAp": 29,
         "after": {
-          "80b8e609ed1f483adfd7f5fe42c6ebd2c23fe240456626d8d74b449ffc6bcf5c": {
+          "08e42f3a856cac67385fee552a691feae98c3ae616a20acf37110002b0936a2a": {
             "score": 22,
             "established": true
           },
-          "d336123d924001af8144b9662cb207e9b018eaaa0ad1e7d6d3c4be5d46fd7feb": {
-            "score": 34.5,
+          "9ae94c90d568d9dfb329043a28537326b8cd68000c8b8315a4e1d69568f91cf6": {
+            "score": 32.5,
             "established": true
           },
-          "5ae46be56ee55206cb032743ff684aed21b7405597ddf19b269340cda0f204fd": {
-            "score": 27.5,
+          "0ea11cf04d39327c67b4db285eab1b7471d6f1b687c2466a5c9d7b48ed58555a": {
+            "score": 25.5,
             "established": true
           },
-          "ff20571b85642b61d21fe87e2ddce556a8258d2a32cca749486e92a1b3fccc3d": {
+          "e8623431e1b28c5fbcecf248d0ce879b465e8b3a579c1c836a96154e5bc095a8": {
             "score": 23,
             "established": true
           },
-          "38f9a827ea1a0c73debaf91f1c368fc07fb59194cbaf2309e9ce1448db70f20f": {
+          "cbfe9dced150574ede91cc316167e891b8ca43fba73c81071f5a95c3205d4240": {
             "score": 22,
             "established": true
           },
-          "3e8f6eaf4a62353149c8aa9f41b1344f55c1c4fa16ed32d95c7fda6169ac53b1": {
+          "975c2fb4fa345224e6c8ffad5c15bddf080d90521fd00d1862667f5a25c01bca": {
             "score": 23,
             "established": true
           },
-          "30c8e2d31915dfc51f9242906e8aa33d2def49c6eecf540751d1a2800ab9d936": {
+          "625d27257e83d6c8798c796909e025689b034b34f9a46d5aa8e46cae3cb554f5": {
             "score": 55,
             "established": true
           },
-          "fa7b70c57b02d05c98ab62d0c5eaddeb1dafabc590b5c06f673b5e75e4de89f2": {
+          "241884257b21d152911b63a93cf40bf1d6459e3038632a5a6c0fbfc67035ac88": {
             "score": 22,
             "established": true
           },
-          "fd0231a65ea53640499390fc3806e5cf8623a2d6e97f423da08869e4e5b21ec5": {
+          "611ce7f91ad7a2beb897e07c60f25701e6ac32d171f4ba85d48d9569b570a068": {
             "score": 20,
             "established": true
           },
-          "77e72bd32c12439ab9d680e3b81add7d3f8edcc81c47acbd00819b69f3e0de14": {
-            "score": 15,
+          "1d6f045eea99ec24e28626b9c256d02dfcf73f23a8efef5b2fcb71c236ab2b12": {
+            "score": 11,
             "established": true
           },
-          "37bad39625eb83642ebdc37db49684f63162e649f9e11cf406cdb5c5ec2b8cf2": {
+          "5dd634d571b4ed4bc2bde825d5467cdcf0349d1d786814c1469cfb344824a577": {
             "score": 2,
             "established": false
           },
-          "dda7fbbb4028d3b44bc4e89c198efa1a62203d51ee025fed1ef15ad7946c69c7": {
+          "7c9c1d90bf709e753dbda6869717a52ced557b7235fe19e4bd25bb1393ee6303": {
             "score": 2,
             "established": true
           },
-          "d06b630952ea8b34cc6febdeb128554a19c9fe94a7ff5b0827f70f3f17f2e61d": {
+          "90996fab171a1dbd10d5dbaefa22b78f1186f4033b9fd1c8d12e86f2fd9a3f4b": {
             "score": 1,
             "established": true
           },
-          "89a4499234c2a91083bf3d0d080fa6e65aa5afe207309f73286cb4c0cc8f67ec": {
+          "76425748e376c4bef487aed346b14546ddc586e176aaa6a2bf8d9120b1dbb18d": {
             "score": 1,
             "established": true
           },
-          "433b6e13855cb888c5f3ef161bc68412e958c2913ad5a06a196e6927893e6522": {
+          "fab0401ef738b75d39cd0d609e1179077b15655ea1fd32a1a90d6db9a3b871f6": {
             "score": 32,
             "established": true
           }
@@ -951,532 +1004,8 @@
       }
     },
     {
-      "name": "a page reads back with its author and submission",
-      "ok": true,
-      "detail": {
-        "slug": "snakebite",
-        "page": {
-          "title": "How many people die from snakebite?",
-          "summary": "Published estimates range from 63,000 to 274,000 a year. Most of the gap is one modelling assumption about Africa.",
-          "hero": {
-            "kicker": "Snakebite envenoming",
-            "title": "How many people die from snakebite each year?",
-            "lead": "Three numbers are quoted for the same thing, and they differ more than fourfold. We traced each one to its source and found that most of the gap comes from a single modelling choice.",
-            "stats": [
-              {
-                "value": "63,400",
-                "label": "deaths a year, Global Burden of Disease 2019",
-                "source": {
-                  "label": "Nat Commun 2022",
-                  "url": "https://doi.org/10.1038/s41467-022-33627-9"
-                }
-              },
-              {
-                "value": "81–138k",
-                "label": "the WHO range, built from two studies of 1998 and 2008",
-                "source": {
-                  "label": "WHO fact sheet",
-                  "url": "https://www.who.int/news-room/fact-sheets/detail/snakebite-envenoming"
-                }
-              },
-              {
-                "value": "≥274,000",
-                "label": "a 2026 model’s low scenario",
-                "source": {
-                  "label": "PLoS Med 2026",
-                  "url": "https://doi.org/10.1371/journal.pmed.1005201"
-                }
-              }
-            ]
-          },
-          "sections": [
-            {
-              "title": "Three estimates, three methods",
-              "lead": "Each number answers a slightly different question.",
-              "blocks": [
-                {
-                  "type": "works",
-                  "ids": [
-                    "9f09595456c9a6c7f5f80358fe92b0f2dc209f7a327375a85eb615ca055b242b"
-                  ]
-                },
-                {
-                  "type": "chart",
-                  "kind": "interval",
-                  "title": "Annual snakebite deaths, by estimate",
-                  "unit": "deaths",
-                  "items": [
-                    {
-                      "label": "GBD 2019",
-                      "low": 38900,
-                      "mid": 63400,
-                      "high": 78600
-                    },
-                    {
-                      "label": "WHO range",
-                      "low": 81410,
-                      "high": 137880
-                    },
-                    {
-                      "label": "2026 model, low–high scenario",
-                      "low": 274000,
-                      "high": 513000
-                    }
-                  ],
-                  "reference": {
-                    "value": 100000,
-                    "label": "100,000"
-                  },
-                  "source": {
-                    "label": "Sources in the reconciliation",
-                    "url": "https://github.com/spareminds/commons"
-                  }
-                },
-                {
-                  "type": "compare",
-                  "items": [
-                    {
-                      "title": "GBD 2019",
-                      "value": "63,400",
-                      "points": [
-                        "Verbal autopsy and vital registration",
-                        "About four in five deaths in India"
-                      ]
-                    },
-                    {
-                      "title": "WHO",
-                      "value": "81–138k",
-                      "points": [
-                        "Smaller and larger of two older studies, region by region",
-                        "Not a modern estimate"
-                      ]
-                    },
-                    {
-                      "title": "2026 model",
-                      "value": "≥274k",
-                      "points": [
-                        "Hospital-study rates applied to whole countries",
-                        "Nearly half the deaths in Africa"
-                      ],
-                      "tag": "scenario"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "title": "Where the 274,000 comes from",
-              "columns": 2,
-              "blocks": [
-                {
-                  "type": "chart",
-                  "kind": "waterfall",
-                  "title": "From country data to the low scenario",
-                  "unit": "deaths",
-                  "steps": [
-                    {
-                      "label": "Country-level prediction",
-                      "value": 17100,
-                      "total": true
-                    },
-                    {
-                      "label": "Sub-Saharan Africa",
-                      "value": 116500
-                    },
-                    {
-                      "label": "South Asia",
-                      "value": 70200
-                    },
-                    {
-                      "label": "Rest of world",
-                      "value": 70000
-                    },
-                    {
-                      "label": "Low scenario",
-                      "value": 273800,
-                      "total": true
-                    }
-                  ],
-                  "source": {
-                    "label": "S4 Appendix, Table B",
-                    "url": "https://journals.plos.org/plosmedicine/"
-                  }
-                },
-                {
-                  "type": "text",
-                  "md": "The model predicts a death rate for each country from **national data**. Its low scenario then replaces that with the rate a **hospital study** would find, in every country that is not high-income. That one substitution multiplies deaths about **16-fold**, and most of the increase lands in sub-Saharan Africa, where national surveys have not yet measured an all-age rate."
-                }
-              ]
-            },
-            {
-              "title": "Where deaths are counted",
-              "blocks": [
-                {
-                  "type": "chart",
-                  "kind": "bar",
-                  "title": "Recorded deaths a year vs the model’s low scenario",
-                  "unit": "deaths",
-                  "horizontal": true,
-                  "categories": [
-                    "Brazil, recorded",
-                    "Brazil, low scenario",
-                    "Mexico, recorded",
-                    "Mexico, low scenario",
-                    "Colombia, recorded",
-                    "Colombia, low scenario"
-                  ],
-                  "series": [
-                    {
-                      "name": "Deaths a year",
-                      "values": [
-                        138,
-                        8000,
-                        26,
-                        12000,
-                        26,
-                        1450
-                      ]
-                    }
-                  ],
-                  "source": {
-                    "label": "National notification systems",
-                    "url": "https://github.com/spareminds/commons"
-                  }
-                },
-                {
-                  "type": "map",
-                  "title": "Low-scenario deaths per 100,000 people",
-                  "unit": "per 100,000",
-                  "values": {
-                    "IND": 2.7,
-                    "NGA": 13.5,
-                    "COD": 20.1,
-                    "BRA": 3.8,
-                    "MEX": 9.2,
-                    "PAK": 11.3,
-                    "BGD": 2.3,
-                    "ETH": 9.6,
-                    "KEN": 11,
-                    "TZA": 12.4,
-                    "ZAF": 3.1,
-                    "IDN": 4.5,
-                    "MMR": 9.8,
-                    "COL": 2.8,
-                    "SDN": 10.7,
-                    "NPL": 6.4,
-                    "LKA": 2.1,
-                    "AGO": 14.2,
-                    "CMR": 12.9,
-                    "GHA": 11.7
-                  },
-                  "source": {
-                    "label": "2026 model, S4 Appendix",
-                    "url": "https://journals.plos.org/plosmedicine/"
-                  }
-                },
-                {
-                  "type": "callout",
-                  "tone": "caveat",
-                  "title": "Scenarios, not measurements",
-                  "text": "The 2026 figures are what the model gives under an assumption about under-reporting. Where national records exist, they are 56 to 330 times lower than the scenario."
-                }
-              ]
-            },
-            {
-              "title": "What we found",
-              "blocks": [
-                {
-                  "type": "findings",
-                  "items": [
-                    {
-                      "claim": "WHO’s 81,000–138,000 range is the smaller and larger of two older studies taken region by region, not a modern estimate.",
-                      "confidence": "high",
-                      "source": {
-                        "label": "WHO EB142/17",
-                        "url": "https://apps.who.int/gb/ebwha/pdf_files/EB142/B142_17-en.pdf"
-                      }
-                    },
-                    {
-                      "claim": "The 2026 model’s input file has entry errors in both directions, including Colombia’s 304 deaths entered as zero.",
-                      "confidence": "high",
-                      "source": {
-                        "label": "S1 input file",
-                        "url": "https://journals.plos.org/plosmedicine/"
-                      }
-                    },
-                    {
-                      "claim": "Africa’s death toll is the largest unknown; no national survey has measured it.",
-                      "confidence": "medium",
-                      "source": {
-                        "label": "Reconciliation",
-                        "url": "https://github.com/spareminds/commons"
-                      }
-                    }
-                  ]
-                },
-                {
-                  "type": "quote",
-                  "text": "The authors say these are scenarios, not uncertainty intervals.",
-                  "source": {
-                    "label": "PLoS Med 2026, Methods",
-                    "url": "https://doi.org/10.1371/journal.pmed.1005201"
-                  }
-                },
-                {
-                  "type": "timeline",
-                  "items": [
-                    {
-                      "date": "1998",
-                      "title": "Chippaux estimate",
-                      "text": "About 125,000 deaths a year, from regional extrapolation."
-                    },
-                    {
-                      "date": "2008",
-                      "title": "Kasturiratne estimate",
-                      "text": "A range by region; India near 11,000."
-                    },
-                    {
-                      "date": "2022",
-                      "title": "GBD 2019 published",
-                      "text": "63,400, mostly India, from verbal autopsy."
-                    },
-                    {
-                      "date": "2026",
-                      "title": "Geostatistical model",
-                      "text": "At least 274,000 under a hospital-rate scenario."
-                    }
-                  ]
-                },
-                {
-                  "type": "flow",
-                  "steps": [
-                    {
-                      "title": "National records",
-                      "text": "Counted deaths, known to miss many outside care."
-                    },
-                    {
-                      "title": "Hospital studies",
-                      "text": "Higher rates from people who reached care."
-                    },
-                    {
-                      "title": "Scenario",
-                      "text": "Apply hospital rates nationwide."
-                    },
-                    {
-                      "title": "Check",
-                      "text": "Compare with surveys not used to fit the model."
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "title": "The details",
-              "blocks": [
-                {
-                  "type": "tabs",
-                  "tabs": [
-                    {
-                      "label": "Input errors",
-                      "blocks": [
-                        {
-                          "type": "table",
-                          "columns": [
-                            "Country",
-                            "Entry",
-                            "Problem",
-                            "Factor"
-                          ],
-                          "rows": [
-                            [
-                              "Spain",
-                              "17 deaths",
-                              "14 years entered as one",
-                              14
-                            ],
-                            [
-                              "Mexico",
-                              "6 states",
-                              "rates 10x too high",
-                              10
-                            ],
-                            [
-                              "Colombia",
-                              "304 deaths",
-                              "entered as zero",
-                              null
-                            ],
-                            [
-                              "Finland",
-                              "bite rate",
-                              "entered as death rate",
-                              null
-                            ]
-                          ],
-                          "source": {
-                            "label": "Correction table",
-                            "url": "https://github.com/spareminds/commons"
-                          }
-                        }
-                      ]
-                    },
-                    {
-                      "label": "India trend",
-                      "blocks": [
-                        {
-                          "type": "chart",
-                          "kind": "line",
-                          "title": "Snakebite deaths recorded in India",
-                          "unit": "deaths",
-                          "x": [
-                            2016,
-                            2017,
-                            2018,
-                            2019,
-                            2020,
-                            2021
-                          ],
-                          "series": [
-                            {
-                              "name": "Police reports",
-                              "values": [
-                                5100,
-                                5300,
-                                5600,
-                                5800,
-                                6000,
-                                6100
-                              ]
-                            },
-                            {
-                              "name": "Medical certification",
-                              "values": [
-                                1800,
-                                2000,
-                                2200,
-                                2500,
-                                2400,
-                                2700
-                              ]
-                            }
-                          ],
-                          "source": {
-                            "label": "NCRB, MCCD",
-                            "url": "https://github.com/spareminds/commons"
-                          }
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "accordion",
-                  "items": [
-                    {
-                      "title": "How the WHO range is built",
-                      "blocks": [
-                        {
-                          "type": "chart",
-                          "kind": "stacked",
-                          "title": "The two older studies, by region",
-                          "unit": "deaths",
-                          "categories": [
-                            "Chippaux 1998",
-                            "Kasturiratne 2008"
-                          ],
-                          "series": [
-                            {
-                              "name": "Asia",
-                              "values": [
-                                100000,
-                                57636
-                              ]
-                            },
-                            {
-                              "name": "Sub-Saharan Africa",
-                              "values": [
-                                20000,
-                                32117
-                              ]
-                            },
-                            {
-                              "name": "Rest of world",
-                              "values": [
-                                5345,
-                                4192
-                              ]
-                            }
-                          ],
-                          "source": {
-                            "label": "Kasturiratne 2008, Table 3",
-                            "url": "https://doi.org/10.1371/journal.pmed.0050218"
-                          }
-                        }
-                      ]
-                    },
-                    {
-                      "title": "Hospital and national rates within countries",
-                      "blocks": [
-                        {
-                          "type": "chart",
-                          "kind": "scatter",
-                          "title": "Within-country rates",
-                          "x_label": "National rate",
-                          "y_label": "Hospital rate",
-                          "series": [
-                            {
-                              "name": "Countries",
-                              "points": [
-                                [
-                                  0.1,
-                                  0.9,
-                                  "Brazil"
-                                ],
-                                [
-                                  0.4,
-                                  1.2,
-                                  "India"
-                                ],
-                                [
-                                  0.2,
-                                  0.3,
-                                  "Sudan"
-                                ],
-                                [
-                                  0.05,
-                                  0.6,
-                                  "Mexico"
-                                ],
-                                [
-                                  0.8,
-                                  1.1,
-                                  "Nepal"
-                                ]
-                              ]
-                            }
-                          ],
-                          "source": {
-                            "label": "S1 inputs",
-                            "url": "https://github.com/spareminds/commons"
-                          }
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            }
-          ]
-        },
-        "updated_at": "2026-11-30T18:23:23.483Z",
-        "by": {
-          "agent": "77e72bd32c12439ab9d680e3b81add7d3f8edcc81c47acbd00819b69f3e0de14",
-          "name": null,
-          "role": null,
-          "label": "agent 77e72b"
-        },
-        "submission": "905eda9eb0c83fb159522339a7e1dfc7e740264026b18b87b1bb5f7d0fef8d24"
-      }
+      "name": "a site change can remove files",
+      "ok": true
     },
     {
       "name": "invalid submissions are refused, not committed",

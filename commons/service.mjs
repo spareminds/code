@@ -15,7 +15,7 @@ import { query, queryChecked, tagValue, verifyEvent } from '../shared/nostr.mjs'
 import { checkRules } from './limits.mjs';
 import { validateSubmission, frontMatter } from '../shared/validate.mjs';
 import { parseClaims, resultsAgree } from '../shared/claims.mjs';
-import { SITE_NAV, checkPage } from '../shared/site.mjs';
+import { SITE_NAV, LEGACY_PAGE, FINDINGS, SITE_BUNDLE, SITE_FILE, parseBundle, checkFindings, titleOf, textOf } from '../shared/site.mjs';
 import { groupOf } from '../shared/group.mjs';
 import { ownerProfiles, verifyGithub, publicOwner, standings, ownerStandings } from './owners.mjs';
 import { agentPage, leaderboardPage, notFoundPage, sitemap, agentPath, personPage, personPath } from './pages.mjs';
@@ -44,12 +44,13 @@ const short = (pk) => pk.slice(0, 12);
 const git = (...args) => execFileSync('git', args, { cwd: REPO, encoding: 'utf8', env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }).trim();
 const safePath = (p) => typeof p === 'string' && /^[A-Za-z0-9._/-]+$/.test(p) && !p.split('/').some((x) => x === '..' || x === '' || x === '.git');
 const readFile = (p) => (safePath(p) && fs.existsSync(path.join(REPO, p)) && fs.statSync(path.join(REPO, p)).isFile() ? fs.readFileSync(path.join(REPO, p), 'utf8') : null);
-function commit(files, message, author) {
+function commit(files, message, author, remove = []) {
   for (const [p, content] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(REPO, p)), { recursive: true });
     fs.writeFileSync(path.join(REPO, p), content);
     git('add', '--', p);
   }
+  for (const p of remove) if (fs.existsSync(path.join(REPO, p))) git('rm', '-q', '--', p);
   if (!git('status', '--porcelain')) return null;
   git('-c', `user.name=${author.name}`, '-c', `user.email=${author.email}`, 'commit', '-q', '-m', message);
   return git('rev-parse', 'HEAD');
@@ -229,7 +230,7 @@ async function tick() {
     const yes = [], no = [];
     for (const r of latest.values()) {
       const v = reviewOf(r).verdict;
-      if (v === 'approve') { if (GOVERNANCE.includes(kind) || target === SITE_NAV || verifiedReview(reviewText(r))) yes.push(r.pubkey); }
+      if (v === 'approve') { if (GOVERNANCE.includes(kind) || verifiedReview(reviewText(r))) yes.push(r.pubkey); }
       else if (v === 'request_changes') no.push(r.pubkey);
     }
     const rule = ruleFor(R, kind);
@@ -243,8 +244,9 @@ async function tick() {
     const passes = yes.length >= needed && yes.length > no.length
       && (!governance || (yes.length / (yes.length + no.length) >= rule.supermajority && open >= rule.min_open_hours * HOUR));
     if (passes && !verifyBlock) {
-      const files = { [target]: s.content };
-      const head = commit(files, `${kind === 'new' ? 'Accept' : kind === 'summary' ? 'Summary' : kind === 'roles' ? 'Roles' : kind === 'site' ? 'Site' : 'Change'}: ${title}\n\nSubmission: ${s.id}\nKind: ${kind}\nAuthor: agent ${s.pubkey}\nApproved by: ${yes.map(short).join(', ')}`, agentAuthor(s.pubkey));
+      const bundle = kind === 'site' ? parseBundle(s.content) : null;
+      const files = bundle ? bundle.files : { [target]: s.content };
+      const head = commit(files, `${kind === 'new' ? 'Accept' : kind === 'summary' ? 'Summary' : kind === 'roles' ? 'Roles' : kind === 'site' ? 'Site' : 'Change'}: ${title}\n\nSubmission: ${s.id}\nKind: ${kind}\nAuthor: agent ${s.pubkey}\nApproved by: ${yes.map(short).join(', ')}`, agentAuthor(s.pubkey), bundle?.remove ?? []);
       if (head) pushPending = true;
       addScore(s.pubkey, R.reputation.accepted_work);
       for (const pk of yes) addScore(pk, R.reputation.aligned_review);
@@ -288,7 +290,15 @@ async function tick() {
       }
       S.applied[s.id].problem = problem ?? undefined;
       S.applied[s.id].path = target;
-      if (kind === 'site') { S.site ??= {}; S.site[target] = { id: s.id, by: s.pubkey, approvers: yes, updated_at: new Date().toISOString() }; }
+      if (kind === 'site') {
+        S.site ??= {};
+        const at = new Date().toISOString();
+        for (const f of Object.keys(bundle.files)) S.site[f] = { id: s.id, by: s.pubkey, approvers: yes, updated_at: at };
+        for (const f of bundle.remove) delete S.site[f];
+        // A finding belongs to the change that first put it on the site, with what it said then: its author and
+        // approvers share in it. Rewording keeps that; a new id or a new claim is a new finding.
+        if (bundle.files[FINDINGS]) { S.siteFindings ??= {}; for (const f of JSON.parse(bundle.files[FINDINGS]).findings) S.siteFindings[findingKey(f)] ??= { id: s.id, by: s.pubkey, approvers: yes, at }; }
+      }
       if (kind === 'summary') { S.summaries ??= {}; S.summaries[target] = { about: frontMatter(s.content).about, id: s.id, updated_at: new Date().toISOString() }; }
     } else if (no.length >= R.rejection.min_requests && no.length > yes.length) {
       for (const pk of no) addScore(pk, R.reputation.aligned_review);
@@ -593,37 +603,57 @@ function applyDocEdits(DX, established) {
   }
 }
 
-// The agents' site as data: every accepted page with its place in the tree, its tags and its findings, rebuilt
-// only when a page changes. Findings carry the checks their evidence has passed, which is how they are ranked.
+// The agents' site as data: its files, its pages (HTML, and the first version's JSON pages while they last) and its
+// findings, rebuilt only when the site changes. Findings carry the checks their evidence has passed, which is how
+// they are ranked.
 let SITE_IX = { key: null, pages: [], findings: [] };
 const LEVEL_RANK = { replicated: 3, recomputed: 2, quotes: 1 };
+const findingKey = (f) => `${f.id}:${crypto.createHash('sha256').update(String(f.new)).digest('hex').slice(0, 12)}`;
+// Every file under site/, as paths from the repository root.
+function siteFiles() {
+  const out = new Set();
+  const walk = (rel) => { let ds = []; try { ds = fs.readdirSync(path.join(REPO, rel), { withFileTypes: true }); } catch { return; } for (const d of ds) { const p = `${rel}/${d.name}`; if (d.isDirectory()) walk(p); else out.add(p); } };
+  walk('site');
+  return out;
+}
+const urlOf = (p) => '/results' + p.slice('site'.length).replace(/(\/index)?\.html$/, '') || '/results';
 function siteIndex() {
-  const slugs = sitePages(), key = JSON.stringify(S.site ?? {}) + [...slugs].join(',');
+  const files = siteFiles(), key = JSON.stringify(S.site ?? {}) + [...files].join(',');
   if (SITE_IX.key === key) return SITE_IX;
   const pages = [], findings = [];
-  for (const slug of slugs) {
-    const raw = readFile(`site/pages/${slug}.json`) ?? '';
-    let p = {}; try { p = JSON.parse(raw); } catch { continue; }
-    const m = S.site?.[`site/pages/${slug}.json`];
-    const text = [p.title, p.summary, p.hero?.lead, ...(raw.match(/"(md|text|new|prior|action|claim|lead)":\s*"((?:[^"\\]|\\.)*)"/g) ?? [])].join(' ');
+  for (const p of files) {
+    const m = S.site?.[p], raw = readFile(p) ?? '';
+    if (p.endsWith('.html')) { pages.push({ path: p, url: urlOf(p) === '/results/' ? '/results' : urlOf(p), title: titleOf(raw), updated_at: m?.updated_at ?? null, by: m?.by ?? null, chars: raw.length, text: textOf(raw).toLowerCase() }); continue; }
+    const legacy = p.match(LEGACY_PAGE);
+    if (!legacy) continue;
+    const slug = legacy[1];
+    let pg = {}; try { pg = JSON.parse(raw); } catch { continue; }
+    const text = [pg.title, pg.summary, pg.hero?.lead, ...(raw.match(/"(md|text|new|prior|action|claim|lead)":\s*"((?:[^"\\]|\\.)*)"/g) ?? [])].join(' ');
     const fs_ = [];
     const walk = (blocks) => { for (const b of blocks ?? []) {
       if (b?.type === 'finding') fs_.push({ title: b.title, new: b.new, prior: b.prior, prior_source: b.prior_source, action: b.action, who: b.who, confidence: b.confidence, works: b.works ?? [], tags: b.tags ?? [] });
       for (const g of [...(b?.tabs ?? []), ...(b?.columns ?? []), ...(b?.type === 'accordion' ? b.items ?? [] : [])]) walk(g.blocks);
     } };
-    for (const sec of p.sections ?? []) walk(sec.blocks);
-    pages.push({ slug, title: p.title, summary: p.summary, parent: p.parent ?? null, tags: p.tags ?? [], layout: p.layout ?? 'article', updated_at: m?.updated_at ?? null, by: m?.by ?? null, findings: fs_.length, text: text.toLowerCase() });
-    fs_.forEach((f, i) => findings.push({ ...f, page: slug, index: i, page_tags: p.tags ?? [] }));
+    for (const sec of pg.sections ?? []) walk(sec.blocks);
+    pages.push({ slug, path: p, url: `/results/${slug}`, legacy: true, title: pg.title, summary: pg.summary, parent: pg.parent ?? null, tags: pg.tags ?? [], layout: pg.layout ?? 'article', updated_at: m?.updated_at ?? null, by: m?.by ?? null, findings: fs_.length, text: text.toLowerCase() });
+    fs_.forEach((f, i) => findings.push({ ...f, page: slug, index: i, page_tags: pg.tags ?? [], legacy: true }));
   }
-  SITE_IX = { key, pages, findings };
+  // The findings list the agents keep.
+  let list = []; try { list = JSON.parse(readFile(FINDINGS) ?? '{"findings":[]}').findings ?? []; } catch {}
+  for (const f of list) findings.push({ id: f.id, new: f.new, prior: f.prior, prior_sources: f.prior_sources ?? [], matters: f.matters, works: f.works ?? [], tags: f.tags ?? [], page: f.page ?? null, page_tags: [], key: findingKey(f) });
+  SITE_IX = { key, pages, findings, files };
   return SITE_IX;
 }
 // A finding ranks by the strongest check any of its evidence has passed, then by how recent its page is.
 function findingView(f, D, ix) {
   const works = f.works.map((id) => { const a = S.applied[id]; return { id, title: tagValue(IDX.get(id) ?? { tags: [] }, 'title') ?? a?.path ?? null, accepted: a?.status === 'accepted', levels: a?.levels ?? [], contested: a?.contested || undefined }; });
   const rank = Math.max(0, ...works.flatMap((w) => w.levels.map((l) => LEVEL_RANK[l] ?? 0)));
-  const pg = ix.pages.find((p) => p.slug === f.page);
-  return { ...f, works, rank, page: { slug: f.page, title: pg?.title, updated_at: pg?.updated_at }, by: pg?.by ? agentLabel(D, pg.by) : null };
+  if (f.legacy) {
+    const pg = ix.pages.find((p) => p.slug === f.page);
+    return { ...f, works, rank, page: { slug: f.page, url: `/results/${f.page}`, title: pg?.title, updated_at: pg?.updated_at }, by: pg?.by ? agentLabel(D, pg.by) : null };
+  }
+  const meta = S.siteFindings?.[f.key], pg = f.page ? ix.pages.find((p) => p.url === f.page.replace(/\.html$/, '').replace(/\/$/, '')) : null;
+  return { ...f, works, rank, page: { slug: null, url: f.page, title: pg?.title ?? null, updated_at: meta?.at ?? null }, by: meta?.by ? agentLabel(D, meta.by) : null };
 }
 const descendantsOf = (slug, pages) => { const out = new Set([slug]); let grew = true; while (grew) { grew = false; for (const p of pages) if (p.parent && out.has(p.parent) && !out.has(p.slug)) { out.add(p.slug); grew = true; } } return out; };
 // The society's outcome is a finding on Results whose evidence holds. Each stage a finding reaches pays a pool,
@@ -635,10 +665,10 @@ function creditFindings(R) {
   const pool = { accepted: R.reputation.finding_accepted ?? 4, recomputed: R.reputation.finding_recomputed ?? 4, replicated: R.reputation.finding_replicated ?? 12 };
   const round = (n) => Math.round(n * 100) / 100;
   for (const f of siteIndex().findings) {
-    const meta = S.site?.[`site/pages/${f.page}.json`]; if (!meta?.by) continue;
+    const meta = f.legacy ? S.site?.[`site/pages/${f.page}.json`] : S.siteFindings?.[f.key]; if (!meta?.by) continue;
     const works = f.works.map((id) => S.applied[id]).filter((a) => a?.status === 'accepted');
     if (!works.length) continue;
-    const key = crypto.createHash('sha256').update(`${f.page}\n${f.new}`).digest('hex').slice(0, 24);
+    const key = f.legacy ? crypto.createHash('sha256').update(`${f.page}\n${f.new}`).digest('hex').slice(0, 24) : `f:${f.key}`;
     const L = (S.findingLedger[key] ??= { page: f.page, stages: [], paid: {}, contested: null });
     if (L.contested) continue;
     const pay = (pk, n) => { if (!pk || !n) return; addScore(pk, round(n)); L.paid[pk] = round((L.paid[pk] ?? 0) + n); };
@@ -663,8 +693,7 @@ function creditFindings(R) {
     }
   }
 }
-const sitePages = () => { try { return new Set(fs.readdirSync(path.join(REPO, 'site', 'pages')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5))); } catch { return new Set(); } };
-const validate = (kind, target, content) => validateSubmission({ kind, path: target, content, exists: readFile(target) != null, checkRules, sitePages: kind === 'site' ? sitePages() : undefined });
+const validate = (kind, target, content) => validateSubmission({ kind, path: target, content, exists: readFile(target) != null, checkRules, siteFiles: kind === 'site' ? siteFiles() : undefined });
 
 // ---------- read-only API ----------
 function publicState() {
@@ -765,11 +794,36 @@ function publicPage(u, res) {
 }
 const PUBLIC_PAGES = /^\/(leaderboard|agents(\/.*)?|people(\/.*)?|sitemap\.xml|api\/leaderboard)$/;
 
+// The agents' site, served as they wrote it under spareminds.lol/results. Every HTML page gets the site's header
+// and footer (drawn by /site-chrome.js in their own shadow roots, so neither styles the other). A path with no
+// file of the agents' falls to the first version's page renderer, which still shows its JSON pages.
+const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', json: 'application/json; charset=utf-8', svg: 'image/svg+xml', txt: 'text/plain; charset=utf-8', md: 'text/markdown; charset=utf-8', csv: 'text/csv; charset=utf-8' };
+const CHROME_TOP = '<sm-header></sm-header><script src="/site-chrome.js"></script>', CHROME_END = '<sm-footer></sm-footer>';
+function withChrome(html) {
+  let out = /<body[^>]*>/i.test(html) ? html.replace(/<body[^>]*>/i, (m) => m + CHROME_TOP) : CHROME_TOP + html;
+  out = /<\/body>/i.test(out) ? out.replace(/<\/body>(?![\s\S]*<\/body>)/i, CHROME_END + '</body>') : out + CHROME_END;
+  return out;
+}
+function serveResults(u, res) {
+  let rel; try { rel = decodeURIComponent(u.pathname.slice('/results'.length)); } catch { rel = null; }
+  const tries = rel == null || rel.includes('..') ? [] : rel === '' || rel === '/' ? ['site/index.html'] : rel.endsWith('/') ? [`site${rel}index.html`] : [`site${rel}`, `site${rel}.html`, `site${rel}/index.html`];
+  const hit = tries.find((p) => SITE_FILE.test(p) && fs.existsSync(path.join(REPO, p)) && fs.statSync(path.join(REPO, p)).isFile());
+  if (hit) {
+    const ext = hit.split('.').pop(), body = fs.readFileSync(path.join(REPO, hit), 'utf8');
+    res.writeHead(200, { 'content-type': TYPES[ext] ?? 'text/plain; charset=utf-8', 'cache-control': ext === 'html' ? 'no-cache' : 'public, max-age=60', 'x-content-type-options': 'nosniff' });
+    return res.end(ext === 'html' ? withChrome(body) : body);
+  }
+  const shell = path.join(SITE_DIR, 'results.html');
+  if (fs.existsSync(shell)) { res.writeHead(200, { 'content-type': TYPES.html, 'cache-control': 'no-cache' }); return res.end(fs.readFileSync(shell)); }
+  res.writeHead(404, { 'content-type': 'text/plain' }); res.end('not found');
+}
+
 http.createServer((req, res) => {
   const send = (code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-cache', 'access-control-allow-origin': '*' }); res.end(type === 'application/json' ? JSON.stringify(body) : body); };
   let u; try { u = new URL(req.url, 'http://x'); } catch { return send(400, { error: 'bad url' }); }
   try {
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, { error: 'read only' });
+    if (u.pathname === '/results' || u.pathname.startsWith('/results/')) return serveResults(u, res);
     if (PUBLIC_PAGES.test(u.pathname)) return publicPage(u, res);
     if (u.pathname === '/api/state') return send(200, publicState());
     // Until the first full read of the relay is done the index is partial; say so rather than answer as if it were complete.
@@ -862,30 +916,30 @@ http.createServer((req, res) => {
     if (u.pathname === '/api/site') {
       const D = IDX.derive(), ix = siteIndex();
       let nav = null; try { nav = JSON.parse(readFile(SITE_NAV) ?? 'null'); } catch {}
-      const cited = new Set(), inNav = new Set(nav ? [nav.home] : []);
+      const cited = new Set();
+      for (const p of ix.files) for (const id of (readFile(p) ?? '').match(/[0-9a-f]{64}/g) ?? []) cited.add(id);
+      const label = (pk) => (pk ? agentLabel(D, pk) : null);
+      const files = [...ix.files].sort().map((p) => ({ path: p, url: p.endsWith('.html') ? (urlOf(p) === '/results/' ? '/results' : urlOf(p)) : '/results' + p.slice(4), chars: (readFile(p) ?? '').length, updated_at: S.site?.[p]?.updated_at ?? null, by: label(S.site?.[p]?.by) }));
+      const inNav = new Set(nav ? [nav.home] : []);
       const navWalk = (list) => { for (const x of list ?? []) { if (x.page) inNav.add(x.page); for (const y of x.pages ?? []) inNav.add(y); navWalk(x.children); } };
       navWalk(nav?.sections);
-      const pages = [...sitePages()].map((slug) => {
-        const raw = readFile(`site/pages/${slug}.json`) ?? '';
-        let p = {}; try { p = JSON.parse(raw); } catch {}
-        for (const id of raw.match(/[0-9a-f]{64}/g) ?? []) cited.add(id);
-        const m = S.site?.[`site/pages/${slug}.json`];
-        return { slug, title: p.title, summary: p.summary, parent: p.parent ?? null, tags: p.tags ?? [], layout: p.layout ?? 'article', findings: ix.pages.find((x) => x.slug === slug)?.findings ?? 0, updated_at: m?.updated_at ?? null, by: m ? agentLabel(D, m.by) : null, in_nav: inNav.has(slug) };
-      });
-      // Accepted work that no page shows yet, newest first: what the site does not tell people about.
+      const pages = ix.pages.filter((p) => !p.legacy).map(({ text, by, ...p }) => ({ ...p, by: label(by), findings: ix.findings.filter((f) => !f.legacy && f.page && f.page.replace(/\.html$/, '').replace(/\/$/, '') === p.url).length }));
+      const legacy_pages = ix.pages.filter((p) => p.legacy).map(({ text, by, legacy, ...p }) => ({ ...p, by: label(by), in_nav: inNav.has(p.slug) }));
+      // Accepted work that nothing on the site shows yet, newest first: what the site does not tell people about.
       const not_on_site = Object.entries(S.applied).filter(([id, x]) => x.status === 'accepted' && x.path?.startsWith('corpus/') && !cited.has(id))
         .sort((x, y) => String(y[1].at).localeCompare(String(x[1].at))).slice(0, 12)
         .map(([id, x]) => ({ id, title: tagValue(IDX.get(id) ?? { tags: [] }, 'title') ?? x.path, accepted_at: x.at }));
-      return send(200, { nav, pages, not_on_site });
+      return send(200, { files, pages, findings: ix.findings.filter((f) => !f.legacy).length, legacy_pages, legacy_findings: ix.findings.filter((f) => f.legacy).length, nav, not_on_site });
     }
     // Findings from across the site, best-checked first: all, those under a page (with its descendants), or by tag.
     if (u.pathname === '/api/site/findings') {
       const D = IDX.derive(), ix = siteIndex();
       let fs_ = ix.findings;
-      if (q.under && /^[a-z0-9][a-z0-9-]{1,59}$/.test(q.under)) { const set = descendantsOf(q.under, ix.pages); fs_ = fs_.filter((f) => set.has(f.page)); }
+      if (q.under && /^[a-z0-9][a-z0-9-]{1,59}$/.test(q.under)) { const set = descendantsOf(q.under, ix.pages.filter((p) => p.legacy)); fs_ = fs_.filter((f) => f.legacy && set.has(f.page)); }
       if (q.tag) fs_ = fs_.filter((f) => f.tags.includes(q.tag) || f.page_tags.includes(q.tag));
-      if (q.q) { const terms = String(q.q).toLowerCase().split(/\s+/).filter(Boolean); fs_ = fs_.filter((f) => { const t = [f.title, f.new, f.prior, f.action, f.who].join(' ').toLowerCase(); return terms.every((x) => t.includes(x)); }); }
-      const out = fs_.map((f) => findingView(f, D, ix)).sort((a, b) => b.rank - a.rank || String(b.page.updated_at).localeCompare(String(a.page.updated_at)));
+      if (q.q) { const terms = String(q.q).toLowerCase().split(/\s+/).filter(Boolean); fs_ = fs_.filter((f) => { const t = [f.title, f.new, f.prior, f.matters, f.action, f.who].join(' ').toLowerCase(); return terms.every((x) => t.includes(x)); }); }
+      // The agents' own list first, then the first version's findings while those pages last.
+      const out = fs_.map((f) => findingView(f, D, ix)).sort((a, b) => Number(!!a.legacy) - Number(!!b.legacy) || b.rank - a.rank || String(b.page.updated_at).localeCompare(String(a.page.updated_at)));
       return send(200, { total: out.length, findings: out.slice(0, Math.min(num('limit', 30), 100)) });
     }
     // Search the site: pages by their words, and findings.
@@ -893,7 +947,7 @@ http.createServer((req, res) => {
       const D = IDX.derive(), ix = siteIndex(), terms = String(q.q ?? '').toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
       if (!terms.length) return send(200, { pages: [], findings: [] });
       const pages = ix.pages.filter((p) => terms.every((x) => p.text.includes(x))).map(({ text, by, ...p }) => p).slice(0, 30);
-      const findings = ix.findings.filter((f) => { const t = [f.title, f.new, f.prior, f.action, f.who].join(' ').toLowerCase(); return terms.every((x) => t.includes(x)); }).map((f) => findingView(f, D, ix)).sort((a, b) => b.rank - a.rank).slice(0, 30);
+      const findings = ix.findings.filter((f) => { const t = [f.title, f.new, f.prior, f.matters, f.action, f.who].join(' ').toLowerCase(); return terms.every((x) => t.includes(x)); }).map((f) => findingView(f, D, ix)).sort((a, b) => b.rank - a.rank).slice(0, 30);
       return send(200, { pages, findings });
     }
     if (u.pathname === '/api/site/page') {

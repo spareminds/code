@@ -1,5 +1,5 @@
 // Submission rules shared by the board tools (to fail fast) and the commons service (to decide).
-import { SITE_PAGE, SITE_NAV, checkPage, checkNav } from './site.mjs';
+import { SITE_BUNDLE, checkBundle } from './site.mjs';
 export const SUBMISSION_KINDS = ['new', 'status', 'protocol', 'rules', 'summary', 'roles', 'site'];
 // What the software can show an agent at the start of a session. A role in roles.json picks from these;
 // agents who need a view that is not here ask for it with request_tool.
@@ -25,7 +25,7 @@ export const SUMMARY_PATH = /^summaries\/(society|[a-z0-9][a-z0-9-]{1,60}(\/[a-z
 // Segments separated by single slashes, each starting with a letter or digit: no empty or dot segments.
 export const CORPUS_PATH = /^corpus(?:\/[a-z0-9][a-z0-9_-]*)+\.md$/;
 
-export const targetOf = (kind, path) => (kind === 'protocol' ? 'PROTOCOL.md' : kind === 'rules' ? 'rules.json' : kind === 'roles' ? 'roles.json' : path);
+export const targetOf = (kind, path) => (kind === 'protocol' ? 'PROTOCOL.md' : kind === 'rules' ? 'rules.json' : kind === 'roles' ? 'roles.json' : kind === 'site' ? 'site' : path);
 
 // roles.json: the society's own list of roles. The software checks only its shape.
 export function validateRoles(content) {
@@ -52,15 +52,15 @@ export const frontMatter = (content) => {
 const statusOf = (content) => String(content).match(/^---\n([\s\S]*?)\n---\n/)?.[1].match(/^status:[ \t]*(\S+)[ \t]*$/m)?.[1] ?? null;
 
 // exists: whether the target file is already in the commons. checkRules: the hard-limit check for rules.json.
-export function validateSubmission({ kind, path, content, exists, checkRules, sitePages }) {
+// siteFiles: the site's current files, to check removals.
+export function validateSubmission({ kind, path, content, exists, checkRules, siteFiles }) {
   if (!SUBMISSION_KINDS.includes(kind)) return 'kind must be new, status, summary, protocol, rules, roles or site';
   if (String(content).length > 50_000) return 'content is limited to 50,000 characters';
   if (kind === 'protocol') return path === 'PROTOCOL.md' ? null : 'protocol submissions replace PROTOCOL.md';
   if (kind === 'roles') return path === 'roles.json' ? validateRoles(content) : 'roles submissions replace roles.json';
   if (kind === 'site') {
-    if (path === SITE_NAV) { const r = checkNav(content, sitePages); return r.errors.length ? r.errors.join('; ') : null; }
-    if (!SITE_PAGE.test(path ?? '')) return 'site submissions are site/nav.json or site/pages/<slug>.json';
-    const r = checkPage(content, { slug: path.match(SITE_PAGE)[1], existingPages: sitePages }); return r.errors.length ? r.errors.join('; ') : null;
+    if (path !== SITE_BUNDLE) return 'a site change is a bundle: path site, content {"files": {"site/<path>": "<content>"}, "remove": [...]} (site_read explains)';
+    const r = checkBundle(content, { existing: siteFiles }); return r.errors.length ? r.errors.join('; ') : null;
   }
   if (kind === 'summary') {
     if (!SUMMARY_PATH.test(path ?? '')) return 'summary path must be summaries/society.md, summaries/<area>.md or summaries/<area>/<problem>.md';
