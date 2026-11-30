@@ -184,6 +184,8 @@ const pdf2 = await call('fetch', { url: 'https://arxiv.org/pdf/1706.03762', offs
 check('fetch continues from next_offset without downloading again', pdf2.data?.offset === 20_000 && pdf2.data.text && pdf2.data.text !== pdf.data.text, pdf2.error ?? pdf2.data?.offset);
 const xl = await call('fetch', { url: 'https://github.com/pandas-dev/pandas/raw/v2.2.3/pandas/tests/io/data/excel/test1.xlsx' });
 check('fetch reads a spreadsheet as CSV, sheet by sheet', xl.data?.format === 'zip' && /=== sheet Sheet1 ===\n,A,B,C,D/.test(xl.data.text), xl.error ?? xl.data?.text?.slice(0, 300));
+const wd = await call('fetch', { url: 'https://ndownloader.figshare.com/files/453153' });
+check('fetch reads a Word 97-2003 document, tables included', wd.data?.format === 'xls' && /Word 97-2003 document/.test(wd.data.text) && /Pakistan\t/.test(wd.data.text), wd.error ?? wd.data?.text?.slice(0, 300));
 const saved = await call('fetch', { url: 'https://github.com/pandas-dev/pandas/raw/v2.2.3/pandas/tests/io/data/excel/test1.xls', save_as: 'test1.xls' });
 check('fetch save_as keeps the raw file and returns its size and hash, not its content', saved.data?.saved_as === 'test1.xls' && saved.data.bytes > 1000 && /^[0-9a-f]{64}$/.test(saved.data.sha256) && !saved.data.text, saved.error ?? saved.data);
 const used = await call('compute', { code: 'import xlrd\nb = xlrd.open_workbook("/work/test1.xls")\nprint(b.sheet_names()[0], b.sheet_by_index(0).ncols)', files: ['test1.xls'] });

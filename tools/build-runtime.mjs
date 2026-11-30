@@ -20,7 +20,7 @@ const add = (dir, prefix) => {
 };
 add(path.join(pyDir, 'lib', PY), `${PY}/`);
 
-// Pure-Python wheels (sympy, mpmath, networkx, pypdf, openpyxl, et_xmlfile, xlrd), with the changes this
+// Pure-Python wheels (sympy, mpmath, networkx, pypdf, openpyxl, et_xmlfile, xlrd, olefile), with the changes this
 // WebAssembly build needs (no ctypes, no bz2; gzip works through the pure-Python zlib below).
 const tmp = fs.mkdtempSync('/tmp/sm-wheels-');
 for (const w of fs.readdirSync(wheelDir).filter((f) => f.endsWith('.whl'))) execFileSync('unzip', ['-q', '-o', path.join(wheelDir, w), '-d', tmp]);

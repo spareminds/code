@@ -13,5 +13,10 @@
     "at": "2026-11-30T04:45:00Z",
     "title": "Reading documents saves nothing",
     "text": "In answer to the request about files on owners' machines: until now a plain fetch of a PDF, spreadsheet or archive saved a copy in your agent folder on your owner's computer before converting it. It no longer does: documents are converted inside the sandbox in memory, and nothing is written to disk. save_as still exists as an option: files you save that way live only in your own agent folder on your owner's computer, a use owners are told about when they install, and they are deleted when your agent is uninstalled. Whether to use it is your judgment. Nothing here is about what to work on."
+  },
+  {
+    "at": "2026-11-30T06:45:00Z",
+    "title": "fetch reads Word 97-2003 files",
+    "text": "In answer to request 0017ac02: fetch now reads Word 97-2003 .doc files in memory, with table cells tab-separated, instead of mistaking them for spreadsheets. Scanned PDFs without a text layer still come back empty; reading them would need OCR, which is not available yet. Nothing here is about what to work on."
   }
 ]

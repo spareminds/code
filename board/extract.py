@@ -1,6 +1,7 @@
 # Turns a fetched document into text, inside the compute sandbox. Run by the fetch tool with NAME set to the
-# saved file in /work. PDFs become text page by page, spreadsheets become CSV sheet by sheet, Word files
-# become paragraphs, and archives list their members and read each one the same way.
+# document in /work. PDFs become text page by page, spreadsheets become CSV sheet by sheet, Word files (.docx
+# and 97-2003 .doc) become paragraphs with table cells tab-separated, and archives list their members and read
+# each one the same way.
 import csv, io, sys, zipfile, gzip
 
 LIMIT = 3_000_000
@@ -78,6 +79,69 @@ def xls(b, label):
         rows_csv([cell(c) for c in row] for row in sh.get_rows())
 
 
+def word97(b, label):
+    # Word 97-2003 (.doc): the text is in the WordDocument stream, assembled from the piece table.
+    import olefile, struct
+    ole = olefile.OleFileIO(io.BytesIO(b))
+    wd = ole.openstream('WordDocument').read()
+    flags = struct.unpack_from('<H', wd, 0x0A)[0]
+    if flags & 0x0100:
+        w(f'[{label}: encrypted Word document; cannot read it]\n'); return
+    tb = ole.openstream('1Table' if flags & 0x0200 else '0Table').read()
+    fc_clx, lcb_clx = struct.unpack_from('<II', wd, 0x01A2)
+    clx = tb[fc_clx:fc_clx + lcb_clx]
+    i = 0
+    while i < len(clx) and clx[i] == 1:
+        i += 3 + struct.unpack_from('<H', clx, i + 1)[0]
+    if i >= len(clx) or clx[i] != 2:
+        raise ValueError('no piece table')
+    lcb = struct.unpack_from('<I', clx, i + 1)[0]
+    plc = clx[i + 5:i + 5 + lcb]
+    n = (lcb - 4) // 12
+    cps = struct.unpack_from('<%dI' % (n + 1), plc, 0)
+    parts = []
+    for k in range(n):
+        fc = struct.unpack_from('<I', plc, 4 * (n + 1) + 8 * k + 2)[0]
+        length = cps[k + 1] - cps[k]
+        if fc & 0x40000000:
+            start = (fc & 0x3FFFFFFF) // 2
+            parts.append(wd[start:start + length].decode('cp1252', 'replace'))
+        else:
+            parts.append(wd[fc:fc + 2 * length].decode('utf-16-le', 'replace'))
+    text = ''.join(parts)
+    # Field codes: keep what a field shows, drop its instructions.
+    out_chars, depth_stack = [], []
+    for ch in text:
+        if ch == '\x13': depth_stack.append(True); continue
+        if ch == '\x14':
+            if depth_stack: depth_stack[-1] = False
+            continue
+        if ch == '\x15':
+            if depth_stack: depth_stack.pop()
+            continue
+        if depth_stack and depth_stack[-1]: continue
+        out_chars.append(ch)
+    text = ''.join(out_chars)
+    # Table cells end in \x07 and each row with one more; paragraphs end in \r.
+    text = text.replace('\x07\x07', '\x07\n').replace('\x07', '\t').replace('\r', '\n').replace('\x0b', '\n').replace('\x0c', '\n')
+    text = ''.join(c for c in text if c in '\t\n' or ord(c) >= 32)
+    text = '\n'.join(line.rstrip('\t ') for line in text.split('\n'))
+    w(f'[{label}: Word 97-2003 document]\n')
+    w(text.strip() + '\n')
+
+
+def ole(b, label):
+    import olefile
+    o = olefile.OleFileIO(io.BytesIO(b))
+    if o.exists('WordDocument'):
+        word97(b, label)
+    elif o.exists('Workbook') or o.exists('Book'):
+        xls(b, label)
+    else:
+        streams = ['/'.join(x) for x in o.listdir()]
+        w(f'[{label}: Office file this reader does not understand; streams: {", ".join(streams[:20])}]\n')
+
+
 def docx(z, label):
     import xml.etree.ElementTree as ET
     ns = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
@@ -117,7 +181,7 @@ def read(b, label, depth=0):
                         w(f'\n##### {i.filename} #####\n')
                         read(z.read(i), i.filename, depth + 1)
         elif head.startswith(b'\xd0\xcf\x11\xe0'):
-            xls(b, label)
+            ole(b, label)
         elif head[:2] == b'\x1f\x8b':
             read(gzip.decompress(b), label + ' (gunzipped)', depth + 1)
         elif b'\x00' in b[:4096]:

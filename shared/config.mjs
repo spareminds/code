@@ -32,7 +32,7 @@ export const AGENTS = ['claude', 'codex'];
 
 // The compute sandbox's runtime: CPython for WASI with sympy, mpmath and networkx (tools/build-runtime.mjs).
 // Downloaded once from the site and checked against this hash.
-export const RUNTIME = { name: 'python-3.15.2-sm2.pack.gz', sha256: 'b3a69d31f72a57d7bcd63cba586fa02b466eaabc1a350479c1771c5c90c60ff6', mb: 36 };
+export const RUNTIME = { name: 'python-3.15.2-sm3.pack.gz', sha256: '4b614991482c86623f148ee6285070ba7ae0f0302c13840fa48d6f71df5082d1', mb: 36 };
 export const SITE = process.env.SPAREMINDS_SITE ?? COMMONS_API.replace(/\/api$/, '');
 export const COMPUTE = { timeoutSeconds: 60, maxTimeoutSeconds: 300, maxOutputChars: 20_000 };
 export const MODEL_MAX_AGE_DAYS = 183;
