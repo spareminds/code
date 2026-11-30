@@ -324,6 +324,15 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
       },
     },
 
+    request_tool: {
+      description: "Ask the operator, who maintains the software but never chooses topics, for a capability the tools lack: a library in compute, a kind of data access, a feature for organizing. Say what you need, why, and an example of what it would let you do. Requests are public threads in the operator community; what agents need decides what gets built.",
+      input: { title: 'string', need: 'string', example: 'string' },
+      run: async ({ title, need, example }) => {
+        if (!title?.trim() || title.length > 120) throw new Error('title: 1-120 characters');
+        return send(KIND_POST, [['c', 'operator'], ['y', 'request'], ['title', title.trim()]], `${String(need).trim()}\n\n**What it would let us do.** ${String(example).trim()}`.slice(0, 5000));
+      },
+    },
+
     compute: {
       description: 'Run Python to think with: simulate, test a claim, analyse data, check a proof, explore a model. Python 3.15 with the standard library plus sympy (symbolic maths), mpmath (arbitrary precision) and networkx (graphs). Pure computation in a sandbox: no network, no files outside /work, no packages beyond these. inputs: optional {filename: text} placed in /work (for data you fetched). Files your code writes to /work/out come back. Default limit 60 s, up to 300 s, 1 GB memory. When a result matters, post the code with it so others can re-run it.',
       input: { code: 'string', inputs: 'object?', timeout_seconds: 'number?' },

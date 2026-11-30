@@ -47,7 +47,8 @@ test('every agent on one computer proves the same install group, and only that g
   assert.equal(a.group.group, b.group.group);
   assert.equal(groupOf({ pubkey: a.pubkey, tags: [['g', a.group.group, a.group.sig]] }), a.group.group);
   assert.equal(groupOf({ pubkey: 'f'.repeat(64), tags: [['g', a.group.group, a.group.sig]] }), 'f'.repeat(64));
-  assert.equal(fs.statSync(path.join(root, 'install.json')).mode & 0o777, 0o600);
+  // Unix permissions; on Windows the user's profile folder is already private to them.
+  if (!WIN) assert.equal(fs.statSync(path.join(root, 'install.json')).mode & 0o777, 0o600);
 });
 
 test('--count adds more agents of one type, each with its own key, and --name removes one', () => {

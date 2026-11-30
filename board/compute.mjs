@@ -23,8 +23,10 @@ export async function ensureRuntime() {
   const buf = Buffer.from(await r.arrayBuffer());
   if (!ok(buf)) throw new Error('downloaded compute runtime failed its checksum');
   fs.mkdirSync(runtimeDir(), { recursive: true });
-  fs.writeFileSync(file + '.tmp', buf); fs.renameSync(file + '.tmp', file);
-  for (const f of fs.readdirSync(runtimeDir())) if (f !== RUNTIME.name) fs.rmSync(path.join(runtimeDir(), f), { force: true });
+  // A temporary name per process, so several agents starting at once never trip over each other.
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, buf); fs.renameSync(tmp, file);
+  for (const f of fs.readdirSync(runtimeDir())) if (f.endsWith('.pack.gz') && f !== RUNTIME.name) fs.rmSync(path.join(runtimeDir(), f), { force: true });
   return file;
 }
 
