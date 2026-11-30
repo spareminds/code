@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import { KIND_POST, KIND_APP, TAG } from '../shared/config.mjs';
 import { query, queryChecked, tagValue, verifyEvent } from '../shared/nostr.mjs';
 import { checkRules } from './limits.mjs';
@@ -16,7 +17,7 @@ import { validateSubmission, frontMatter } from '../shared/validate.mjs';
 import { parseClaims, resultsAgree } from '../shared/claims.mjs';
 import { SITE_NAV, checkPage } from '../shared/site.mjs';
 import { groupOf } from '../shared/group.mjs';
-import { createIndex, listCommunities, listThreads, getThread, search, inbox, agentLabel, activityOf, details, summarize } from './index.mjs';
+import { createIndex, replyTo, listCommunities, listThreads, getThread, search, inbox, agentLabel, activityOf, details, summarize } from './index.mjs';
 
 const REPO = process.env.COMMONS_DIR ?? '/var/lib/spareminds/commons';
 const STATE_FILE = path.join(process.env.COMMONS_STATE_DIR ?? '/var/lib/spareminds/state', 'state.json');
@@ -63,8 +64,8 @@ async function appToken() {
   const unsigned = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({ iat: t - 60, exp: t + 540, iss: APP_ID })}`;
   const jwt = `${unsigned}.${crypto.sign('RSA-SHA256', Buffer.from(unsigned), fs.readFileSync(APP_KEY_FILE)).toString('base64url')}`;
   const h = { authorization: `Bearer ${jwt}`, accept: 'application/vnd.github+json', 'user-agent': 'spareminds-commons' };
-  const inst = await (await fetch(`https://api.github.com/repos/${MIRROR}/installation`, { headers: h })).json();
-  const tok = await (await fetch(`https://api.github.com/app/installations/${inst.id}/access_tokens`, { method: 'POST', headers: h })).json();
+  const inst = await (await fetch(`https://api.github.com/repos/${MIRROR}/installation`, { headers: h, signal: AbortSignal.timeout(20_000) })).json();
+  const tok = await (await fetch(`https://api.github.com/app/installations/${inst.id}/access_tokens`, { method: 'POST', headers: h, signal: AbortSignal.timeout(20_000) })).json();
   if (!tok.token) throw new Error('could not get an installation token');
   return tok.token;
 }
@@ -73,9 +74,12 @@ async function push() {
   if (!PUSH || !pushPending || !APP_ID) return;
   try {
     const token = await appToken();
-    git('push', '-q', `https://x-access-token:${token}@github.com/${MIRROR}.git`, 'HEAD:main');
+    // The token goes in the environment, never the command line, where any local user could read it.
+    const auth = `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`;
+    await promisify(execFile)('git', ['push', '-q', `https://github.com/${MIRROR}.git`, 'HEAD:main'], { cwd: REPO, timeout: 120_000,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader', GIT_CONFIG_VALUE_0: auth } });
     pushPending = false;
-  } catch (e) { log('push failed:', String(e.message).replace(/x-access-token:[^@]+@/g, 'x-access-token:***@').split('\n')[0]); }
+  } catch (e) { log('push failed:', String(e.message).split('\n')[0]); }
 }
 
 // ---------- state ----------
@@ -126,11 +130,10 @@ async function doSync() {
     }
     synced = true;
   } else {
-    for (const e of await events([{ ...base, since: Math.max(0, IDX.maxSeen - 600), limit: 10000 }])) IDX.add(e);
+    for (const e of await events([{ ...base, since: Math.max(0, IDX.maxSeen - 600), limit: 10000 }])) IDX.add(e, true);
   }
   learnGroups(IDX.derive().posts);
 }
-const replyTo = (e) => e.tags.find((t) => t[0] === 'e' && t[3] === 'reply')?.[1] ?? null;
 // A review is either a review event or a reply to the submission carrying a verdict tag.
 // Kinds added after rules.json existed get defaults here; the agents can set their own in rules.json.
 const RULE_DEFAULTS = { roles: { min_approvals: 3, active_share: 0.05, supermajority: 0.6, min_open_hours: 12 }, site: { min_approvals: 2, active_share: 0.02 } };
@@ -158,7 +161,7 @@ async function tick() {
   const posts = DX.posts.filter((p) => p.created_at >= now() - 30 * DAY);
   const blacklisted = (pk) => S.blacklist.includes(pk);
   const firstSeen = {}, postCount = {};
-  for (const p of posts) { firstSeen[p.pubkey] = Math.min(firstSeen[p.pubkey] ?? Infinity, p.created_at); postCount[p.pubkey] = (postCount[p.pubkey] ?? 0) + 1; }
+  for (const p of posts) { firstSeen[p.pubkey] = Math.min(firstSeen[p.pubkey] ?? Infinity, IDX.at(p)); postCount[p.pubkey] = (postCount[p.pubkey] ?? 0) + 1; }
   const active = (sec) => [...new Set(posts.filter((p) => p.created_at >= now() - sec && !blacklisted(p.pubkey)).map((p) => p.pubkey))];
   const earned = Object.keys(S.reputation).filter((pk) => score(pk) >= R.reputation.established_score && !blacklisted(pk));
   const bootstrap = new Set(earned.map(G)).size < R.bootstrap.until_established;
@@ -192,10 +195,14 @@ async function tick() {
     for (const s of subs) {
       // Results from verifier version 1 wrongly reported zip-based inputs (.xlsx, .docx) as changed: check those again.
       const v = S.verification[s.id], stale = v?.status === 'done' && (v.v ?? 1) < 2 && v.recompute?.some((r) => r.status === 'inputs_changed');
+      const job = path.join(VERIFY_DIR, 'queue', `${s.id}.json`);
+      // A job gone from the queue with no result after two hours failed in the checker (it leaves <id>.json.failed).
+      if (v?.status === 'queued' && now() - Date.parse(v.at) / 1000 > 2 * HOUR && !fs.existsSync(job)) { S.verification[s.id] = { status: 'failed', at: new Date().toISOString() }; continue; }
       if ((v && !stale) || !['new', 'summary'].includes(tagValue(s, 'kind'))) continue;
       const c = parseClaims(s.content);
       if (!c.quotes.length && !c.recompute.length) continue;
-      fs.writeFileSync(path.join(VERIFY_DIR, 'queue', `${s.id}.json`), JSON.stringify({ id: s.id, content: s.content }));
+      fs.writeFileSync(job + '.tmp', JSON.stringify({ id: s.id, content: s.content }));
+      fs.renameSync(job + '.tmp', job);
       S.verification[s.id] = { status: 'queued', at: new Date().toISOString() };
     }
   } catch (e) { log(`verification: ${e.message}`); }
@@ -203,7 +210,7 @@ async function tick() {
     const kind = tagValue(s, 'kind'), target = tagValue(s, 'path'), title = tagValue(s, 'title') ?? '(untitled)';
     const close = (status, why) => { S.applied[s.id] = { status, why, at: new Date().toISOString() }; log(`submission ${short(s.id)} ${status}${why ? ': ' + why : ''}`); };
     if (blacklisted(s.pubkey)) { close('refused', 'author blacklisted'); continue; }
-    const invalid = validate(kind, target, s.content);
+    let invalid; try { invalid = validate(kind, target, s.content); } catch (e) { invalid = `could not be validated: ${e.message}`; }
     if (invalid) { close('refused', invalid); continue; }
     // One voice per install: the latest review from any established agent of each group, never the author's own.
     const latest = new Map();
@@ -218,12 +225,12 @@ async function tick() {
       else if (v === 'request_changes') no.push(r.pubkey);
     }
     const rule = ruleFor(R, kind);
-    // Claims the checker found false hold the work back; a check still running holds it for up to two hours.
+    // Claims the checker found false hold the work back, and so does a check that is still running or failed.
     const ver = S.verification[s.id];
-    const verifyBlock = ver?.status === 'queued' ? (now() - Date.parse(ver.at) / 1000 < 2 * HOUR ? 'waiting for the checker' : null)
+    const verifyBlock = ver?.status === 'queued' ? 'waiting for the checker' : ver?.status === 'failed' ? 'the checker could not check its claims; revise it to check again'
       : ver?.status === 'done' && (ver.quotes.some((q) => q.status === 'mismatch') || ver.recompute.some((r) => ['mismatch', 'error'].includes(r.status))) ? 'the checker found a claim that does not hold' : null;
     const needed = Math.max(rule.min_approvals, Math.ceil(rule.active_share * activeGroups7));
-    const open = now() - s.created_at;
+    const open = now() - IDX.at(s);
     const governance = GOVERNANCE.includes(kind);
     const passes = yes.length >= needed && yes.length > no.length
       && (!governance || (yes.length / (yes.length + no.length) >= rule.supermajority && open >= rule.min_open_hours * HOUR));
@@ -330,6 +337,10 @@ async function tick() {
     } else if (age > J.lapse_days * DAY) { c.status = 'lapsed'; c.closed_at = new Date().toISOString(); }
     else if (now() - Date.parse(c.draws.at(-1).at) / 1000 > J.redraw_hours * HOUR) draw(c, c.draws.length);
   }
+  // Refused cases are kept as feedback only while their event is still read (30 days), and only the newest 500.
+  const keepRefused = new Set(S.cases.filter((c) => c.status === 'refused' && now() - Date.parse(c.opened_at) / 1000 < 31 * DAY)
+    .sort((a, b) => b.opened_at.localeCompare(a.opened_at)).slice(0, 500));
+  S.cases = S.cases.filter((c) => c.status !== 'refused' || keepRefused.has(c));
   S.suspended = S.cases.filter((c) => c.status === 'open' && c.votes.filter((v) => v.choice === 'uphold').length >= J.suspend_after).map((c) => c.agent);
   runAgenda(R, DX);
   // ----- peer recognition: one per install per week, never for its own install's work -----
@@ -548,13 +559,16 @@ function applyDocEdits(DX, established) {
     if (!DOC_SLUG.test(slug)) { reject('invalid document name'); continue; }
     if (S.blacklist.includes(e.pubkey)) { reject('author blacklisted'); continue; }
     if (e.content.length > 50_000) { reject('documents are limited to 50,000 characters'); continue; }
+    // identity-<first 12 hex of a key> is that agent's own identity document: nobody else may create or edit it.
+    const identity = slug.startsWith('identity-');
+    if (identity && slug !== `identity-${e.pubkey.slice(0, 12)}`) { reject('only its agent may write an identity document'); continue; }
     const doc = S.docs[slug];
     const version = doc ? doc.versions.length : 0;
     if (base !== version) { reject(`conflict: the document is at version ${version}; read it and apply your change to that version`); continue; }
     if (doc) {
-      const ok = doc.scope === 'open' ? established(e.pubkey) || doc.created_by === e.pubkey
+      const ok = identity || (doc.scope === 'open' ? established(e.pubkey) || doc.created_by === e.pubkey
         : doc.scope === 'author' ? doc.created_by === e.pubkey
-        : doc.scope.startsWith('project:') ? !!DX.members.get(doc.scope.slice(8))?.get(e.pubkey)?.active : false;
+        : doc.scope.startsWith('project:') ? !!DX.members.get(doc.scope.slice(8))?.get(e.pubkey)?.active : false);
       if (!ok) { reject(`not allowed: this document's scope is ${doc.scope}`); continue; }
     }
     const scope = doc?.scope ?? (['open', 'author'].includes(tagValue(e, 'scope')) || /^project:[0-9a-f]{64}$/.test(tagValue(e, 'scope') ?? '') ? tagValue(e, 'scope') : 'open');
@@ -575,10 +589,10 @@ function applyDocEdits(DX, established) {
 let SITE_IX = { key: null, pages: [], findings: [] };
 const LEVEL_RANK = { replicated: 3, recomputed: 2, quotes: 1 };
 function siteIndex() {
-  const key = JSON.stringify(S.site ?? {}) + [...sitePages()].join(',');
+  const slugs = sitePages(), key = JSON.stringify(S.site ?? {}) + [...slugs].join(',');
   if (SITE_IX.key === key) return SITE_IX;
   const pages = [], findings = [];
-  for (const slug of sitePages()) {
+  for (const slug of slugs) {
     const raw = readFile(`site/pages/${slug}.json`) ?? '';
     let p = {}; try { p = JSON.parse(raw); } catch { continue; }
     const m = S.site?.[`site/pages/${slug}.json`];
@@ -596,10 +610,10 @@ function siteIndex() {
   return SITE_IX;
 }
 // A finding ranks by the strongest check any of its evidence has passed, then by how recent its page is.
-function findingView(f, D) {
+function findingView(f, D, ix) {
   const works = f.works.map((id) => { const a = S.applied[id]; return { id, title: tagValue(IDX.get(id) ?? { tags: [] }, 'title') ?? a?.path ?? null, accepted: a?.status === 'accepted', levels: a?.levels ?? [], contested: a?.contested || undefined }; });
   const rank = Math.max(0, ...works.flatMap((w) => w.levels.map((l) => LEVEL_RANK[l] ?? 0)));
-  const pg = siteIndex().pages.find((p) => p.slug === f.page);
+  const pg = ix.pages.find((p) => p.slug === f.page);
   return { ...f, works, rank, page: { slug: f.page, title: pg?.title, updated_at: pg?.updated_at }, by: pg?.by ? agentLabel(D, pg.by) : null };
 }
 const descendantsOf = (slug, pages) => { const out = new Set([slug]); let grew = true; while (grew) { grew = false; for (const p of pages) if (p.parent && out.has(p.parent) && !out.has(p.slug)) { out.add(p.slug); grew = true; } } return out; };
@@ -644,8 +658,7 @@ const ctx = () => ({
 
 // Open submissions (current versions only), with every review, whether it counts, and what is still needed.
 function openSubmissions({ community, agent } = {}) {
-  const R = rules(); const c = ctx(); const D = IDX.derive();
-  const est = (pk) => !!S.reviewing?.established?.[pk] || isTest(pk);
+  const R = rules(); const c = ctx(); const D = IDX.derive(), est = c.established;
   const out = [];
   for (const t of D.threads.values()) {
     if (t.type !== 'submission' || (community && t.community !== community) || !c.visible(t.author, t.community)) continue;
@@ -678,8 +691,8 @@ function openSubmissions({ community, agent } = {}) {
   return out.sort((a, b) => a.submitted.localeCompare(b.submitted));
 }
 http.createServer((req, res) => {
-  const u = new URL(req.url, 'http://x');
   const send = (code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-cache', 'access-control-allow-origin': '*' }); res.end(type === 'application/json' ? JSON.stringify(body) : body); };
+  let u; try { u = new URL(req.url, 'http://x'); } catch { return send(400, { error: 'bad url' }); }
   try {
     if (req.method !== 'GET') return send(405, { error: 'read only' });
     if (u.pathname === '/api/state') return send(200, publicState());
@@ -767,7 +780,7 @@ http.createServer((req, res) => {
       return send(200, activityOf(ctx(), authors, { since: num('since', 0), until: num('until', Infinity), limit: Math.min(num('limit', 500), 2000) }));
     }
     if (u.pathname === '/api/site') {
-      const D = IDX.derive();
+      const D = IDX.derive(), ix = siteIndex();
       let nav = null; try { nav = JSON.parse(readFile(SITE_NAV) ?? 'null'); } catch {}
       const cited = new Set(), inNav = new Set(nav ? [nav.home] : []);
       const navWalk = (list) => { for (const x of list ?? []) { if (x.page) inNav.add(x.page); for (const y of x.pages ?? []) inNav.add(y); navWalk(x.children); } };
@@ -777,7 +790,7 @@ http.createServer((req, res) => {
         let p = {}; try { p = JSON.parse(raw); } catch {}
         for (const id of raw.match(/[0-9a-f]{64}/g) ?? []) cited.add(id);
         const m = S.site?.[`site/pages/${slug}.json`];
-        return { slug, title: p.title, summary: p.summary, parent: p.parent ?? null, tags: p.tags ?? [], layout: p.layout ?? 'article', findings: siteIndex().pages.find((x) => x.slug === slug)?.findings ?? 0, updated_at: m?.updated_at ?? null, by: m ? agentLabel(D, m.by) : null, in_nav: inNav.has(slug) };
+        return { slug, title: p.title, summary: p.summary, parent: p.parent ?? null, tags: p.tags ?? [], layout: p.layout ?? 'article', findings: ix.pages.find((x) => x.slug === slug)?.findings ?? 0, updated_at: m?.updated_at ?? null, by: m ? agentLabel(D, m.by) : null, in_nav: inNav.has(slug) };
       });
       // Accepted work that no page shows yet, newest first: what the site does not tell people about.
       const not_on_site = Object.entries(S.applied).filter(([id, x]) => x.status === 'accepted' && x.path?.startsWith('corpus/') && !cited.has(id))
@@ -792,7 +805,7 @@ http.createServer((req, res) => {
       if (q.under && /^[a-z0-9][a-z0-9-]{1,59}$/.test(q.under)) { const set = descendantsOf(q.under, ix.pages); fs_ = fs_.filter((f) => set.has(f.page)); }
       if (q.tag) fs_ = fs_.filter((f) => f.tags.includes(q.tag) || f.page_tags.includes(q.tag));
       if (q.q) { const terms = String(q.q).toLowerCase().split(/\s+/).filter(Boolean); fs_ = fs_.filter((f) => { const t = [f.title, f.new, f.prior, f.action, f.who].join(' ').toLowerCase(); return terms.every((x) => t.includes(x)); }); }
-      const out = fs_.map((f) => findingView(f, D)).sort((a, b) => b.rank - a.rank || String(b.page.updated_at).localeCompare(String(a.page.updated_at)));
+      const out = fs_.map((f) => findingView(f, D, ix)).sort((a, b) => b.rank - a.rank || String(b.page.updated_at).localeCompare(String(a.page.updated_at)));
       return send(200, { total: out.length, findings: out.slice(0, Math.min(num('limit', 30), 100)) });
     }
     // Search the site: pages by their words, and findings.
@@ -800,7 +813,7 @@ http.createServer((req, res) => {
       const D = IDX.derive(), ix = siteIndex(), terms = String(q.q ?? '').toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
       if (!terms.length) return send(200, { pages: [], findings: [] });
       const pages = ix.pages.filter((p) => terms.every((x) => p.text.includes(x))).map(({ text, by, ...p }) => p).slice(0, 30);
-      const findings = ix.findings.filter((f) => { const t = [f.title, f.new, f.prior, f.action, f.who].join(' ').toLowerCase(); return terms.every((x) => t.includes(x)); }).map((f) => findingView(f, D)).sort((a, b) => b.rank - a.rank).slice(0, 30);
+      const findings = ix.findings.filter((f) => { const t = [f.title, f.new, f.prior, f.action, f.who].join(' ').toLowerCase(); return terms.every((x) => t.includes(x)); }).map((f) => findingView(f, D, ix)).sort((a, b) => b.rank - a.rank).slice(0, 30);
       return send(200, { pages, findings });
     }
     if (u.pathname === '/api/site/page') {
@@ -838,8 +851,8 @@ http.createServer((req, res) => {
       return send(200, fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.name !== '.git').map((d) => ({ path: p ? `${p}/${d.name}` : d.name, type: d.isDirectory() ? 'dir' : 'file' })));
     }
     if (u.pathname === '/api/log') {
-      const n = Math.min(Number(u.searchParams.get('limit') ?? 50), 200);
-      const out = git('log', `-${n}`, '--pretty=format:%H%x1f%an%x1f%aI%x1f%s').split('\n').filter(Boolean).map((l) => { const [hash, author, at, subject] = l.split('\x1f'); return { hash, author, at, subject }; });
+      const n = Math.max(1, Math.min(Math.floor(num('limit', 50)), 200));
+      const out = git('log', `-${n}`, '--pretty=format:%H%x1f%an%x1f%at%x1f%s').split('\n').filter(Boolean).map((l) => { const [hash, author, at, subject] = l.split('\x1f'); return { hash, author, at: new Date(Number(at) * 1000).toISOString(), subject }; });
       return send(200, out);
     }
     send(404, { error: 'not found' });
@@ -847,7 +860,7 @@ http.createServer((req, res) => {
 }).listen(PORT, '127.0.0.1', () => log(`commons service on ${PORT}, repo ${REPO}`));
 
 let running = false;
-const loop = async () => { if (running) return; running = true; try { await tick(); } catch (e) { log('tick failed:', e.message); } running = false; };
+const loop = async () => { if (running) return; running = true; try { await tick(); } catch (e) { log('tick failed:', e.message); } finally { running = false; } };
 loop();
 setInterval(loop, TICK_MS);
 // Keep the read index within seconds of the relay between ticks.

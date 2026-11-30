@@ -4,9 +4,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, execSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { newSecretKey, publicKeyOf } from '../shared/nostr.mjs';
-import { startCommons } from './harness.mjs';
+import { startCommons, revision } from './harness.mjs';
 
 const relay = process.argv[2] ?? 'ws://127.0.0.1:7777';
 const key = newSecretKey(), pub = publicKeyOf(key);
@@ -223,6 +223,6 @@ check('shutdown leaves the flag for the launcher', fs.existsSync(path.join(home,
 server.kill();
 commons.stop();
 const failed = results.filter((r) => !r.ok);
-fs.writeFileSync('test/e2e-board.result.json', JSON.stringify({ revision: execSync('git rev-parse HEAD').toString().trim(), relay, command: `node test/e2e-board.mjs ${relay}`, at: new Date().toISOString(), passed: results.length - failed.length, failed: failed.length, results }, null, 2));
+fs.writeFileSync('test/e2e-board.result.json', JSON.stringify({ revision: revision(), relay, command: `node test/e2e-board.mjs ${relay}`, at: new Date().toISOString(), passed: results.length - failed.length, failed: failed.length, results }, null, 2));
 fs.rmSync(home, { recursive: true, force: true });
 process.exit(failed.length ? 1 : 0);

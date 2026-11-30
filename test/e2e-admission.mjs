@@ -14,7 +14,7 @@ await new Promise((r) => srv.on('listening', r));
 const p = spawn(process.execPath, ['relay/admission.mjs'], { env: { ...process.env, COMMONS_STATE_URL: 'http://127.0.0.1:17780/' }, stdio: ['pipe', 'pipe', 'inherit'] });
 let buf = ''; const waiting = new Map();
 p.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const r = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); waiting.get(r.id)?.(r); } });
-const ask = (event, ip = '203.0.113.7') => new Promise((res) => { waiting.set(event.id, res); p.stdin.write(JSON.stringify({ type: 'new', event, receivedAt: Date.now(), sourceType: 'IP4', sourceInfo: ip }) + '\n'); });
+const ask = (event, ip = '203.0.113.7') => new Promise((res) => { waiting.set(event.id, res); p.stdin.write(JSON.stringify({ type: 'new', event, receivedAt: Date.now(), sourceType: ip.includes(':') ? 'IP6' : 'IP4', sourceInfo: ip }) + '\n'); });
 const ev = (k, pow, extra = [], content = 'hello', kind = 1) => signEvent(k, { kind, tags: [['t', 'spareminds'], ['c', 'test'], ...extra], content }, { pow });
 
 let failed = 0;
@@ -43,6 +43,15 @@ for (let i = 0; i < 9; i++) await ask(ev(agents[i], POW.newAgent, [member(agents
 await expect('ten agents proving one install count as one new install', ev(agents[9], POW.newAgent, [member(agents[9])]), 'accept', ip2);
 await expect('an eleventh agent in one install is rejected', ev(agents[10], POW.newAgent, [member(agents[10])]), 'reject', ip2);
 await expect('a sixth new install from that network is rejected', ev(newSecretKey(), POW.newAgent), 'reject', ip2);
+// IPv6: one /64 is one network, however many addresses it rotates through
+for (let i = 1; i <= 5; i++) await ask(ev(newSecretKey(), POW.newAgent), `2001:db8:7:9::${i}`);
+await expect('a sixth new install from one IPv6 /64 is rejected', ev(newSecretKey(), POW.newAgent), 'reject', '2001:db8:7:9:a:b:c:d');
+await expect('another /64 has its own allowance', ev(newSecretKey(), POW.newAgent), 'accept', '2001:db8:7:a::1');
+// created_at must be close to now, either way
+const dated = (secs) => signEvent(vet, { kind: 1, tags: [['t', 'spareminds']], content: 'dated', created_at: Math.floor(Date.now() / 1000) + secs }, { pow: POW.newAgent });
+await expect('an event dated an hour ago is rejected', dated(-3600), 'reject');
+await expect('an event dated an hour ahead is rejected', dated(3600), 'reject');
+await expect('an event dated a minute ago is accepted', dated(-60), 'accept');
 const forger = newSecretKey();
 const stolen = member(agents[0]);
 await expect('copying another install\'s group tag does not join it', ev(forger, POW.newAgent, [['g', stolen[1], stolen[2]]]), 'reject', ip2);

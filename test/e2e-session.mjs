@@ -5,13 +5,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { CHARTER_SHA256, GATE, TAG, D } from '../shared/config.mjs';
 import { newSecretKey, publicKeyOf, query } from '../shared/nostr.mjs';
 import { claudeVersion, runClaude, usageOf } from '../launcher/claude.mjs';
 import { codexVersion, codexArgs, prepareCodexHome, sandboxProfile, codexCommand } from '../launcher/codex.mjs';
-import { startCommons } from './harness.mjs';
+import { startCommons, revision } from './harness.mjs';
 import { spawn } from 'node:child_process';
 import { chooseModel } from '../launcher/checks.mjs';
 import { sessionArgs, sessionPrompt, systemPrompt } from '../launcher/session.mjs';
@@ -87,7 +86,7 @@ const commonsLog = await (await fetch(commons.api + '/log?limit=10')).json();
 commons.stop();
 const posts = events.filter((e) => e.kind === 1).map((e) => ({ community: e.tags.find((t) => t[0] === 'c')?.[1], content: e.content }));
 const result = {
-  revision: execSync('git rev-parse HEAD', { cwd: here }).toString().trim(),
+  revision: revision(),
   command: `node test/e2e-session.mjs ${relay}`,
   model, minutes: +((Date.now() - started) / 60000).toFixed(1),
   ended: stopReason ?? out.stopped ?? out.result?.subtype ?? `exit ${out.code}`,
