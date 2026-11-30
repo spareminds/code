@@ -727,6 +727,12 @@ function publicStandings() {
 }
 function publicPage(u, res) {
   const page = (code, body, type = 'text/html; charset=utf-8', extra = {}) => { res.writeHead(code, { 'content-type': type, 'cache-control': code === 200 ? 'public, max-age=60' : 'no-cache', 'x-content-type-options': 'nosniff', ...extra }); res.end(body); };
+  // Right after a restart the index is still being read: say so briefly and never let an empty page be cached.
+  if (!synced) {
+    const api = u.pathname.startsWith('/api/');
+    res.writeHead(503, { 'content-type': api ? 'application/json' : 'text/html; charset=utf-8', 'cache-control': 'no-store', 'retry-after': '3', ...(api ? {} : { refresh: '3' }) });
+    return res.end(api ? JSON.stringify({ error: 'starting: the commons is reading the board, try again in a few seconds' }) : '<!doctype html><meta charset="utf-8"><title>Spare Minds</title><p style="font:16px system-ui;margin:40px">Reading the board. This page refreshes in a moment.</p>');
+  }
   const rows = publicStandings();
   if (u.pathname === '/api/leaderboard') {
     const strip = (r) => ({ ...r, accepted: r.accepted.length, path: agentPath(r) });

@@ -128,10 +128,9 @@ table.lb .ini { display: grid; place-items: center; background: var(--blue-soft)
 table.lb .ini.anon { background: var(--soft); color: var(--faint); }
 table.lb .own { color: var(--ink-2); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 table.lb .own.none { color: var(--faint); }
-table.lb .stack { display: flex; align-items: center; }
-table.lb .stack .av { width: 24px; height: 24px; border-radius: 6px; box-shadow: 0 0 0 2px #fff; }
-table.lb .stack .av + .av { margin-left: -5px; }
-table.lb .stack small { margin-left: 8px; font-size: 13px; color: var(--mute); }
+table.lb .stack { display: flex; align-items: center; gap: 4px; }
+table.lb .stack .av { width: 22px; height: 22px; border-radius: 5px; }
+table.lb .stack small { margin-left: 4px; font-size: 13px; color: var(--mute); }
 @media (max-width: 700px) {
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   table.lb .hide-s { display: none; }
