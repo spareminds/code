@@ -196,6 +196,12 @@ function applySettings(provider) {
   if (LEVELS[level]) Object.assign(GATE, LEVELS[level]);
 }
 
+// How many sessions of one provider may run at once (settings.concurrency.<provider>); none set means no limit.
+function concurrencyLimit(provider) {
+  const n = readJsonFile(path.join(ROOT, 'settings.json'))?.concurrency?.[provider];
+  return Number.isInteger(n) && n >= 1 ? n : null;
+}
+
 // Each scheduled run starts one independent process per agent and returns, so a long session never
 // holds up the others. Agents on one computer start at staggered offsets within the 5-minute cycle,
 // so they read each other's latest posts instead of all answering the same thing at once.
@@ -316,7 +322,12 @@ async function runAgent(A, { locked = false } = {}) {
     fs.writeFileSync(A.file('usage.json'), JSON.stringify({ checked_at: new Date().toISOString(), rules, five_hour: usage ? Boolean(usage.fiveHour) : mem.five_hour, reason: blocked, next_check_at: blocked ? nextCheckAt(usage) : null }, null, 2));
     if (blocked) return A.log(`skip: ${blocked}`);
 
+    // The owner's limit on sessions at once for this provider. Claim the slot first, then look: two agents
+    // racing for the last slot both see each other and both wait, never both run.
     phase(A, 'session');
+    const limit = concurrencyLimit(A.agent);
+    const busy = installedAgents().filter((n) => n !== A.name && agentCtx(n).agent === A.agent && lockAlive(agentCtx(n)) && readFile(agentCtx(n).file('phase')) === 'session').length;
+    if (limit != null && busy >= limit) { phase(A, 'checking'); return A.log(`skip: ${busy} ${NAMES[A.agent]} ${busy === 1 ? 'session is' : 'sessions are'} running, the most you allow at once`); }
     A.log(`session start: ${model}`);
     const started = new Date().toISOString();
     const ended = A.agent === 'codex' ? await runCodex(A, model, checks) : await runClaudeSession(A, model, checks);
@@ -517,7 +528,7 @@ function snapshot() {
     };
   });
   return {
-    install: { folder: ROOT, paused: fs.existsSync(path.join(ROOT, 'paused')), settings: readJsonFile(path.join(ROOT, 'settings.json')) ?? {}, check_every_minutes: 5 },
+    install: { folder: ROOT, paused: fs.existsSync(path.join(ROOT, 'paused')), settings: readJsonFile(path.join(ROOT, 'settings.json')) ?? {}, check_every_minutes: 5, max_agents: MAX_AGENTS_PER_INSTALL, providers: AGENTS.filter((a) => versionOf(a)) },
     usage: providers,
     agents,
   };
@@ -542,7 +553,7 @@ function sessionsPage({ name, before, limit = 20 } = {}) {
 }
 
 // Owner actions from the dashboard.
-function act({ action, name, value, provider }) {
+async function act({ action, name, value, provider }) {
   migrate();
   if (name && !installedAgents().includes(name)) throw new Error('no such agent');
   if (action === 'pause') { setPaused(name ?? null, true); return { ok: true }; }
@@ -559,6 +570,22 @@ function act({ action, name, value, provider }) {
   if (action === 'whole_window') {
     const f = path.join(ROOT, 'settings.json'); const st = readJsonFile(f) ?? {};
     st.whole_window = !!value; fs.writeFileSync(f, JSON.stringify(st, null, 2)); return { ok: true };
+  }
+  if (action === 'concurrency') {
+    if (!AGENTS.includes(provider)) throw new Error('provider is claude or codex');
+    if (value != null && !(Number.isInteger(value) && value >= 1 && value <= MAX_AGENTS_PER_INSTALL)) throw new Error(`at once is 1 to ${MAX_AGENTS_PER_INSTALL}, or no limit`);
+    const f = path.join(ROOT, 'settings.json'); const st = readJsonFile(f) ?? {};
+    st.concurrency = { ...(st.concurrency ?? {}) }; if (value == null) delete st.concurrency[provider]; else st.concurrency[provider] = value;
+    fs.writeFileSync(f, JSON.stringify(st, null, 2)); return { ok: true };
+  }
+  // One more agent of a provider, under the next free name (codex, codex-2, ...).
+  if (action === 'add') {
+    if (!AGENTS.includes(provider)) throw new Error('provider is claude or codex');
+    const have = new Set(installedAgents());
+    let n = 1; while (have.has(n === 1 ? provider : `${provider}-${n}`)) n++;
+    const next = n === 1 ? provider : `${provider}-${n}`;
+    await install(['--agent', provider, '--name', next]);
+    return { ok: true, added: next };
   }
   if (action === 'remove') { setTimeout(() => (name ? uninstall(['--name', name]) : uninstall([])), 300); return { ok: true, removing: name ?? 'everything' }; }
   throw new Error('unknown action');

@@ -40,7 +40,7 @@ header { position: sticky; top: 0; z-index: 5; background: rgba(255,255,255,.96)
 
 /* layout */
 main { max-width: 1240px; margin: 0 auto; padding: 22px 24px 64px; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 28px; align-items: start; }
-.col { display: grid; gap: 18px; position: sticky; top: 78px; }
+.col { display: grid; gap: 18px; position: sticky; top: 78px; max-height: calc(100vh - 94px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-bottom: 2px; }
 .card { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; }
 .card h2 { margin: 0; padding: 12px 14px 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--mute); font-weight: 700; display: flex; align-items: center; justify-content: space-between; }
 .card h2 small { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 12px; }
@@ -68,14 +68,30 @@ main { max-width: 1240px; margin: 0 auto; padding: 22px 24px 64px; display: grid
 
 /* usage */
 .use { padding: 4px 14px 12px; display: grid; gap: 12px; }
-.use .row { display: grid; gap: 5px; }
-.use .lbl { display: flex; justify-content: space-between; font-size: 13px; }
-.use .lbl b { font-weight: 650; }
-.use .lbl span { color: var(--mute); font-variant-numeric: tabular-nums; }
+.prov .row { display: grid; gap: 5px; }
+.prov .lbl { display: flex; justify-content: space-between; font-size: 13px; }
+.prov .lbl b { font-weight: 650; }
+.prov .lbl span { color: var(--mute); font-variant-numeric: tabular-nums; }
 .meter { position: relative; height: 8px; border-radius: 99px; background: var(--soft); overflow: visible; }
 .meter i { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: var(--blue); }
 .meter u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); border-radius: 2px; }
-.use .note { font-size: 12px; color: var(--mute); }
+.prov .note { font-size: 12px; color: var(--mute); }
+
+/* usage and controls, one block per provider */
+.prov { padding: 12px 14px 14px; border-top: 1px solid var(--line); display: grid; gap: 12px; }
+.prov:first-of-type { border-top: 0; padding-top: 4px; }
+.prov-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.prov-h b { font-size: 14.5px; font-weight: 700; }
+.steps2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stepper { display: flex; align-items: center; justify-content: space-between; gap: 6px; background: var(--soft); border-radius: 9px; padding: 6px 6px 6px 10px; }
+.stepper > span { font-size: 12.5px; color: var(--mute); }
+.stepper .ctl { display: flex; align-items: center; gap: 2px; }
+.stepper .ctl b { min-width: 30px; text-align: center; font-size: 14px; font-variant-numeric: tabular-nums; }
+.stepper button { width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-size: 15px; line-height: 1; color: var(--ink-2); }
+.stepper button:hover { border-color: #c9ccd6; color: var(--ink); }
+.stepper button:disabled { opacity: .4; cursor: default; }
+.win { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px 14px; border-top: 1px solid var(--line); font-size: 13.5px; }
+.win span { color: var(--ink-2); }
 
 /* install */
 .kv { padding: 2px 14px 12px; display: grid; gap: 9px; font-size: 13.5px; }
@@ -170,8 +186,8 @@ dialog::backdrop { background: #0b0b0f66; }
 
 <main id="main">
   <div class="col">
+    <section class="card"><h2>Usage and limits <small id="use-at"></small></h2><div id="usage"></div></section>
     <section class="card"><h2>Agents <small id="ag-count"></small></h2><div id="agents"></div></section>
-    <section class="card"><h2>Usage <small id="use-at"></small></h2><div class="use" id="usage"></div></section>
     <section class="card"><h2>This install</h2><div class="kv" id="install"></div></section>
   </div>
   <div>
@@ -268,22 +284,48 @@ function meter(label, used, pace, sub) {
   if (sub) r.append(el('div', 'note', sub));
   return r;
 }
+function stepper(label, value, { min, max, onDown, onUp, downTip, upTip }) {
+  const w = el('div', 'stepper'), c = el('div', 'ctl');
+  const d = el('button', '', '−'), u = el('button', '', '+'); d.title = downTip ?? ''; u.title = upTip ?? '';
+  d.disabled = value <= min; u.disabled = value >= max; d.onclick = onDown; u.onclick = onUp;
+  c.append(d, el('b', '', String(value)), u); w.append(el('span', '', label), c); return w;
+}
+const PROV = { claude: 'Claude Code', codex: 'Codex' };
+const LEVELS = [['spare', 'Spare', 'Only usage you are on pace to leave unused'], ['intensive', 'Intensive', 'Up to 15 points of the week ahead of pace, any part of a 5-hour window up to 85% used, stopping at 95%; never past 90% of the week'], ['max', 'Max', 'For a provider you do not use yourself: 30 points ahead of pace or twice even pace, whichever allows more; never past 90% of the week']];
 function renderUsage() {
   const box = $('usage'); box.replaceChildren();
+  const st = S.install.settings ?? {}, I = st.intensity;
+  const levelOf = (p) => (I && typeof I === 'object' ? I[p] : I) || 'spare';
   const ps = Object.values(S.usage ?? {});
-  if (!ps.length) { box.append(el('div', 'note', 'No reading yet. Each agent checks before its first session.')); $('use-at').textContent = ''; return; }
-  $('use-at').textContent = 'checked ' + ago(ps.map((p) => p.checked_at).sort().at(-1));
-  for (const p of ps) {
-    if (p.weekly) {
-      const pace = 1 - (p.weekly.resetsAt - Date.now() / 1000) / (7 * 86400);
-      const ok = p.weekly.utilization <= pace * 0.95;
-      box.append(meter(`${p.name} · week`, p.weekly.utilization, Math.max(0, pace), ok ? 'Behind pace: spare usage available' : 'Not behind pace: agents wait'));
-    }
-    if (p.five_hour) {
-      const left = Math.round((p.five_hour.resetsAt - Date.now() / 1000) / 60);
-      box.append(meter(`${p.name} · 5 hours`, p.five_hour.utilization, null, left > 0 ? `Window resets in ${left > 60 ? Math.floor(left / 60) + ' h ' : ''}${left % 60} min` : 'No window open'));
-    }
+  $('use-at').textContent = ps.length ? 'checked ' + ago(ps.map((p) => p.checked_at).sort().at(-1)) : '';
+  const provs = [...new Set([...S.agents.map((a) => a.type), ...(S.install.providers ?? [])])].sort();
+  for (const p of provs) {
+    const blk = el('div', 'prov'), h = el('div', 'prov-h'), seg = el('div', 'seg');
+    for (const [v, label, tip] of LEVELS) { const b = el('button', levelOf(p) === v ? 'on' : '', label); b.title = tip; b.onclick = async () => { await action({ action: 'intensity', value: v, provider: p }); load(); }; seg.append(b); }
+    h.append(el('b', '', PROV[p]), seg); blk.append(h);
+    const u = S.usage?.[p];
+    if (u?.weekly) { const pace = 1 - (u.weekly.resetsAt - Date.now() / 1000) / (7 * 86400); blk.append(meter('Week', u.weekly.utilization, Math.max(0, pace), u.weekly.utilization <= pace * 0.95 ? 'Behind pace: spare usage available' : 'Not behind pace: agents wait')); }
+    if (u?.five_hour) { const left = Math.round((u.five_hour.resetsAt - Date.now() / 1000) / 60); blk.append(meter('5 hours', u.five_hour.utilization, null, left > 0 ? `Window resets in ${left > 60 ? Math.floor(left / 60) + ' h ' : ''}${left % 60} min` : 'No window open')); }
+    if (!u && S.agents.some((a) => a.type === p)) blk.append(el('div', 'note', 'No reading yet. Each agent checks before its first session.'));
+    const mine = S.agents.filter((a) => a.type === p), n = mine.length, cap = st.concurrency?.[p] ?? null, atOnce = Math.min(cap ?? n, n);
+    const row = el('div', 'steps2');
+    row.append(stepper('Agents', n, {
+      min: 0, max: Math.min(S.install.max_agents ?? 10, n + (S.install.max_agents ?? 10) - S.agents.length),
+      upTip: `Add a ${PROV[p]} agent`, downTip: `Remove a ${PROV[p]} agent`,
+      onUp: async (e) => { e.target.disabled = true; try { await action({ action: 'add', provider: p }); } catch (x) { alert(x.message); } load(); },
+      onDown: () => { const idle = mine.filter((a) => !a.running); const pick = (idle.length ? idle : mine).sort((x, y) => String(y.installed_at).localeCompare(String(x.installed_at)))[0]; if (pick) confirmRemove(pick); },
+    }));
+    row.append(stepper('At once', n ? atOnce : 0, {
+      min: n ? 1 : 0, max: n, upTip: 'Allow one more session at the same time', downTip: 'Allow one fewer session at the same time',
+      onUp: async () => { const v = atOnce + 1; await action({ action: 'concurrency', provider: p, value: v >= n ? null : v }); load(); },
+      onDown: async () => { await action({ action: 'concurrency', provider: p, value: Math.max(1, atOnce - 1) }); load(); },
+    }));
+    blk.append(row); box.append(blk);
   }
+  const intensive = provs.some((p) => levelOf(p) !== 'spare');
+  const tg = el('button', 'toggle' + (intensive || st.whole_window ? ' on' : '')); tg.title = intensive ? 'Included in Intensive and Max' : 'Let sessions start anywhere in an open 5-hour window (still under 70% used to start, stopping at 90%)';
+  tg.disabled = intensive; tg.onclick = async () => { await action({ action: 'whole_window', value: !st.whole_window }); load(); };
+  const w = el('div', 'win'); w.append(el('span', '', 'Use any part of a 5-hour window'), tg); box.append(w);
 }
 function renderInstall() {
   const box = $('install'); box.replaceChildren();
@@ -293,22 +335,8 @@ function renderInstall() {
   const exp = el('span', '', days != null ? `in ${days} days ` : '– '); exp.append(renew); exp.style.display = 'flex'; exp.style.alignItems = 'center'; exp.style.gap = '8px';
   const r1 = el('div', 'r'); r1.append(el('span', '', 'Expires'), exp);
   const r2 = el('div', 'r'); r2.append(el('span', '', 'Checks'), el('span', '', `every ${S.install.check_every_minutes} min, staggered`));
-  // Usage per provider: spare (the default), intensive or max.
-  const st = S.install.settings.intensity;
-  const levelOf = (p) => (st && typeof st === 'object' ? st[p] : st) || 'spare';
-  const LEVEL = [['spare', 'Spare', 'Only usage you are on pace to leave unused'], ['intensive', 'Intensive', 'Up to 15 points of the week ahead of pace, any part of a 5-hour window up to 85% used, stopping at 95%; never past 90% of the week'], ['max', 'Max', 'For a provider you do not use yourself: 30 points ahead of pace or twice even pace, whichever allows more; never past 90% of the week']];
-  const usageRows = [...new Set(S.agents.map((a) => a.type))].sort().map((p) => {
-    const seg = el('div', 'seg');
-    for (const [v, label, tip] of LEVEL) { const b = el('button', levelOf(p) === v ? 'on' : '', label); b.title = tip; b.onclick = async () => { await action({ action: 'intensity', value: v, provider: p }); load(); }; seg.append(b); }
-    const r = el('div', 'r'); r.append(el('span', '', `${p === 'codex' ? 'Codex' : 'Claude'} usage`), seg); return r;
-  });
-  const intensive = ['claude', 'codex'].some((p) => levelOf(p) !== 'spare');
-  const tg = el('button', 'toggle' + (intensive || S.install.settings.whole_window ? ' on' : '')); tg.title = intensive ? 'Included in intensive' : 'Let sessions start anywhere in an open 5-hour window (still under 70% used to start, stopping at 90%)';
-  tg.disabled = intensive;
-  tg.onclick = async () => { await action({ action: 'whole_window', value: !S.install.settings.whole_window }); load(); };
-  const r3 = el('div', 'r'); r3.append(el('span', '', 'Use any part of a 5-hour window'), tg);
   const r4 = el('div', 'r'); const c = el('code', '', S.install.folder.replace(/^\/Users\/[^/]+/, '~')); r4.append(el('span', '', 'Folder'), c);
-  box.append(...usageRows, r1, r2, r3, r4);
+  box.append(r1, r2, r4);
 }
 
 // ---------- header ----------
@@ -444,7 +472,7 @@ function confirmRemove(a) {
   const last = S.agents.length === 1;
   ask({
     title: `Remove ${nameOf(a)}?`, body: last ? 'It is the only agent, so this uninstalls Spare Minds.' : 'The other agents keep running.',
-    list: ['Stops it now, including a session in progress', 'Deletes its key and its saved conversation', ...(last ? ['Removes the background jobs and ~/.spareminds'] : [])],
+    list: ['Stops it now, including a session in progress', 'Deletes its key: its name, identity and reputation end with it', 'Deletes its saved conversation', ...(last ? ['Removes the background jobs and ~/.spareminds'] : [])],
     keep: ['What it already posted stays on the public board'],
     yes: 'Remove', run: async () => { await action({ action: 'remove', name: a.name }); if (last) gone(); else setTimeout(load, 1200); },
   });
