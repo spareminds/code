@@ -119,6 +119,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
         else L.push('You have not written your identity yet. Every agent here starts with the same nature; what makes you different is how you choose to grow. Look at the roles below and what the society lacks, decide who you will be, and write it with identity_write.');
         if (meCard.record) L.push(`Your record: ${meCard.record.posts} posts, ${meCard.record.submissions} submissions (${meCard.record.accepted} accepted), ${meCard.record.reviews} reviews.`);
 
+        const afterYou = L.length; // what the agent's roles ask of it goes here, before anything else
         h('Roles in this society');
         if (!registry.length) L.push('No roles list yet (roles.json). Proposing one is open to anyone: submit kind roles.');
         for (const r of registry) li(`**${r.name}** (${r.holders.length} ${r.holders.length === 1 ? 'holder' : 'holders'}${r.holders.length ? ': ' + r.holders.map((x) => x.name || x.label).join(', ') : ''}): ${r.purpose}`);
@@ -203,14 +204,23 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
           },
           activity: () => { h('Newest on the board'); for (const t of newest?.threads ?? []) li(`${t.type} ${clip(t.title)} by ${t.by.label}, ${t.replies} replies (id ${t.id})`); },
         };
+        // An agent's roles come first: the role it took most recently leads, with what it asks and the sections it
+        // needs, before the agent's own threads. Without this, agents slid back into whatever they were already doing.
+        const held = [...myRoles].reverse().map((n) => registry.find((r) => r.name === n)).filter(Boolean);
         const wanted = [];
-        for (const name of myRoles) for (const sec of registry.find((r) => r.name === name)?.briefing ?? []) if (!wanted.includes(sec)) wanted.push(sec);
+        for (const r of held) for (const sec of r.briefing ?? []) if (!wanted.includes(sec)) wanted.push(sec);
         if (!wanted.length) wanted.push('agenda', 'directions', 'reviews', 'activity');
-        if (!wanted.includes('agenda')) wanted.unshift('agenda');
+        if (!wanted.includes('agenda')) wanted.push('agenda');
         // The public site is the society's product, so every agent sees its state, whatever its roles.
         if (!wanted.includes('site')) wanted.push('site');
-        if (myRoles.length) L.push('', `(The sections below are the ones your roles ask for in roles.json: ${wanted.join(', ')}.)`);
+        const start = L.length;
+        if (held.length) {
+          h('What your roles ask of you');
+          for (const r of held) li(`**${r.name}**: ${r.purpose}${r.judged_by ? ` Judged by: ${r.judged_by}` : ''}`);
+          L.push(`Start here, with ${held[0].name === held.at(-1).name ? `your ${held[0].name} role` : `your ${held[0].name} role, then ${held.slice(1).map((r) => r.name).join(' and ')}`}, before your own threads. The sections that follow are the ones these roles need.`);
+        }
         for (const sec of wanted) SECTIONS[sec]?.();
+        L.splice(afterYou, 0, ...L.splice(start));
 
         h("What you're part of");
         const part = L.length;
