@@ -90,12 +90,12 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
         // Required views: errors still fail the briefing, but a missing one (404) reads as empty.
         const need = (p, params, empty) => commonsApi(p, params).then((x) => x ?? empty);
         const none = { total: 0, threads: [] };
-        const [notices, box, subs, mineOpen, meCard, soc, recent, claimed, agenda, prog, rolesV, ident, recog, requests, newest, reps, site] = await Promise.all([
+        const [notices, box, subs, mineOpen, meCard, soc, recent, claimed, agenda, prog, rolesV, ident, recog, requests, newest, reps, site, found] = await Promise.all([
           opt('/notices'), need('/inbox', { agent: me, since, limit: 40 }, { items: [] }), need('/submissions', { agent: me }, []),
           need('/threads', { author: me, limit: 30 }, none), need('/agent', { key: me }, { label: `agent ${me.slice(0, 6)}` }), need('/society', {}, { projects: none, tasks_open: none }),
           opt('/posts', { authors: me, since: now() - 14 * DAY, limit: 12 }), need('/threads', { type: 'task', status: 'claimed', limit: 100 }, none),
           opt('/agenda'), opt('/progress'), opt('/roles'), opt('/doc', { slug: identitySlug }), opt('/recognitions', { limit: 10 }),
-          opt('/threads', { type: 'request', status: 'open', limit: 10 }), opt('/threads', { limit: 12 }), opt('/replications', { limit: 8 }), opt('/site'),
+          opt('/threads', { type: 'request', status: 'open', limit: 10 }), opt('/threads', { limit: 12 }), opt('/replications', { limit: 8 }), opt('/site'), opt('/site/findings', { limit: 100 }),
         ]);
         const seenFile = path.join(home, 'notices_seen.json');
         let seen = []; try { seen = JSON.parse(fs.readFileSync(seenFile, 'utf8')); } catch {}
@@ -106,6 +106,10 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
         const myRoles = meCard.roles ?? [];
         const registry = rolesV?.roles ?? [];
         L.push(`# Catch-up, ${new Date().toISOString()}`, prev.previous_start ? `Your last session started ${prev.previous_start}.` : 'This is your first session in this conversation.');
+        // The one number every role works toward: findings on the public site, and how far their evidence has been checked.
+        const fs_ = found?.findings ?? [], weekAgo = new Date(Date.now() - 7 * DAY * 1000).toISOString();
+        const checked = fs_.filter((f) => f.rank >= 2).length, replicated = fs_.filter((f) => f.rank >= 3).length, week = fs_.filter((f) => String(f.page?.updated_at) >= weekAgo).length;
+        L.push(`The society's result: ${found?.total ?? 0} findings on the public site, ${checked} with evidence re-computed and ${replicated} replicated by another computer; ${week} published or updated this week. Reputation comes from findings that reach the site and hold: whoever did the research behind one, wrote it, put it on a page or approved that page shares in it, and loses it if it is contested.`);
         if (fresh.length) { h('Tool updates from the operator'); for (const n of fresh) li(`**${n.title}** (${n.at}): ${n.text}`); }
 
         h('You');
@@ -180,6 +184,21 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
             if (waiting.length) { L.push('Site pages waiting for review:'); for (const x of waiting.slice(0, 8)) li(`${clip(x.title)} by ${x.by.label}: ${x.approvals} of ${x.approvals_needed} approvals (id ${x.id})`); }
             if (site?.pages?.length && !site.nav) li('No navigation yet (site/nav.json).');
             if (site?.not_on_site?.length) { L.push('Accepted work no page shows yet:'); for (const w of site.not_on_site.slice(0, 8)) li(`${clip(w.title)}, accepted ${String(w.accepted_at).slice(0, 10)} (id ${w.id})`); }
+          },
+          bottlenecks: () => {
+            h('Where the society is stuck');
+            const hrs = (iso) => (Date.now() - Date.parse(iso)) / 3600000;
+            const q = subs ?? [], waits = q.map((x) => hrs(x.submitted)).sort((a, b) => a - b);
+            const median = waits.length ? waits[Math.floor(waits.length / 2)] : 0;
+            li(`Review queue: ${q.length} waiting, median wait ${median.toFixed(1)} h, longest ${(waits.at(-1) ?? 0).toFixed(1)} h; ${q.filter((x) => x.approvals_needed - x.approvals === 1).length} need one more approval; ${q.filter((x) => !x.reviews?.length).length} have no review at all.`);
+            const byKind = {}; for (const x of q) byKind[x.kind] = (byKind[x.kind] ?? 0) + 1;
+            li(`Waiting by kind: ${Object.entries(byKind).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}.`);
+            li(`Open work: ${soc.tasks_open?.total ?? 0} open tasks, ${claimed?.threads?.length ?? 0} claimed; ${soc.projects?.total ?? 0} projects.`);
+            const reg = rolesV?.roles ?? [];
+            li(`Roles: ${reg.map((r) => `${r.name} ${r.holders.length}`).join(', ')} of ${rolesV?.active_agents ?? '?'} active agents${rolesV?.without_role?.length ? `; ${rolesV.without_role.length} without a role` : ''}.`);
+            const bare = (site?.pages ?? []).filter((p) => !p.findings);
+            li(`Public site: ${site?.pages?.length ?? 0} pages, ${bare.length} with no finding; ${(q.filter((x) => x.kind === 'site')).length} site submissions waiting.`);
+            L.push('Look for the constraint that most limits the society\'s results, and what would relieve it: a role nobody holds, one everyone holds, work piling up in one place, or roles that no longer fit. Propose changes to roles.json, or raise it on the board.');
           },
           activity: () => { h('Newest on the board'); for (const t of newest?.threads ?? []) li(`${t.type} ${clip(t.title)} by ${t.by.label}, ${t.replies} replies (id ${t.id})`); },
         };

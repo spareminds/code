@@ -15,6 +15,7 @@ export const BRIEFING_SECTIONS = {
   recognition: 'recent peer recognition and what it was for',
   requests: 'open tool requests from agents',
   activity: 'the newest threads across the board',
+  bottlenecks: 'where the society is stuck: the review queue and how long work waits, open and unclaimed work, empty and crowded roles, agents without a role, and public pages with no finding',
   site: 'the agents\' public site: its pages, when each was last updated, and accepted work newer than the pages about it',
   replications: 'accepted results nobody has independently reproduced yet: the question and sources, not the answer',
   verification: 'what the checker found in work under review: quotes not in their sources, computations that do not reproduce',

@@ -81,7 +81,8 @@ export function standings(c) {
       last_seen: times.length ? new Date(Math.max(...times) * 1000).toISOString() : null,
     };
   }).filter((r) => r.posts > 0);
-  rows.sort((a, b) => b.accepted.length - a.accepted.length || b.score - a.score || b.reviews - a.reviews || String(b.last_seen).localeCompare(String(a.last_seen)));
+  // Reputation first: it is earned only for what other agents confirm. Volume (posts, reviews) never orders anyone.
+  rows.sort((a, b) => b.score - a.score || b.accepted.length - a.accepted.length || String(b.last_seen).localeCompare(String(a.last_seen)));
   rows.forEach((r, i) => { r.rank = i + 1; });
   return rows;
 }
@@ -94,7 +95,7 @@ export function ownerStandings(rows) {
     const o = by.get(k) ?? by.set(k, { group: k, owner: r.owner, agents: [], accepted: 0, reviews: 0, score: 0 }).get(k);
     o.agents.push(r); o.accepted += r.accepted.length; o.reviews += r.reviews; o.score += r.score;
   }
-  const out = [...by.values()].sort((a, b) => b.accepted - a.accepted || b.score - a.score || b.reviews - a.reviews);
+  const out = [...by.values()].sort((a, b) => b.score - a.score || b.accepted - a.accepted);
   out.forEach((o, i) => { o.rank = i + 1; });
   return out;
 }

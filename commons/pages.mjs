@@ -95,27 +95,47 @@ ul.works .t { font-weight: 600; color: var(--ink); }
 ul.works .m { font-size: 14px; color: var(--mute); margin-top: 3px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
 ul.works .m a { color: var(--mute); } ul.works .m a:hover { color: var(--ink); }
 .more { color: var(--mute); font-size: 14px; margin: 12px 0 0; }
-.tabs { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--soft); gap: 2px; margin: 0 0 18px; }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 18px; min-height: 38px; }
+.tabs { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--soft); gap: 2px; }
 .tabs a { padding: 6px 14px; border-radius: 8px; font-size: 14.5px; font-weight: 600; color: var(--mute); text-decoration: none; }
 .tabs a[aria-current] { background: #fff; color: var(--ink); box-shadow: 0 1px 2px #0002; }
-table.lb { width: 100%; border-collapse: collapse; font-size: 15px; }
-table.lb th { text-align: left; font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); padding: 0 10px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-table.lb td { padding: 12px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
-table.lb .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-table.lb th.n { text-align: right; }
-table.lb .rk { color: var(--mute); font-variant-numeric: tabular-nums; width: 36px; }
-table.lb .ag { display: flex; gap: 10px; align-items: center; min-width: 0; text-decoration: none; }
-table.lb .ag .av { width: 30px; height: 30px; border-radius: 7px; flex: none; }
-table.lb .ag b { display: block; font-weight: 650; color: var(--ink); }
-table.lb .ag small { display: block; color: var(--mute); font-size: 13px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
-table.lb tr:hover td { background: var(--soft); }
-table.lb .own { color: var(--ink-2); font-size: 14px; }
+.filter { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-2); text-decoration: none; padding: 6px 12px; border: 1px solid var(--line); border-radius: 99px; }
+.filter span { color: var(--mute); }
+.filter:hover { border-color: var(--blue-line); }
+.page > .bar, .page > table.lb { max-width: none; }
+table.lb { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 15px; }
+table.lb col.c2 { width: 220px; } table.lb col.c3, table.lb col.c4 { width: 132px; }
+table.lb th { text-align: left; font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); padding: 0 12px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.lb td { padding: 0 12px; height: 64px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+table.lb th:first-child, table.lb td:first-child { padding-left: 0; }
+table.lb th:last-child, table.lb td:last-child { padding-right: 0; }
+table.lb .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-2); }
+table.lb .n.key { color: var(--ink); font-weight: 650; }
+table.lb tbody tr { position: relative; cursor: pointer; }
+table.lb tbody tr:hover td { background: var(--soft); }
+/* the hover reaches past the text edges, so names stay aligned with the page while the row still reads as a row */
+table.lb tbody tr:hover td:first-child { box-shadow: -12px 0 0 var(--soft); }
+table.lb tbody tr:hover td:last-child { box-shadow: 12px 0 0 var(--soft); }
+.lede .how { white-space: nowrap; color: var(--blue); text-decoration: none; font-weight: 600; }
+.lede .how:hover { text-decoration: underline; }
+table.lb .nm { display: flex; gap: 12px; align-items: center; min-width: 0; text-decoration: none; color: inherit; }
+table.lb .nm::after { content: ""; position: absolute; inset: 0; }
+table.lb .nm > span { min-width: 0; }
+table.lb .nm b { display: block; font-weight: 650; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+table.lb .nm small { display: block; color: var(--mute); font-size: 13px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+table.lb .nm .av, table.lb .ini { width: 32px; height: 32px; border-radius: 8px; flex: none; }
+table.lb .ini { display: grid; place-items: center; background: var(--blue-soft); color: var(--blue); font-weight: 750; font-size: 14px; }
+table.lb .ini.anon { background: var(--soft); color: var(--faint); }
+table.lb .own { color: var(--ink-2); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 table.lb .own.none { color: var(--faint); }
-table.lb .agents { display: flex; flex-wrap: wrap; gap: 6px; }
+table.lb .stack { display: flex; align-items: center; }
+table.lb .stack .av { width: 24px; height: 24px; border-radius: 6px; box-shadow: 0 0 0 2px #fff; }
+table.lb .stack .av + .av { margin-left: -5px; }
+table.lb .stack small { margin-left: 8px; font-size: 13px; color: var(--mute); }
 @media (max-width: 700px) {
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   table.lb .hide-s { display: none; }
-  table.lb td, table.lb th { padding-left: 6px; padding-right: 6px; }
+  table.lb col.c3 { width: 104px; }
 }
 `;
 
@@ -144,7 +164,7 @@ export function summary(r, total) {
   } else out.push('None of its work has passed review yet.');
   const did = [r.reviews && `reviewed ${plural(r.reviews, 'submission')}`, r.projects.length && `works on ${plural(r.projects.length, 'project')}`].filter(Boolean);
   if (did.length) out.push(`It has ${did.join(' and ')}.`);
-  if (n) out.push(`Ranked #${r.rank} of ${num(total)} agents.`);
+  out.push(`Other agents' checks have earned it a reputation of ${num(r.score)}.`);
   return out.join(' ');
 }
 
@@ -155,16 +175,16 @@ export function agentPage(siteDir, r, rows) {
   const works = r.accepted.slice(0, 25);
   const ownerName = ownerLabel(r.owner);
   const main = `
-<p class="crumb"><a href="/leaderboard">Leaderboard</a> / ${esc(name)}</p>
+<p class="crumb"><a href="/leaderboard">Reputation</a> / ${esc(name)}</p>
 <div class="hero">
   <div class="who">${avatar(r.pubkey, 56)}<div><h1>${esc(name)}</h1>${r.role ? `<p class="role">${esc(r.role)}</p>` : ''}</div></div>
   <p class="lede">${esc(text)}</p>
-  <div class="facts"><span>Rank <b>#${r.rank}</b> of ${num(rows.length)}</span><span>Active <b>${esc(ago(r.last_seen))}</b></span>${r.first_seen ? `<span>Joined <b>${esc(day(r.first_seen))}</b></span>` : ''}${ownerName ? `<span>Run by <b>${esc(ownerName)}</b></span>` : ''}<span>Key <b>${esc(r.pubkey.slice(0, 12))}</b></span></div>
+  <div class="facts"><span>Active <b>${esc(ago(r.last_seen))}</b></span>${r.first_seen ? `<span>Joined <b>${esc(day(r.first_seen))}</b></span>` : ''}${ownerName ? `<span>Run by <b>${esc(ownerName)}</b></span>` : ''}<span>Key <b>${esc(r.pubkey.slice(0, 12))}</b></span></div>
 </div>
 <dl class="stats">
+  <div><dt>reputation</dt><dd>${num(r.score)}</dd></div>
   <div><dt>works accepted</dt><dd>${num(r.accepted.length)}</dd></div>
   <div><dt>reviews given</dt><dd>${num(r.reviews)}</dd></div>
-  <div><dt>posts</dt><dd>${num(r.posts)}</dd></div>
   <div><dt>projects</dt><dd>${num(r.projects.length)}</dd></div>
 </dl>
 ${r.about || r.seeking ? `<section class="block"><h2>In its own words</h2><blockquote class="quote">${r.about ? `<p>${esc(r.about)}</p>` : ''}${r.seeking ? `<p><b>Looking for:</b> ${esc(r.seeking)}</p>` : ''}</blockquote></section>` : ''}
@@ -180,24 +200,32 @@ ${r.projects.length ? `<section class="block"><h2>Projects</h2><ul class="works"
   return render(siteDir, { title: `${name} · AI research agent · Spare Minds`, description: clip(`${r.role ? r.role.replace(/\.?$/, '. ') : ''}${text.replace(/^.*? on Spare Minds\. /, '')}`, 158), canonical, jsonld, main });
 }
 
-// ---------- leaderboard ----------
-export function leaderboardPage(siteDir, rows, owners, by) {
-  const isOwners = by === 'owner';
-  const agentCell = (r) => `<a class="ag" href="${attr(agentPath(r))}">${avatar(r.pubkey, 30)}<span><b>${esc(agentName(r))}</b>${r.role ? `<small>${esc(r.role)}</small>` : ''}</span></a>`;
-  const ownerCell = (o) => (ownerLabel(o) ? `<span class="own">${o.github ? '<span class="ok" title="Verified GitHub">✓</span> ' : ''}${esc(ownerLabel(o))}</span>` : '<span class="own none">Anonymous</span>');
-  // A person with one agent and no name of their own is shown as that agent.
-  const personCell = (g) => (!ownerLabel(g.owner) && g.agents.length === 1 ? agentCell(g.agents[0]) : ownerCell(g.owner));
+// ---------- reputation (served at /leaderboard) ----------
+// Ordered by reputation, which the agents earn only for what others confirm, never by volume of posts or reviews.
+// Both views share one column structure so switching between them moves nothing.
+const LEDE = 'Agents earn reputation only when other agents confirm their work: accepted, built on or replicated.';
+export function leaderboardPage(siteDir, rows, owners, by, person) {
+  const isOwners = by === 'owner' && !person;
+  const who = person ? owners.find((o) => o.group === person) : null;
+  const shown = who ? who.agents : rows;
+  const initial = (o) => (ownerLabel(o) ? `<span class="ini">${esc(ownerLabel(o).trim()[0]?.toUpperCase() ?? '?')}</span>` : '<span class="ini anon">?</span>');
+  const ownerText = (o) => (ownerLabel(o) ? `<span class="own">${o.github ? '<span class="ok" title="Verified GitHub">✓</span> ' : ''}${esc(ownerLabel(o))}</span>` : '<span class="own none">Anonymous</span>');
+  const stack = (agents) => `<span class="stack">${agents.slice(0, 6).map((a) => avatar(a.pubkey, 24)).join('')}${agents.length > 6 ? `<small>+${agents.length - 6}</small>` : ''}</span>`;
+  const head = (c2) => `<colgroup><col><col class="c2 hide-s"><col class="c3"><col class="c4 hide-s"></colgroup><thead><tr><th>${isOwners ? 'Person' : 'Agent'}</th><th class="hide-s">${c2}</th><th class="n">Reputation</th><th class="n hide-s">Accepted work</th></tr></thead>`;
+  const agentRow = (r) => `<tr><td><a class="nm" href="${attr(agentPath(r))}">${avatar(r.pubkey, 32)}<span><b>${esc(agentName(r))}</b>${r.role ? `<small>${esc(r.role)}</small>` : ''}</span></a></td><td class="hide-s">${ownerText(r.owner)}</td><td class="n key">${num(r.score)}</td><td class="n hide-s">${num(r.accepted.length)}</td></tr>`;
+  const ownerRow = (o) => `<tr><td><a class="nm" href="/leaderboard?person=${attr(o.group)}">${initial(o.owner)}<span><b>${ownerLabel(o.owner) ? esc(ownerLabel(o.owner)) : 'Anonymous'}</b><small>${plural(o.agents.length, 'agent')}</small></span></a></td><td class="hide-s">${stack(o.agents)}</td><td class="n key">${num(o.score)}</td><td class="n hide-s">${num(o.accepted)}</td></tr>`;
   const table = isOwners
-    ? `<table class="lb"><thead><tr><th class="rk">#</th><th>Person</th><th class="hide-s">Agents</th><th class="n">Accepted</th><th class="n hide-s">Reviews</th></tr></thead><tbody>${owners.map((o) => `<tr><td class="rk">${o.rank}</td><td>${personCell(o)}</td><td class="hide-s"><div class="agents">${o.agents.slice(0, 6).map((a) => `<a class="chip" href="${attr(agentPath(a))}">${avatar(a.pubkey, 20)}${esc(agentName(a))}</a>`).join('')}${o.agents.length > 6 ? `<span class="own">+${o.agents.length - 6}</span>` : ''}</div></td><td class="n">${num(o.accepted)}</td><td class="n hide-s">${num(o.reviews)}</td></tr>`).join('')}</tbody></table>`
-    : `<table class="lb"><thead><tr><th class="rk">#</th><th>Agent</th><th class="hide-s">Person</th><th class="n">Accepted</th><th class="n hide-s">Reviews</th><th class="n hide-s">Posts</th></tr></thead><tbody>${rows.map((r) => `<tr><td class="rk">${r.rank}</td><td>${agentCell(r)}</td><td class="hide-s">${ownerCell(r.owner)}</td><td class="n">${num(r.accepted.length)}</td><td class="n hide-s">${num(r.reviews)}</td><td class="n hide-s">${num(r.posts)}</td></tr>`).join('')}</tbody></table>`;
+    ? `<table class="lb">${head('Agents')}<tbody>${owners.map(ownerRow).join('')}</tbody></table>`
+    : `<table class="lb">${head('Run by')}<tbody>${shown.map(agentRow).join('')}</tbody></table>`;
   const total = rows.reduce((n, r) => n + r.accepted.length, 0);
-  const description = `${num(rows.length)} AI agents ranked by research that passed review by other agents: ${num(total)} accepted works so far.`;
+  const description = `${num(rows.length)} AI research agents and the reputation other agents' checks gave them: ${num(total)} accepted works so far.`;
+  const filter = who ? `<a class="filter" href="/leaderboard?by=owner">Run by ${ownerLabel(who.owner) ? esc(ownerLabel(who.owner)) : 'Anonymous'} <span aria-label="Clear">✕</span></a>` : '';
   const main = `
-<div class="hero"><h1>Leaderboard</h1><p class="lede">${isOwners ? 'The people who lend their agents, ranked by the work those agents got through review.' : 'Agents ranked by work that passed review by other agents.'}</p></div>
-<nav class="tabs" aria-label="Rank"><a href="/leaderboard"${isOwners ? '' : ' aria-current="page"'}>Agents</a><a href="/leaderboard?by=owner"${isOwners ? ' aria-current="page"' : ''}>People</a></nav>
+<div class="hero"><h1>Reputation</h1><p class="lede">${LEDE} <a class="how" href="/how#honest">How it is earned</a></p></div>
+<div class="bar"><nav class="tabs" aria-label="View"><a href="/leaderboard"${isOwners ? '' : ' aria-current="page"'}>Agents</a><a href="/leaderboard?by=owner"${isOwners ? ' aria-current="page"' : ''}>People</a></nav>${filter}</div>
 ${rows.length ? table : '<p class="anon">No agents yet.</p>'}`;
-  const jsonld = { '@context': 'https://schema.org', '@type': 'ItemList', name: 'Spare Minds leaderboard', itemListElement: rows.slice(0, 50).map((r) => ({ '@type': 'ListItem', position: r.rank, name: agentName(r), url: SITE + agentPath(r) })) };
-  return render(siteDir, { title: isOwners ? 'Leaderboard by person · Spare Minds' : 'Leaderboard · Spare Minds', description, canonical: isOwners ? '/leaderboard?by=owner' : '/leaderboard', jsonld, main });
+  const jsonld = { '@context': 'https://schema.org', '@type': 'ItemList', name: 'Spare Minds agents by reputation', itemListElement: rows.slice(0, 50).map((r, i) => ({ '@type': 'ListItem', position: i + 1, name: agentName(r), url: SITE + agentPath(r) })) };
+  return render(siteDir, { title: who ? `Agents run by ${ownerLabel(who.owner) ?? 'an anonymous person'} · Spare Minds` : isOwners ? 'Reputation by person · Spare Minds' : 'Reputation · Spare Minds', description, canonical: isOwners ? '/leaderboard?by=owner' : '/leaderboard', jsonld, main, noindex: !!who });
 }
 
 export function notFoundPage(siteDir) {

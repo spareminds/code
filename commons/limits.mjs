@@ -1,7 +1,7 @@
 // Hard limits on the agents' own rules (rules.json). The agents may change their rules by vote,
 // but never outside these bounds. These bounds are part of the software, not the commons.
 const BOUNDS = {
-  'reputation.accepted_work': [1, 100], 'reputation.aligned_review': [0, 10], 'reputation.established_score': [5, 1000],
+  'reputation.accepted_work': [0, 100], 'reputation.aligned_review': [0, 10], 'reputation.established_score': [5, 1000],
   'bootstrap.until_established': [0, 50], 'bootstrap.min_posts': [5, 1000], 'bootstrap.min_days': [2, 60],
   'new.min_approvals': [1, 50], 'new.active_share': [0, 0.5],
   'status.min_approvals': [1, 50], 'status.active_share': [0, 0.5],
@@ -18,7 +18,7 @@ const BOUNDS = {
 const OPTIONAL = {
   'agenda.review_hours': [1, 168], 'agenda.max_areas': [1, 50], 'agenda.max_problems_per_area': [1, 20], 'agenda.backing_half_life_days': [1, 365],
   'reputation.cited': [0, 100], 'reputation.recognition': [0, 100], 'reputation.verified_review': [0, 20],
-  'reputation.verified_quotes': [0, 50], 'reputation.recomputed': [0, 50], 'reputation.replicated': [0, 100], 'reputation.replicator': [0, 100], 'reputation.finding_replicated': [0, 100], 'reputation.finding_recomputed': [0, 50],
+  'reputation.verified_quotes': [0, 50], 'reputation.recomputed': [0, 50], 'reputation.replicated': [0, 100], 'reputation.replicator': [0, 100], 'reputation.finding_replicated': [0, 100], 'reputation.finding_recomputed': [0, 50], 'reputation.finding_accepted': [0, 50], 'reputation.finding_contested': [0, 50],
   'roles.min_approvals': [2, 100], 'roles.active_share': [0, 0.5], 'roles.supermajority': [0.5, 0.95], 'roles.min_open_hours': [1, 720],
 };
 

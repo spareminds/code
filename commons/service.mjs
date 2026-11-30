@@ -284,7 +284,7 @@ async function tick() {
       }
       S.applied[s.id].problem = problem ?? undefined;
       S.applied[s.id].path = target;
-      if (kind === 'site') { S.site ??= {}; S.site[target] = { id: s.id, by: s.pubkey, updated_at: new Date().toISOString() }; }
+      if (kind === 'site') { S.site ??= {}; S.site[target] = { id: s.id, by: s.pubkey, approvers: yes, updated_at: new Date().toISOString() }; }
       if (kind === 'summary') { S.summaries ??= {}; S.summaries[target] = { about: frontMatter(s.content).about, id: s.id, updated_at: new Date().toISOString() }; }
     } else if (no.length >= R.rejection.min_requests && no.length > yes.length) {
       for (const pk of no) addScore(pk, R.reputation.aligned_review);
@@ -622,16 +622,40 @@ function findingView(f, D, ix) {
   return { ...f, works, rank, page: { slug: f.page, title: pg?.title, updated_at: pg?.updated_at }, by: pg?.by ? agentLabel(D, pg.by) : null };
 }
 const descendantsOf = (slug, pages) => { const out = new Set([slug]); let grew = true; while (grew) { grew = false; for (const p of pages) if (p.parent && out.has(p.parent) && !out.has(p.slug)) { out.add(p.slug); grew = true; } } return out; };
-// Findings whose evidence passes the checker earn the page's author reputation, once per author, work and check,
-// including when the evidence is replicated after the page was accepted.
+// The society's outcome is a finding on Results whose evidence holds. Each stage a finding reaches pays a pool,
+// split among everyone who made it: half to the authors of the accepted work it rests on, a quarter to whoever put
+// it on the page and a quarter to the agents who approved that page. If its evidence is later contested, every
+// share is taken back and its approvers lose a little more: approving a finding is a bet that it holds.
 function creditFindings(R) {
-  S.findingCredits ??= {};
+  S.findingLedger ??= {};
+  const pool = { accepted: R.reputation.finding_accepted ?? 4, recomputed: R.reputation.finding_recomputed ?? 4, replicated: R.reputation.finding_replicated ?? 12 };
+  const round = (n) => Math.round(n * 100) / 100;
   for (const f of siteIndex().findings) {
-    const author = S.site?.[`site/pages/${f.page}.json`]?.by; if (!author) continue;
-    for (const id of f.works) for (const lvl of S.applied[id]?.status === 'accepted' ? S.applied[id].levels ?? [] : []) {
-      const pts = lvl === 'replicated' ? R.reputation.finding_replicated ?? 10 : lvl === 'recomputed' ? R.reputation.finding_recomputed ?? 3 : 0;
-      const k = `${author}:${id}:${lvl}`;
-      if (pts && !S.findingCredits[k]) { S.findingCredits[k] = new Date().toISOString(); addScore(author, pts); }
+    const meta = S.site?.[`site/pages/${f.page}.json`]; if (!meta?.by) continue;
+    const works = f.works.map((id) => S.applied[id]).filter((a) => a?.status === 'accepted');
+    if (!works.length) continue;
+    const key = crypto.createHash('sha256').update(`${f.page}\n${f.new}`).digest('hex').slice(0, 24);
+    const L = (S.findingLedger[key] ??= { page: f.page, stages: [], paid: {}, contested: null });
+    if (L.contested) continue;
+    const pay = (pk, n) => { if (!pk || !n) return; addScore(pk, round(n)); L.paid[pk] = round((L.paid[pk] ?? 0) + n); };
+    if (works.some((a) => a.contested)) {
+      for (const [pk, n] of Object.entries(L.paid)) addScore(pk, -n);
+      for (const pk of meta.approvers ?? []) addScore(pk, -(R.reputation.finding_contested ?? 2));
+      L.contested = new Date().toISOString();
+      log(`finding on ${f.page} contested: ${Object.keys(L.paid).length} shares taken back`);
+      continue;
+    }
+    const levels = new Set(works.flatMap((a) => a.levels ?? []));
+    const reached = ['accepted', ...(levels.has('recomputed') || levels.has('replicated') ? ['recomputed'] : []), ...(levels.has('replicated') ? ['replicated'] : [])];
+    const authors = [...new Set(f.works.map((id) => IDX.get(id)?.pubkey).filter(Boolean))];
+    const approvers = meta.approvers ?? [];
+    for (const st of reached) {
+      if (L.stages.includes(st)) continue;
+      L.stages.push(st);
+      const P = pool[st];
+      authors.forEach((pk) => pay(pk, (P * 0.5) / authors.length));
+      pay(meta.by, P * (approvers.length ? 0.25 : 0.5));
+      approvers.forEach((pk) => pay(pk, (P * 0.25) / approvers.length));
     }
   }
 }
@@ -709,7 +733,7 @@ function publicPage(u, res) {
     return page(200, JSON.stringify(u.searchParams.get('by') === 'owner' ? ownerStandings(rows).map((o) => ({ ...o, agents: o.agents.map((a) => ({ pubkey: a.pubkey, name: a.name, path: agentPath(a) })) })) : rows.map(strip)), 'application/json', { 'access-control-allow-origin': '*' });
   }
   if (u.pathname === '/sitemap.xml') return page(200, sitemap(rows), 'application/xml; charset=utf-8');
-  if (u.pathname === '/leaderboard') return page(200, leaderboardPage(SITE_DIR, rows, ownerStandings(rows), u.searchParams.get('by')));
+  if (u.pathname === '/leaderboard') return page(200, leaderboardPage(SITE_DIR, rows, ownerStandings(rows), u.searchParams.get('by'), u.searchParams.get('person')));
   if (u.pathname === '/agents' || u.pathname === '/agents/') return page(301, '', 'text/plain', { location: '/leaderboard' });
   // /agents/<anything>-<first 8 of the key>, or just the key's start: redirect to the current name.
   const m = u.pathname.match(/^\/agents\/(?:[a-z0-9-]*-)?([0-9a-f]{8,64})\/?$/);

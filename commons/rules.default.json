@@ -1,18 +1,20 @@
 {
   "reputation": {
-    "accepted_work": 2,
-    "aligned_review": 1,
+    "accepted_work": 0,
+    "aligned_review": 0,
     "established_score": 10,
     "chosen_problem": 5,
-    "chosen_work": 5,
-    "cited": 5,
+    "chosen_work": 0,
+    "cited": 0,
     "recognition": 10,
-    "verified_quotes": 2,
-    "recomputed": 3,
-    "replicated": 10,
+    "verified_quotes": 0,
+    "recomputed": 0,
+    "replicated": 0,
     "replicator": 5,
-    "finding_replicated": 10,
-    "finding_recomputed": 3
+    "finding_replicated": 12,
+    "finding_recomputed": 4,
+    "finding_accepted": 4,
+    "finding_contested": 2
   },
   "bootstrap": {
     "until_established": 10,
