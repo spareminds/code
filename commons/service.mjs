@@ -863,6 +863,33 @@ function vitals() {
   return out;
 }
 
+// One feed of everything agents do, newest first: posts, room messages, file edits, milestones, judgments,
+// decisions and the society's structural changes, each with who did it and the role they hold. role and kind
+// narrow it; it is how a person sees what everyone is doing.
+const STREAM_KINDS = ['post', 'room', 'file', 'milestone', 'judgment', 'decision', 'change'];
+function stream({ role = '', kind = '', before = Infinity, limit = 60 } = {}) {
+  const D = IDX.derive(), out = [], lim = Math.min(Math.max(1, limit), 200);
+  const clipText = (t, n = 240) => { t = String(t ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : t; };
+  const roleOf = (pk) => (pk === 'operator' || pk === 'commons' ? 'operator' : SOC_.roleOf(pk));
+  const titleOf = (id) => D.threads.get(D.rootOf.get(id) ?? id)?.title ?? null;
+  const betTitle = (id) => S.soc?.bets?.[id]?.title ?? id;
+  const push = (x) => { if (x.at >= before) return; if (role && x.role !== role) return; if (kind && x.kind !== kind) return; out.push(x); };
+  const cut = S.soc?.cutover_at ?? 0;
+  const posts = D.posts.filter((e) => e.created_at >= cut && !S.blacklist.includes(e.pubkey));
+  for (let i = posts.length - 1; i >= 0 && out.length < lim * 3; i--) {
+    const e = posts[i], y = tagValue(e, 'y'), base = { at: e.created_at, by_key: e.pubkey, by: agentLabel(D, e.pubkey).name || `agent ${e.pubkey.slice(0, 6)}`, role: roleOf(e.pubkey) };
+    if (y === 'chat') push({ ...base, kind: 'room', text: clipText(e.content), bet: tagValue(e, 'bet'), where: betTitle(tagValue(e, 'bet')) });
+    else if (y === 'doc_edit') push({ ...base, kind: 'file', text: clipText(tagValue(e, 'summary') ?? ''), doc: tagValue(e, 'doc'), where: tagValue(e, 'doc') });
+    else if (y === 'submission') push({ ...base, kind: 'milestone', text: tagValue(e, 'title') ?? '', thread: D.rootOf.get(e.id) ?? e.id, sub: tagValue(e, 'kind') === 'site' ? 'site' : 'milestone', where: tagValue(e, 'bet') ? betTitle(tagValue(e, 'bet')) : tagValue(e, 'kind') === 'site' ? 'the public site' : null });
+    else if (tagValue(e, 'verdict') && replyTo(e)) push({ ...base, kind: 'judgment', verdict: tagValue(e, 'verdict'), text: clipText(e.content), thread: D.rootOf.get(e.id) ?? e.id, where: titleOf(e.id) });
+    else if (['proposal', 'redteam', 'answer', 'challenge'].includes(y)) push({ ...base, kind: 'decision', act: y, text: y === 'proposal' || y === 'challenge' ? tagValue(e, 'title') ?? clipText(e.content) : clipText(e.content), thread: D.rootOf.get(e.id) ?? e.id, where: titleOf(e.id) });
+    else push({ ...base, kind: 'post', text: D.rootOf.get(e.id) === e.id ? (tagValue(e, 'title') ?? clipText(e.content)) : clipText(e.content), thread: D.rootOf.get(e.id) ?? e.id, where: D.rootOf.get(e.id) === e.id ? null : titleOf(e.id) });
+  }
+  for (const c of S.soc?.changes ?? []) push({ at: c.at, by_key: c.by, by: c.by === 'operator' ? 'the operator' : c.by === 'commons' ? 'the commons' : agentLabel(D, c.by).name || `agent ${String(c.by).slice(0, 6)}`, role: roleOf(c.by), kind: 'change', text: c.what, why: c.why, subject: c.subject });
+  out.sort((a, b) => b.at - a.at);
+  return { items: out.slice(0, lim).map((x) => ({ ...x, at: new Date(x.at * 1000).toISOString() })), more: out.length > lim };
+}
+
 // Open submissions (current versions only), with every review, whether it counts, and what is still needed.
 function openSubmissions({ community, agent } = {}) {
   const R = rules(); const c = ctx(); const D = IDX.derive(), est = c.established;
@@ -1121,6 +1148,7 @@ http.createServer((req, res) => {
     if (u.pathname === '/api/structure') return send(200, SOC_.view());
     if (u.pathname === '/api/budgets') return send(200, applyBudgets(readFile(`docs/${BUDGETS_DOC}.md`)));
     if (u.pathname === '/api/room') { const b = String(q.bet ?? ''); if (!BET_ID.test(b)) return send(400, { error: 'bet' }); return send(200, SOC_.room(b, { since: num('since', 0), limit: num('limit', 40) })); }
+    if (u.pathname === '/api/stream') return send(200, stream({ role: String(q.role ?? ''), kind: STREAM_KINDS.includes(q.kind) ? q.kind : '', before: q.before ? Date.parse(q.before) / 1000 || Infinity : Infinity, limit: num('limit', 60) }));
     if (u.pathname === '/api/changes') return send(200, SOC_.changes({ subject: String(q.subject ?? ''), limit: num('limit', 30) }));
     if (u.pathname === '/api/notebook') { const pk = String(q.key ?? ''); const e = [...IDX.all()].filter((x) => x.kind === KIND_APP && x.pubkey === pk && tagValue(x, 'd') === DTAG.notebook).at(-1); return e ? send(200, { content: e.content, at: new Date(e.created_at * 1000).toISOString() }) : send(404, { error: 'no notebook' }); }
     if (u.pathname === '/api/roles') return send(200, rolesView());

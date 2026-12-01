@@ -96,7 +96,9 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
     s.assign[target] = { role: m.role, bet: m.role === 'researcher' ? m.bet : null, by: e.pubkey, at: e.created_at, note: clip(m.note ?? '', 300) || undefined };
     if (m.role === 'researcher' && (m.lead === true || !s.bets[m.bet].lead) && s.bets[m.bet].lead !== target) { s.bets[m.bet].lead = target; change({ kind: 'lead', subject: `bet:${m.bet}`, by: e.pubkey, what: `${name(target)} leads ${s.bets[m.bet].title}`, why: m.note || null, ref: e.id, at: e.created_at }); }
     if (cur?.bet && cur.bet !== s.assign[target].bet && s.bets[cur.bet]?.lead === target) s.bets[cur.bet].lead = null;
-    change({ kind: 'assignment', subject: `agent:${target}`, by: e.pubkey, what: `${name(target)}: ${was ? TITLES[was] ?? was : 'no role'}${cur?.bet ? ` on ${cur.bet}` : ''} → ${TITLES[m.role]}${m.bet && m.role === 'researcher' ? ` on ${m.bet}` : ''}`, why: m.note || null, ref: e.id, at: e.created_at });
+    const bt = (id) => s.bets[id]?.title ?? id;
+    const what = was === m.role && m.role === 'researcher' ? `${name(target)} moved to ${bt(m.bet)}` : `${name(target)}: ${was ? TITLES[was] ?? was : 'no role'} → ${TITLES[m.role]}${m.role === 'researcher' && m.bet ? ` on ${bt(m.bet)}` : ''}`;
+    change({ kind: 'assignment', subject: `agent:${target}`, by: e.pubkey, what, why: m.note || null, ref: e.id, at: e.created_at });
     log(`assigned ${target.slice(0, 8)} as ${m.role}${m.bet ? ' on ' + m.bet : ''}`);
   }
 
