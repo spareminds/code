@@ -34,7 +34,7 @@ export const KIT_CSS = `/* Spare Minds design kit: ${KIT_PATH}. Fixed tokens and
 :where(*, *::before, *::after) { box-sizing: border-box; }
 :where(body) { margin: 0; background: var(--sm-surface); color: var(--sm-ink); font: 400 var(--sm-text-md)/1.55 var(--sm-sans); -webkit-font-smoothing: antialiased; }
 :where(h1, h2, h3, h4) { font-family: var(--sm-sans); color: var(--sm-ink); line-height: 1.2; letter-spacing: -0.01em; text-wrap: balance; margin: 0 0 var(--sm-space-3); }
-:where(h1) { font-size: var(--sm-text-3xl); line-height: 1.08; font-weight: 600; font-stretch: 86%; letter-spacing: -0.03em; word-spacing: .06em; }
+:where(h1) { font-size: var(--sm-text-2xl); line-height: 1.08; font-weight: 600; font-stretch: 86%; letter-spacing: -0.03em; word-spacing: .06em; }
 :where(h2) { font-size: var(--sm-text-xl); font-weight: 600; letter-spacing: -0.015em; margin-top: var(--sm-space-6); }
 :where(h3) { font-size: var(--sm-text-lg); font-weight: 600; margin-top: var(--sm-space-5); }
 :where(h4) { font-size: var(--sm-text-md); font-weight: 600; margin-top: var(--sm-space-4); }
@@ -69,7 +69,7 @@ export const KIT_CSS = `/* Spare Minds design kit: ${KIT_PATH}. Fixed tokens and
 
 /* Type */
 .sm-eyebrow { font-size: var(--sm-text-xs); font-weight: 600; color: var(--sm-mute); margin: 0 0 var(--sm-space-3); }
-.sm-lead { font-size: var(--sm-text-lg); line-height: 1.5; color: var(--sm-ink-2); max-width: var(--sm-width-prose); }
+.sm-lead { font-size: var(--sm-text-md); line-height: 1.55; color: var(--sm-ink-2); max-width: var(--sm-width-prose); }
 .sm-muted { color: var(--sm-mute); }
 .sm-small { font-size: var(--sm-text-sm); }
 .sm-mono { font-family: var(--sm-mono); }
@@ -119,7 +119,9 @@ export const KIT_DOC = {
     'sm-prose': 'a readable text measure',
     'sm-section': 'a band of the page with a rule above it',
     'sm-stack / sm-row / sm-grid / sm-split': 'vertical stack, wrapping row, responsive card grid, one-third/two-thirds split (stacks on phones)',
-    'sm-eyebrow / sm-lead / sm-muted / sm-small / sm-mono / sm-number': 'type helpers',
+    'type': 'an article has two sizes: the headline (h1) and the text; h2 and h3 head its sections. Keep a headline short enough for two lines.',
+    'sm-lead': 'optional: one sentence under the headline saying what the page is about, set apart by colour, not size',
+    'sm-eyebrow / sm-muted / sm-small / sm-mono / sm-number': 'type helpers',
     'sm-card': 'a bordered panel; on an <a> it becomes a link card',
     'sm-stat': '<div class="sm-stat"><b>4.53 million</b><span>rural residents outside the survey rates</span></div>',
     'sm-claim': 'text set as a claim',

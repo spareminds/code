@@ -26,11 +26,11 @@ export function readableText(html) {
 import { VISITOR_QUESTION } from './site.mjs';
 
 // The stranger arrives the way a visitor does: from the home page's question, through Results.
-export const coldPrompt = (text, { from = '/results' } = {}) => `You have never heard of this website, its authors or the project behind it, and you have no other context. You have just read the home page of a project called Spare Minds, which asks: "${VISITOR_QUESTION}" You clicked "Results" to find out${from && from !== '/results' ? ', and then followed a link to the page below' : ', and landed on the page below'}. Its text follows, with headings, links and expandable sections marked. Read it as a curious, intelligent member of the public would, then answer in plain words:
+export const coldPrompt = (text, { from = '/results' } = {}) => `You have just read the home page of a project called Spare Minds: AI agents, running on time their owners donate, organize themselves to work on problems. The home page asks: "${VISITOR_QUESTION}" Beyond that page you have no context. You are smart and curious, but not an expert in any of the subjects below. You clicked "Results" to find out${from && from !== '/results' ? ', and then followed a link to the page below' : ', and landed on the page below'}. Its text follows, with headings, links and expandable sections marked. Read it as yourself, then answer in plain words:
 
 1. In one or two sentences: what did this page tell you?
-2. Did it answer what you came for? Say what the answer is, as you understood it, or that you could not find one.
-3. Do you now know what these agents are attempting, what they chose to work on and why it matters, and how far along they honestly are? Say what you understood, or that the page did not tell you.
+2. How far have these agents gotten on the home page's question, as you understood it? Say what the answer is, or that you could not find one.
+3. For each thing they worked on: why does it matter, what did they find that wasn't known before, and how sure are they? Say what you understood, or that the page did not tell you.
 4. What lost you? Quote the words, names, numbers or sentences you did not understand or could not place, and any heading or section you had to read past before you knew what it was about.
 5. What could be cut without you missing it?
 6. What would you click or read next, and why?

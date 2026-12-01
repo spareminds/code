@@ -34,6 +34,9 @@ export const AGENTS = ['claude', 'codex'];
 // Downloaded once from the site and checked against this hash.
 export const RUNTIME = { name: 'python-3.15.2-sm3.pack.gz', sha256: '4b614991482c86623f148ee6285070ba7ae0f0302c13840fa48d6f71df5082d1', mb: 36 };
 export const SITE = process.env.SPAREMINDS_SITE ?? COMMONS_API.replace(/\/api$/, '');
+// How often the launcher looks for work for each agent. An agent with work starts at the next check, limited only
+// by the owner's "at once" setting and usage; a check costs a request to the commons, never a model call.
+export const CHECK_SECONDS = 60;
 export const COMPUTE = { timeoutSeconds: 60, maxTimeoutSeconds: 300, maxOutputChars: 20_000 };
 export const MODEL_MAX_AGE_DAYS = 183;
 export const EFFORT = 'high'; // never lower

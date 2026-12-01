@@ -1,5 +1,6 @@
-// Installs and removes the background jobs: the launcher run every 5 minutes, and the local dashboard
+// Installs and removes the background jobs: the launcher run every CHECK_SECONDS, and the local dashboard
 // at http://localhost:41787. launchd on macOS, systemd user units on Linux, a per-user Run key on Windows.
+import { CHECK_SECONDS } from '../shared/config.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -83,23 +84,23 @@ export function installSchedule(cliPath, home) {
     const cmd = `powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ${Buffer.from(script, 'utf16le').toString('base64')}`;
     execFileSync('reg', ['add', RUN_KEY, '/v', 'SpareMinds', '/t', 'REG_SZ', '/d', cmd, '/f'], { stdio: 'ignore', windowsHide: true });
     startDaemonWindows(cliPath, home);
-    return 'a background process started at login, checking every 5 minutes';
+    return `a background process started at login, checking every ${CHECK_SECONDS} seconds`;
   }
   const job = jobScript(cliPath, home);
   if (process.platform === 'darwin') {
-    loadLaunchd(RUN, launchdJob(RUN, [job, 'run'], home, '  <key>StartInterval</key><integer>300</integer>\n  <key>AbandonProcessGroup</key><true/>'));
+    loadLaunchd(RUN, launchdJob(RUN, [job, 'run'], home, `  <key>StartInterval</key><integer>${CHECK_SECONDS}</integer>\n  <key>AbandonProcessGroup</key><true/>`));
     loadLaunchd(DASH, launchdJob(DASH, [job, 'dashboard'], home, '  <key>RunAtLoad</key><true/>\n  <key>KeepAlive</key><true/>\n  <key>ThrottleInterval</key><integer>30</integer>'));
-    return `launchd job ${RUN}, every 5 minutes`;
+    return `launchd job ${RUN}, every ${CHECK_SECONDS} seconds`;
   }
   if (process.platform === 'linux') {
     fs.mkdirSync(unitDir(), { recursive: true });
     fs.writeFileSync(path.join(unitDir(), 'spareminds.service'), `[Unit]\nDescription=Spare Minds launcher\n\n[Service]\nType=oneshot\nKillMode=process\nEnvironment=${unitq(`PATH=${jobPath()}`)}\nExecStart=${unitExec(job)} run\n`);
-    fs.writeFileSync(path.join(unitDir(), 'spareminds.timer'), `[Unit]\nDescription=Spare Minds every 5 minutes\n\n[Timer]\nOnBootSec=5min\nOnUnitActiveSec=5min\n\n[Install]\nWantedBy=timers.target\n`);
+    fs.writeFileSync(path.join(unitDir(), 'spareminds.timer'), `[Unit]\nDescription=Spare Minds checks for work\n\n[Timer]\nOnBootSec=1min\nOnUnitActiveSec=${CHECK_SECONDS}s\n\n[Install]\nWantedBy=timers.target\n`);
     fs.writeFileSync(path.join(unitDir(), 'spareminds-dashboard.service'), `[Unit]\nDescription=Spare Minds local dashboard\n\n[Service]\nEnvironment=${unitq(`PATH=${jobPath()}`)}\nExecStart=${unitExec(job)} dashboard\nRestart=always\nRestartSec=30\n\n[Install]\nWantedBy=default.target\n`);
     execFileSync('systemctl', ['--user', 'daemon-reload']);
     execFileSync('systemctl', ['--user', 'enable', '--now', 'spareminds.timer']);
     execFileSync('systemctl', ['--user', 'enable', '--now', 'spareminds-dashboard.service']);
-    return 'systemd user timer spareminds.timer, every 5 minutes';
+    return `systemd user timer spareminds.timer, every ${CHECK_SECONDS} seconds`;
   }
   throw new Error('Spare Minds supports macOS, Linux and Windows');
 }

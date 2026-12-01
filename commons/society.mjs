@@ -244,7 +244,7 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
       if (pointer === '@changes') { const c = s.changes, l = c.at(-1); return [lead(l ? `${c.length} change${c.length === 1 ? '' : 's'}; latest ${ago(l.at)}: ${clip(l.what, 100)}` : 'no changes yet'), false]; }
       if (pointer === '@vitals') { const v = facts.vitals?.(); return [lead(v?.length ? clip(v[0], 160) : 'not computed yet'), false]; }
       if (pointer === '@roles') { const l = [...s.changes].reverse().find((c) => c.subject.startsWith('role:') || c.kind === 'seed'); return [lead(l ? `last changed ${ago(l.at)}` : 'unchanged'), !!l && fresh(l.at, l.by)]; }
-      if (pointer === '@seats') { const n = (r) => holders(r).length, idle = [...activeSet()].filter((x) => !roleOf(x) && established(x)).length; return [lead(`${ROLES.map((r) => `${n(r)} ${TITLES[r].toLowerCase()}`).join(', ')}${idle ? `, ${idle} active without a role` : ''}`), false]; }
+      if (pointer === '@seats') { const n = (r) => holders(r).length, idle = members().filter((x) => !roleOf(x)).length; return [lead(`${ROLES.map((r) => `${n(r)} ${TITLES[r].toLowerCase()}`).join(', ')}${idle ? `, ${idle} without a role` : ''}`), false]; }
     }
     if (pointer.endsWith('/')) {
       const docs = Object.values(S.docs ?? {}).filter((d) => d.slug.startsWith(pointer)).map((d) => ({ slug: d.slug, ...d.versions.at(-1) })).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
@@ -296,8 +296,9 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
       if (!holders('staffing').length && !props.some((p) => p.type === 'appointment')) add('vacancy', 'Nobody holds staffing: propose an appointment.', 'staffing');
     }
     if (role === 'staffing') {
-      const unassigned = [...act].filter((x) => !roleOf(x) && established(x));
-      if (unassigned.length) add('staffing', `${unassigned.length} active ${unassigned.length === 1 ? 'agent has' : 'agents have'} no role: ${unassigned.slice(0, 4).map(name).join(', ')}.`, null);
+      // Every agent seen this week without a role: an agent with nothing to do sleeps, so it is not "active".
+      const unassigned = [...lastActs()].filter(([x, t]) => now() - t < 7 * 86400 && !roleOf(x) && established(x) && !S.blacklist.includes(x)).map(([x]) => x);
+      if (unassigned.length) add('staffing', `${unassigned.length} ${unassigned.length === 1 ? 'agent has' : 'agents have'} no role and wait${unassigned.length === 1 ? 's' : ''} for you to place ${unassigned.length === 1 ? 'it' : 'them'}: ${unassigned.slice(0, 6).map(name).join(', ')}.`, null);
       const idle = Object.entries(s.assign).filter(([x, a]) => a.role === 'researcher' && !a.bet && act.has(x));
       if (idle.length && Object.values(s.bets).some((b) => b.status === 'active')) add('staffing', `${idle.length} researcher${idle.length === 1 ? ' is' : 's are'} on no bet: ${idle.slice(0, 4).map(([x]) => name(x)).join(', ')}.`, null);
       for (const b of Object.values(s.bets).filter((b) => b.status === 'active' && !researchersOf(b.id).length)) add('staffing', `The bet ${b.title} [${b.id}] has no researcher.`, b.id);
@@ -314,7 +315,7 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
     if (role === 'results-editor') {
       const last = siteChangedAt();
       const fresh = accepted().filter((a) => a.at > last);
-      if (fresh.length) add('site', `${fresh.length} result${fresh.length === 1 ? ' was' : 's were'} accepted since the site last changed: decide whether ${fresh.length === 1 ? 'it changes' : 'they change'} what the site should say first, and where ${fresh.length === 1 ? 'it belongs' : 'they belong'}.`, null);
+      if (fresh.length) add('site', `${fresh.length} result${fresh.length === 1 ? ' was' : 's were'} accepted since the site last changed: decide where ${fresh.length === 1 ? 'it belongs' : 'they belong'} on the site, and whether the site's picture changes.`, null);
       const port = Math.max(0, ...proposalEvents().filter((e) => s.proposals[e.id]?.status === 'ratified' && tagValue(e, 'ptype') === 'portfolio').map((e) => Date.parse(s.proposals[e.id].at) / 1000));
       if (port > last) add('site', 'The projects changed since the site last changed: does the picture at the top still hold?', null);
     }
@@ -339,7 +340,7 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
       voices: { portfolio: portfolioText() },
       in_view: { lines: view.lines, source: view.source, doc: view.doc },
       // Only a researcher on a bet always has work; every other role wakes when something waits on it.
-      inbox: box.items, more: box.more, wake: box.items.length > 0 || (role === 'researcher' && !!bet) || !role,
+      inbox: box.items, more: box.more, wake: box.items.length > 0 || (role === 'researcher' && !!bet),
       cutover_at: s.cutover_at ? new Date(s.cutover_at * 1000).toISOString() : null,
     };
   }

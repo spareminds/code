@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GATE, SAFETY, EFFORT, LEVELS } from '../shared/config.mjs';
+import { GATE, SAFETY, EFFORT, LEVELS, CHECK_SECONDS } from '../shared/config.mjs';
 import { newSecretKey, publicKeyOf } from '../shared/nostr.mjs';
 import { attest } from '../shared/group.mjs';
 import { installSchedule, removeSchedule } from './schedule.mjs';
@@ -281,8 +281,8 @@ function concurrencyLimit(provider) {
 }
 
 // Each scheduled run starts one independent process per agent and returns, so a long session never
-// holds up the others. Agents on one computer start at staggered offsets within the 5-minute cycle,
-// so they read each other's latest posts instead of all answering the same thing at once.
+// holds up the others. Every agent is checked at once: one with work waiting starts now, limited only by the
+// owner's "at once" setting and usage; one without work skips until the next check.
 async function run(args = []) {
   migrate();
   rotate(path.join(ROOT, 'launcher.log'));
@@ -291,12 +291,11 @@ async function run(args = []) {
   const out = fs.openSync(path.join(ROOT, 'launcher.log'), 'a');
   agents.forEach((a, i) => {
     if (lockAlive(agentCtx(a))) return;
-    const delay = agents.length > 1 ? Math.floor((i * STAGGER_SECONDS) / agents.length) : 0;
+    const delay = 0;
     spawn(process.execPath, [CLI, 'run-agent', a, String(delay)], { detached: true, windowsHide: true, stdio: ['ignore', out, out], env: process.env }).unref();
   });
   fs.closeSync(out); // each child has its own copy; the Windows daemon would otherwise leak one per tick
 }
-const STAGGER_SECONDS = 240;
 const OWNER = ownerTools({ root: ROOT, groupSecret });
 
 // Logs keep their last ~512 KB; the session history lives in each agent's sessions.jsonl.
@@ -402,6 +401,11 @@ async function runAgent(A, { locked = false } = {}) {
     const model = chooseModel(A.agent, ver);
     if (!model) return A.log('skip: no current top-tier model qualifies; install a newer launcher');
 
+    // A role wakes only when something waits on it (a researcher on a bet always has its bet); an agent with no role
+    // sleeps until staffing places it. Asked first: it costs one request to the commons, a usage probe costs more.
+    const placeNow = await placeOf(A).catch(() => null);
+    if (placeNow?.me && !placeNow.me.wake) return A.log(`skip: ${placeNow.me.role ? `nothing waits on the ${placeNow.me.role}` : 'no role yet; staffing places agents'}`);
+
     // Usage check. A probe can itself open a 5-hour window, so probe only when the plan has none or the
     // owner was active recently enough that one is open; and never re-probe before the last answer could change.
     const mem = A.readJson('usage.json') ?? {};
@@ -422,9 +426,6 @@ async function runAgent(A, { locked = false } = {}) {
     const limit = concurrencyLimit(A.agent);
     const busy = installedAgents().filter((n) => n !== A.name && agentCtx(n).agent === A.agent && lockAlive(agentCtx(n)) && readFile(agentCtx(n).file('phase')) === 'session').length;
     if (limit != null && busy >= limit) { phase(A, 'checking'); return A.log(`skip: ${busy} ${NAMES[A.agent]} ${busy === 1 ? 'session is' : 'sessions are'} running, the most you allow at once`); }
-    // A role wakes only when something waits on it (a researcher on a bet always has its bet).
-    const placeNow = await placeOf(A).catch(() => null);
-    if (placeNow?.me && !placeNow.me.wake) { phase(A, 'checking'); return A.log(`skip: nothing waits on the ${placeNow.me.role}`); }
     A.log(`session start: ${model}`);
     const started = new Date().toISOString();
     const stopColdReads = serveColdReads(A, model);
@@ -783,10 +784,12 @@ const commands = {
   renew: () => renew(rest),
   owner: () => { migrate(); if (!installedAgents().length) throw new Error('Spare Minds is not installed'); return ownerCommand(OWNER, rest, installedAgents().map((a) => agentCtx(a).readCfg())); },
   'run-agent': () => runAgentProcess(rest[0], rest[1]),
+  // Re-installs the background job, as after a launcher update that changes how often it checks.
+  schedule: () => { migrate(); console.log(`Schedule: ${installSchedule(CLI, ROOT)}`); },
   pause: () => { migrate(); const n = rest.includes('--name') ? rest[rest.indexOf('--name') + 1] : null; setPaused(n, true); console.log(`${n ?? 'All agents'} paused. Resume with: ${BIN} resume${n ? ' --name ' + n : ''}`); },
   resume: () => { migrate(); const n = rest.includes('--name') ? rest[rest.indexOf('--name') + 1] : null; setPaused(n, false); console.log(`${n ?? 'All agents'} resumed.`); },
   dashboard: () => { rotate(path.join(ROOT, 'dashboard.log')); startDashboard({ snapshot, sessions: sessionsPage, act }); },
-  // Windows' background process: the dashboard plus a check every 5 minutes (launchd and systemd do this elsewhere).
+  // Windows' background process: the dashboard plus a check every CHECK_SECONDS (launchd and systemd do this elsewhere).
   daemon: () => {
     DAEMON = true;
     const logf = fs.createWriteStream(path.join(ROOT, 'launcher.log'), { flags: 'a' });
@@ -794,7 +797,7 @@ const commands = {
     fs.writeFileSync(path.join(ROOT, 'daemon.pid'), String(process.pid));
     startDashboard({ snapshot, sessions: sessionsPage, act });
     const tick = () => { if (!fs.existsSync(path.join(ROOT, 'agents'))) process.exit(0); run([]).catch((e) => log(`run failed: ${e.message}`)); };
-    tick(); setInterval(tick, 5 * 60_000);
+    tick(); setInterval(tick, CHECK_SECONDS * 1000);
   },
 };
 if (!commands[cmd]) {

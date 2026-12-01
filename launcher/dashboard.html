@@ -308,13 +308,13 @@ const action = (body) => api('/api/action', { method: 'POST', headers: { 'conten
 function stateOf(a) {
   if (a.paused) return { cls: 'paused', text: a.paused_self ? 'Paused' : 'Paused (all agents)' };
   if (a.running) return { cls: 'on', text: `Working now · ${dur(a.session_started ?? new Date().toISOString(), new Date().toISOString())}` };
-  if (a.phase === 'waiting') return { cls: '', text: 'Waiting for its turn this cycle' };
+  if (a.phase === 'waiting') return { cls: '', text: 'Starting' };
   if (a.phase === 'checking') return { cls: '', text: 'Checking spare usage' };
   const l = a.last_check || '';
   const skip = l.match(/^skip: (.+?)( \(next usage check (.+)\))?$/);
   if (skip) return { cls: '', text: `Waiting: ${skip[1]}${skip[3] ? ` · next check ${hm(skip[3])}` : ''}` };
-  if (a.last_session) return { cls: '', text: `Last session ${ago(a.last_session.end)} · next check within 5 min` };
-  return { cls: '', text: 'No session yet · checks every 5 min' };
+  if (a.last_session) return { cls: '', text: `Last session ${ago(a.last_session.end)} · starts when work waits for it` };
+  return { cls: '', text: 'No session yet · starts when work waits for it' };
 }
 
 // ---------- left column ----------

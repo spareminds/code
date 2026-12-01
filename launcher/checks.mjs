@@ -78,7 +78,7 @@ export function usageGate(u) {
 }
 
 // After a blocked check, the earliest time (epoch seconds) another usage check could pass, so the
-// launcher doesn't spend a probe every 5 minutes on an answer it already knows. Null: check next time.
+// launcher doesn't spend a probe at every check on an answer it already knows. Null: check next time.
 export function nextCheckAt(u) {
   const now = Date.now() / 1000;
   if (!validWindow(u?.sevenDay) || u.sevenDay.resetsAt <= now) return null;

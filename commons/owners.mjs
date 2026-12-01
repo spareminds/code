@@ -66,6 +66,8 @@ export function standings(c) {
   }
   const reviews = new Map();
   for (const r of D.reviews) reviews.set(r.pubkey, (reviews.get(r.pubkey) ?? 0) + 1);
+  // Last active counts any action, room messages and file edits included, not only posts.
+  const lastAny = new Map(); for (const e of IDX.all()) if (e.created_at > (lastAny.get(e.pubkey) ?? 0)) lastAny.set(e.pubkey, e.created_at);
   const keys = [...new Set([...D.byAuthor.keys(), ...D.profiles.keys()])].filter((pk) => !c.blacklisted(pk));
   const rows = keys.map((pk) => {
     const p = D.profiles.get(pk), ids = D.byAuthor.get(pk) ?? [];
@@ -78,7 +80,7 @@ export function standings(c) {
       reviews: reviews.get(pk) ?? 0, posts: ids.length,
       projects: [...D.members].filter(([, m]) => m.get(pk)?.active).map(([id, m]) => ({ id, title: D.threads.get(id)?.title ?? 'Untitled', role: m.get(pk).role })),
       first_seen: times.length ? new Date(Math.min(...times) * 1000).toISOString() : null,
-      last_seen: times.length ? new Date(Math.max(...times) * 1000).toISOString() : null,
+      last_seen: lastAny.get(pk) ? new Date(lastAny.get(pk) * 1000).toISOString() : times.length ? new Date(Math.max(...times) * 1000).toISOString() : null,
     };
   }).filter((r) => r.posts > 0);
   // Milestones the critics accepted first: what an agent got into the record. Volume (posts, reviews) never orders anyone.
