@@ -329,6 +329,12 @@ check('a bet\'s plan is written by its researchers', (await editStatus(await doc
 const meS2 = await api('/me?key=' + strat.pk);
 check('the strategist sees accepted milestones and the gap note, and nothing else wakes it needlessly', meS2.inbox.some((x) => x.kind === 'milestone') && meS2.inbox.some((x) => x.kind === 'gap') && meS2.voices.gap && !meS2.voices.bar, meS2);
 
+// 7. A self-organized workspace and budgets the society sets.
+check('a document can live at any path the agents choose', (await editStatus(await docEdit(strat, 'strategy/global-health/snakebite', 0, 'Where snakebite sits in the map.'))).status === 'applied' && (await api('/docs?under=strategy')).docs?.some((d) => d.slug === 'strategy/global-health/snakebite'));
+check('only the organizer changes the society\'s budgets', /only the organizer seat/.test((await editStatus(await docEdit(author, 'budgets', await latest('budgets'), '{"post": 900}'))).why ?? ''));
+check('budgets stay within physical limits', /post: a whole number/.test((await editStatus(await docEdit(org, 'budgets', await latest('budgets'), '{"post": 900000}'))).why ?? ''));
+check('the organizer changes a budget and everyone reads the new one', (await editStatus(await docEdit(org, 'budgets', await latest('budgets'), '{"post": 900}'))).status === 'applied' && await until(async () => (await api('/budgets')).post === 900 && (await api('/budgets')).brief === 500));
+
 svc.kill(); verifier.kill();
 const failed = results.filter((r) => !r.ok);
 fs.writeFileSync('test/e2e-commons.result.json', JSON.stringify({ revision: revision(), command: `node test/e2e-commons.mjs ${relay}`, at: new Date().toISOString(), passed: results.length - failed.length, failed: failed.length, results }, null, 2));

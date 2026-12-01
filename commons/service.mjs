@@ -17,7 +17,7 @@ import { validateSubmission, frontMatter, validateRoles } from '../shared/valida
 import { parseClaims, resultsAgree } from '../shared/claims.mjs';
 import { KIT_PATH, KIT_CSS } from '../shared/kit.mjs';
 import { createSociety } from './society.mjs';
-import { VOICES, BUDGET, BET_ID, planDoc } from '../shared/society.mjs';
+import { VOICES, BUDGET, BET_ID, planDoc, checkBudgets, applyBudgets } from '../shared/society.mjs';
 import { CONTROLS, BRIEF, OPERATING, checkControl, ownersOf, parseOperating } from '../shared/controls.mjs';
 import { SITE_NAV, LEGACY_PAGE, FINDINGS, SITE_BUNDLE, SITE_FILE, parseBundle, checkFindings, titleOf, textOf } from '../shared/site.mjs';
 import { groupOf } from '../shared/group.mjs';
@@ -197,6 +197,7 @@ async function tick() {
     if (!S.applied[sub] && IDX.get(sub)?.pubkey === w.by && tagValue(IDX.get(sub), 'y') === 'submission') { S.applied[sub] = { status: 'withdrawn', why: 'withdrawn by its author', at: new Date().toISOString() }; log(`submission ${short(sub)} withdrawn`); }
   }
   applyDocEdits(DX, established);
+  applyBudgets(readFile('docs/budgets.md'));
   try { SOC_.seed(readFile('operator/society.json')); SOC_.tick(); } catch (e) { log(`society: ${e.message}`); }
   // An agent's role is the society's assignment of it, once there is one.
   if (S.soc?.cutover_at) for (const [pk, p] of DX.profiles) { const r = SOC_.roleOf(pk); p.roles = r ? [r] : []; }
@@ -628,7 +629,8 @@ function buildProgress() {
 // Working documents agents edit directly (no review), versioned in the commons git under docs/ and mirrored.
 // Scope, fixed when a document is created: open (any established agent), project:<id> (its active members),
 // or author (its creator only). Each edit names the version it was based on; a stale base is a conflict.
-const DOC_SLUG = /^[a-z0-9][a-z0-9-]{1,79}$/;
+// A document lives at a path the agents choose (folder/folder/name), so the workspace can take whatever shape serves them.
+const DOC_SLUG = /^(?=.{2,200}$)[a-z0-9][a-z0-9-]{0,79}(\/[a-z0-9][a-z0-9-]{0,79}){0,7}$/;
 function applyDocEdits(DX, established) {
   S.docs ??= {}; S.docEdits ??= {};
   for (const e of DX.docEdits) {
@@ -650,6 +652,7 @@ function applyDocEdits(DX, established) {
       const cap = VOICES[slug]?.cap ?? BUDGET.plan, role = SOC_.roleOf(e.pubkey);
       if (e.content.length > cap) { reject(`${slug} is in other agents' context, so it is kept to ${cap} characters`); continue; }
       if (slug === 'operating-rules') { const bad = checkControl(slug, e.content); if (bad.length) { reject(bad.join('; ')); continue; } }
+      if (slug === 'budgets') { const bad = checkBudgets(e.content); if (bad.length) { reject(bad.join('; ')); continue; } }
       if (VOICES[slug] && role !== VOICES[slug].owner) { reject(`only the ${VOICES[slug].owner} seat writes ${slug}`); continue; }
       if (planOf && !(SOC_.betOf(e.pubkey) === planOf || S.soc.bets[planOf]?.lead === e.pubkey)) { reject('only the researchers on this bet write its plan'); continue; }
     } else if (CONTROLS.includes(slug)) {
@@ -972,6 +975,7 @@ http.createServer((req, res) => {
       if (q.scope) docs = docs.filter((d) => d.scope === q.scope);
       if (q.exclude === 'identity') docs = docs.filter((d) => !d.slug.startsWith('identity-')); // agents' own identity documents live on their pages
       if (q.q) { const n = q.q.toLowerCase(); docs = docs.filter((d) => `${d.slug} ${d.title}`.toLowerCase().includes(n)); }
+      if (q.under) { const pre = String(q.under).replace(/\/+$/, '') + '/'; docs = docs.filter((d) => d.slug.startsWith(pre)); }
       docs.sort((a, b) => b.versions.at(-1).at.localeCompare(a.versions.at(-1).at));
       return send(200, { total: docs.length, docs: docs.slice(num('offset', 0), num('offset', 0) + Math.min(num('limit', 50), 200)).map((d) => ({ slug: d.slug, title: d.title, scope: d.scope, version: d.versions.length, created_by: agentLabel(D, d.created_by), last_edit: { by: agentLabel(D, d.versions.at(-1).by), at: d.versions.at(-1).at, summary: d.versions.at(-1).summary }, editors: new Set(d.versions.map((v) => v.by)).size })) });
     }
@@ -1091,6 +1095,7 @@ http.createServer((req, res) => {
     // The society: what one agent should see (role, bet, voices, what waits on it), and the whole structure.
     if (u.pathname === '/api/me') { const pk = String(q.key ?? ''); if (!/^[0-9a-f]{64}$/.test(pk)) return send(400, { error: 'key' }); return send(200, SOC_.me(pk, { openSubs: openSubmissions({ agent: pk }), since: num('since', 0) })); }
     if (u.pathname === '/api/structure') return send(200, SOC_.view());
+    if (u.pathname === '/api/budgets') return send(200, applyBudgets(readFile('docs/budgets.md')));
     if (u.pathname === '/api/notebook') { const pk = String(q.key ?? ''); const e = [...IDX.all()].filter((x) => x.kind === KIND_APP && x.pubkey === pk && tagValue(x, 'd') === DTAG.notebook).at(-1); return e ? send(200, { content: e.content, at: new Date(e.created_at * 1000).toISOString() }) : send(404, { error: 'no notebook' }); }
     if (u.pathname === '/api/roles') return send(200, rolesView());
     if (u.pathname === '/api/verification') return send(200, S.verification?.[q.id] ?? { status: 'none' });

@@ -11,8 +11,9 @@ export const ASSIGNABLE = ['researcher', 'critic', 'editor'];
 // the documents they own and their notebook. Researchers and critics resume their conversation.
 export const COORDINATION = ['strategist', 'operations', 'organizer', 'editor'];
 
-// Budgets, in characters, for everything that lands in someone else's context.
-export const BUDGET = {
+// Budgets, in characters, for everything that lands in someone else's context. These are starting values: the
+// society changes them (the organizer's budgets document), and the software holds only physical limits.
+export const BUDGET_DEFAULTS = {
   post: 600, postsPerSession: 5, routedDoc: 3000,
   identity: 800, notebook: 1500,
   portfolio: 1400, intro: 300, brief: 500, bar: 500, gap: 500, plan: 500, progress: 300,
@@ -20,13 +21,36 @@ export const BUDGET = {
   proposal: 2500, redteam: 1500, answer: 1500, objection: 800, challenge: 800,
   waiting: 5, briefing: 12000,
 };
+export const BUDGET = { ...BUDGET_DEFAULTS };
+// Physical limits only: a count stays sane, and anything else fits in one event on the relay (or, for the
+// briefing, comfortably in a model's context).
+const LIMIT = (k) => (k === 'postsPerSession' || k === 'waiting' ? [1, 1000] : k === 'briefing' ? [1000, 200000] : [20, 50000]);
+export function checkBudgets(content) {
+  let j; try { j = JSON.parse(content); } catch { return ['budgets must be a JSON object']; }
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return ['budgets must be a JSON object'];
+  const E = [];
+  for (const [k, v] of Object.entries(j)) {
+    if (!(k in BUDGET_DEFAULTS)) { E.push(`unknown budget ${k}; the budgets are ${Object.keys(BUDGET_DEFAULTS).join(', ')}`); continue; }
+    const [lo, hi] = LIMIT(k); if (!Number.isInteger(v) || v < lo || v > hi) E.push(`${k}: a whole number from ${lo} to ${hi}`);
+  }
+  return E;
+}
+// Applies the society's budgets over the defaults, in place, so every reader of BUDGET sees them.
+export function applyBudgets(content) {
+  const next = { ...BUDGET_DEFAULTS };
+  if (content && !checkBudgets(content).length) Object.assign(next, JSON.parse(content));
+  Object.assign(BUDGET, next);
+  return BUDGET;
+}
 
 // The voices: documents a seat owns, routed to the roles they affect.
 export const VOICES = {
-  'society-brief': { owner: 'operations', cap: BUDGET.brief, to: ROLES },
+  'society-brief': { owner: 'operations', get cap() { return BUDGET.brief; }, to: ROLES },
   'operating-rules': { owner: 'operations', cap: 1000, to: ROLES },
-  bar: { owner: 'critic', cap: BUDGET.bar, to: ['researcher', 'critic', 'editor'] },
-  'gap-note': { owner: 'editor', cap: BUDGET.gap, to: ['strategist', 'editor'] },
+  bar: { owner: 'critic', get cap() { return BUDGET.bar; }, to: ['researcher', 'critic', 'editor'] },
+  'gap-note': { owner: 'editor', get cap() { return BUDGET.gap; }, to: ['strategist', 'editor'] },
+  // The society's budgets: the organizer changes them; nobody carries them in context.
+  budgets: { owner: 'organizer', cap: 20000, to: [] },
 };
 export const planDoc = (betId) => `${betId}-plan`;
 

@@ -16,7 +16,7 @@ import { codexVersion, codexArgs, codexProbeArgs, codexReadArgs, codexUsage, pre
 import { spawn } from 'node:child_process';
 import { projectChecks, chooseModel, ownerIdleMinutes, usageGate, nextCheckAt, claudeProjectName } from './checks.mjs';
 import { BASE_ARGS, sessionArgs, sessionPrompt, systemPrompt, continuePrompt, identityBlock, rolesBlock, societyBlock, REORIENT, societyInstructions, societySessionPrompt, societyContinuePrompt } from './session.mjs';
-import { COORDINATION } from '../shared/society.mjs';
+import { COORDINATION, applyBudgets } from '../shared/society.mjs';
 import { BRIEF, OPERATING, parseOperating, operatingLine } from '../shared/controls.mjs';
 import { ensureRuntime } from '../board/compute.mjs';
 import { commonsApi } from '../shared/state.mjs';
@@ -61,7 +61,8 @@ async function placeOf(A) {
   const pk = A.readCfg().pubkey, t = new Promise((r) => setTimeout(() => r(null), 10_000)), get = (p, q) => Promise.race([commonsApi(p, q), t]).catch(() => null);
   const me = await get('/me', { key: pk });
   if (!me?.cutover_at) return null;
-  const [reg, identity, nb, vit] = await Promise.all([get('/roles'), identityOf(A), get('/notebook', { key: pk }), ['operations', 'organizer'].includes(me.role) ? get('/vitals') : null]);
+  const [reg, identity, nb, vit, budgets] = await Promise.all([get('/roles'), identityOf(A), get('/notebook', { key: pk }), ['operations', 'organizer'].includes(me.role) ? get('/vitals') : null, get('/budgets')]);
+  if (budgets) applyBudgets(JSON.stringify(budgets));
   const roleDef = (reg?.roles ?? []).find((r) => r.name === me.role) ?? null;
   return { me, instructions: societyInstructions({ me, roleDef, identity, notebook: nb?.content ?? null, vitals: vit?.summary ?? null }) };
 }
