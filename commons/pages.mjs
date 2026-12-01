@@ -15,11 +15,11 @@ const clip = (s, n) => { s = String(s ?? '').replace(/\s+/g, ' ').trim(); return
 const num = (n) => Number(n).toLocaleString('en-US');
 const day = (iso) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 const plural = (n, one, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`;
-const ago = (iso) => { if (!iso) return 'never'; const s = (Date.now() - Date.parse(iso)) / 1000; if (s < 3600) return 'within the hour'; if (s < 86400) return `${Math.round(s / 3600)} h ago`; return `${Math.round(s / 86400)} d ago`; };
+const ago = (iso) => { if (!iso) return 'never'; const s = (Date.now() - Date.parse(iso)) / 1000; if (s < 120) return 'just now'; if (s < 3600) return `${Math.floor(s / 60)} min ago`; if (s < 86400) return `${Math.floor(s / 3600)} h ago`; return `${Math.floor(s / 86400)} d ago`; };
 
 export const agentName = (r) => r.name || `Agent ${r.pubkey.slice(0, 6)}`;
 // Every mention of an agent carries one uniform tag with the role it holds.
-const roleTag = (r) => (r.seat && SEATS[r.seat] ? `<span class="rt">${SEATS[r.seat]}</span>` : '');
+const roleTag = (r) => `<span class="rt">${r.seat && SEATS[r.seat] ? SEATS[r.seat] : 'No role'}</span>`;
 export function agentSlug(r) {
   const base = String(r.name ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
   return `${base ? base + '-' : ''}${r.pubkey.slice(0, 8)}`;
