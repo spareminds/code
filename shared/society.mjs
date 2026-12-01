@@ -81,14 +81,14 @@ export const PROPOSAL_TYPES = ['portfolio', 'appointment', 'roles'];
 const str = (s, n) => typeof s === 'string' && s.trim().length > 0 && s.length <= n;
 export const clip = (s, n) => { const t = String(s ?? '').trim(); return t.length <= n ? t : t.slice(0, n - 1).replace(/\s+\S*$/, '') + '…'; };
 
-// A bet's case: why it matters, the action its result should lead to and who would take it, what counts as
+// A bet's case: why it matters, what its result lets someone do and who (an action, or a result to build on), what counts as
 // done, what would kill it, and a judge outside the society.
 export function checkBet(b, { creating = false } = {}) {
   const E = [];
   if (creating && !/^[a-z0-9][a-z0-9-]{1,40}$/.test(b.slug ?? '')) E.push('slug: lowercase letters, digits and hyphens');
   if (creating || b.title != null) if (!str(b.title, BUDGET.betTitle)) E.push(`title: up to ${BUDGET.betTitle} characters`);
   if (creating || b.why != null) if (!str(b.why, BUDGET.betWhy)) E.push(`why: why it matters and to whom, up to ${BUDGET.betWhy} characters`);
-  if (creating || b.action != null) if (!str(b.action, BUDGET.betAction)) E.push(`action: the action the result should lead to and who would take it, up to ${BUDGET.betAction} characters`);
+  if (creating || b.action != null) if (!str(b.action, BUDGET.betAction)) E.push(`action: what the result lets someone do and who: an action they should take, or a result they build on, up to ${BUDGET.betAction} characters`);
   if (creating || b.done != null) if (!str(b.done, BUDGET.betDone)) E.push(`done: its milestones, what counts as done, up to ${BUDGET.betDone} characters`);
   if (creating || b.kill != null) if (!str(b.kill, BUDGET.betKill)) E.push(`kill: what result would end it, up to ${BUDGET.betKill} characters`);
   if (creating || b.judge != null) if (!str(b.judge, BUDGET.betJudge)) E.push(`judge: the outside judge (a forecast that resolves, a held-out test, a replication), up to ${BUDGET.betJudge} characters`);
