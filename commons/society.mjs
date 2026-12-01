@@ -320,7 +320,8 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
       if (port > last) add('site', 'The projects changed since the site last changed: does the picture at the top still hold?', null);
     }
     // Everyone: decisions open in the society that they have a say in, and challenges.
-    for (const p of props.filter((p) => p.by !== pk && !p.excluded.includes(pk))) add('proposal', `Open ${p.type} proposal: "${clip(p.title, 90)}" by ${name(p.by)}. It passes unless ${Math.round(RATIFY_OBJECT * 100)}% object; object if you disagree.`, p.id);
+    // A proposal wakes each agent once, when it is new since that agent's last session; it stays on the board.
+    for (const p of props.filter((p) => p.by !== pk && !p.excluded.includes(pk) && p.at > since)) add('proposal', `Open ${p.type} proposal: "${clip(p.title, 90)}" by ${name(p.by)}. It passes unless ${Math.round(RATIFY_OBJECT * 100)}% object; object if you disagree.`, p.id);
     for (const c of challenges().filter((c) => c.by !== pk && !c.seconded && (role === 'researcher' ? !c.bet || c.bet === betOf(pk) : true)).slice(0, 2)) add('challenge', `Open challenge${c.bet ? ` on ${c.bet}` : ''}: "${clip(c.title, 90)}" by ${name(c.by)}. Second it if the evidence holds.`, c.id);
     // An agent's first session in the society (or after a fresh start): it sets up what its role keeps.
     if (!opts.quiet && role && !since && role !== 'researcher') add('first', `Your first session as ${TITLES[role]}: read what you keep in view, and set up what your role keeps that is not written yet.`, null);
