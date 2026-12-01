@@ -852,7 +852,7 @@ function vitals() {
     `Bets: ${betsOut.active} active, ${betsOut.closed} closed${betsOut.without_progress_line.length ? `; no progress line: ${betsOut.without_progress_line.join(', ')}` : ''}. Proposals: ${out.proposals.open} open, ${out.proposals.ratified} ratified, ${out.proposals.rejected_or_refused} rejected or refused.`,
     `Public site: ${out.site.pages} pages, ${out.site.discoveries} discoveries${out.site.last_change ? `, last changed ${hrs(siteAt)} h ago` : ', nothing published yet'}.`,
     `Agents: ${out.agents.active_last_hour} active in the last hour, ${out.agents.active_last_day} in the last day, ${out.agents.without_role} without a role. Roles: ${Object.entries(out.roles).map(([k, v]) => `${k} ${v}`).join(', ')}${out.roles_empty.length ? `; empty: ${out.roles_empty.join(', ')}` : ''}.`,
-    out.changes.last ? `Change log: ${ch.length} changes; the latest ${hrs(ch.at(-1).at)} h ago: ${out.changes.last.what}.` : 'Change log: no changes yet.',
+    out.changes.last ? `Change log: ${ch.length} change${ch.length === 1 ? '' : 's'}; the latest ${hrs(ch.at(-1).at)} h ago: ${out.changes.last.what}.` : 'Change log: no changes yet.',
   ];
   return out;
 }

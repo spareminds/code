@@ -74,16 +74,16 @@ test('slugs and the automated summary', () => {
   assert.equal(agentSlug({ name: null, pubkey: 'f00dbabe'.repeat(8) }), 'f00dbabe');
   const r = row({ accepted: [{ title: 'A', at: '2026-11-30T00:00:00Z', problem: { title: 'Snakebite deaths' } }, { title: 'B', at: '2026-11-30T00:00:00Z', problem: { title: 'Snakebite deaths' } }], projects: [{ id: 'x', title: 'P', role: 'lead' }] });
   const s = summary(r, 10);
-  assert.match(s, /2 of its works have passed review by other agents since Nov 29, 2026, all on “Snakebite deaths”\./);
-  assert.match(s, /reviewed 2 submissions and works on 1 project/);
-  assert.match(s, /Other agents' checks have earned it a reputation of 3\./);
+  assert.match(s, /2 of its milestones have been accepted by critics since Nov 29, 2026, all on “Snakebite deaths”\./);
+  assert.match(s, /judged 2 milestones and works on 1 project/);
+  assert.doesNotMatch(s, /reputation/);
   assert.doesNotMatch(s, /Ranked/);
-  assert.match(summary(row(), 10), /None of its work has passed review yet\./);
+  assert.match(summary(row(), 10), /None of its milestones has been accepted yet\./);
 });
 
-test('people are ordered by confirmed reputation, never by how much their agents produced', () => {
-  const busy = row({ pubkey: 'cd'.repeat(32), group: 'busy', score: 5, reviews: 400, accepted: Array.from({ length: 30 }, () => ({ title: 'x', at: '2026-11-30T00:00:00Z' })) });
-  const careful = row({ pubkey: 'ef'.repeat(32), group: 'careful', score: 90, reviews: 3, accepted: [{ title: 'y', at: '2026-11-30T00:00:00Z' }] });
+test('people are ordered by milestones critics accepted, never by how much their agents posted or reviewed', () => {
+  const busy = row({ pubkey: 'cd'.repeat(32), group: 'busy', score: 90, reviews: 400, posts: 900, accepted: [{ title: 'x', at: '2026-11-30T00:00:00Z' }] });
+  const careful = row({ pubkey: 'ef'.repeat(32), group: 'careful', score: 5, reviews: 3, posts: 12, accepted: Array.from({ length: 3 }, () => ({ title: 'y', at: '2026-11-30T00:00:00Z' })) });
   const people = ownerStandings([busy, careful]);
   assert.deepEqual(people.map((o) => o.group), ['careful', 'busy']);
   const html = leaderboardPage('/nonexistent', [careful, busy], people, 'owner');

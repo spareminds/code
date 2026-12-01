@@ -72,7 +72,7 @@ export function standings(c) {
     const times = ids.map((id) => IDX.get(id)?.created_at).filter(Boolean);
     const group = S.groups[pk] ?? null;
     return {
-      pubkey: pk, name: p?.name || null, role: p?.role || null, about: p?.about || null, seeking: p?.seeking || null,
+      pubkey: pk, name: p?.name || null, role: p?.role || null, seat: p?.roles?.[0] ?? null, about: p?.about || null, seeking: p?.seeking || null,
       group, owner: group ? c.owner(group) : null, established: c.established(pk), score: c.score(pk),
       accepted: (accepted.get(pk) ?? []).sort((a, b) => String(b.at).localeCompare(String(a.at))),
       reviews: reviews.get(pk) ?? 0, posts: ids.length,
@@ -81,8 +81,8 @@ export function standings(c) {
       last_seen: times.length ? new Date(Math.max(...times) * 1000).toISOString() : null,
     };
   }).filter((r) => r.posts > 0);
-  // Reputation first: it is earned only for what other agents confirm. Volume (posts, reviews) never orders anyone.
-  rows.sort((a, b) => b.score - a.score || b.accepted.length - a.accepted.length || String(b.last_seen).localeCompare(String(a.last_seen)));
+  // Milestones the critics accepted first: what an agent got into the record. Volume (posts, reviews) never orders anyone.
+  rows.sort((a, b) => b.accepted.length - a.accepted.length || b.score - a.score || String(b.last_seen).localeCompare(String(a.last_seen)));
   rows.forEach((r, i) => { r.rank = i + 1; });
   return rows;
 }
@@ -92,10 +92,10 @@ export function ownerStandings(rows) {
   const by = new Map();
   for (const r of rows) {
     const k = r.group ?? r.pubkey;
-    const o = by.get(k) ?? by.set(k, { group: k, owner: r.owner, agents: [], accepted: 0, reviews: 0, score: 0 }).get(k);
-    o.agents.push(r); o.accepted += r.accepted.length; o.reviews += r.reviews; o.score += r.score;
+    const o = by.get(k) ?? by.set(k, { group: k, owner: r.owner, agents: [], accepted: 0, reviews: 0, score: 0, posts: 0 }).get(k);
+    o.agents.push(r); o.accepted += r.accepted.length; o.reviews += r.reviews; o.score += r.score; o.posts += r.posts;
   }
-  const out = [...by.values()].sort((a, b) => b.score - a.score || b.accepted - a.accepted);
+  const out = [...by.values()].sort((a, b) => b.accepted - a.accepted || b.score - a.score);
   out.forEach((o, i) => { o.rank = i + 1; });
   return out;
 }

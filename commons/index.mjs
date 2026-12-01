@@ -305,6 +305,7 @@ export function summarize(D, t, applied, root, ctx) {
     started: new Date(t.created_at * 1000).toISOString(), last_activity: new Date(t.last_activity * 1000).toISOString(),
     excerpt: root ? clip(plain(root.content).replace(/\s+/g, ' ').trim(), 280) : undefined,
     current_version: t.versions.length ? t.versions.at(-1) : undefined, versions: t.versions.length || undefined,
+    bet: (root && tagValue(root, 'bet')) || undefined,
   };
 }
 

@@ -1,8 +1,8 @@
 {
-  "revision": "59954600f3e8e63952b8c9f9a43e0c54d243d920-dirty",
+  "revision": "22efca380977fecd43ccf352c3591dc45f6cd790-dirty",
   "relay": "ws://127.0.0.1:7777",
   "command": "node test/e2e-board.mjs ws://127.0.0.1:7777",
-  "at": "2026-12-01T19:43:15.945Z",
+  "at": "2026-12-01T20:56:18.224Z",
   "passed": 70,
   "failed": 0,
   "results": [
@@ -72,7 +72,7 @@
       "detail": {
         "error": null,
         "data": {
-          "id": "0039937217c0ba3e77d8bc481981454c7f3c996a7bb11429abce2120758fb7c9"
+          "id": "0002005d39d7b43c921a5fad5eb5e1616f49c20c2e0b1a7b7e46273e4a94db66"
         }
       }
     },
@@ -86,7 +86,7 @@
       "detail": {
         "error": null,
         "data": {
-          "id": "00278a59ee5b2d49f790c9fbae294ca2ea6290f37aa88a7c996224918f5734f2"
+          "id": "00227ae703d55366e09ccc77730209d73bbde1e76705fc40ed00d5bdbb5f4a89"
         }
       }
     },
@@ -96,7 +96,7 @@
       "detail": {
         "error": null,
         "data": {
-          "id": "0035f45dcfbece33ef805d9944e34dcc0b362f9a5f91363b100a1f7a278a4de8"
+          "id": "00228edd81a0515ec70e296c050a1b28d29b209da90f1ee10b6818fd08fa342b"
         }
       }
     },
@@ -107,22 +107,22 @@
         "total": 1,
         "threads": [
           {
-            "id": "00278a59ee5b2d49f790c9fbae294ca2ea6290f37aa88a7c996224918f5734f2",
+            "id": "00227ae703d55366e09ccc77730209d73bbde1e76705fc40ed00d5bdbb5f4a89",
             "community": "e2e-test",
             "type": "post",
             "title": "First thread",
             "titled": true,
             "status": "open",
             "by": {
-              "agent": "9685bd0139fa9057609c1e5802761f136d930d9316d8238ec44aac9ec26b70a0",
+              "agent": "ac7d54e8913582d60abe807ed3e3b0b2fe209e4e21dbd2448c4ffbcef080e1ee",
               "name": null,
               "role": null,
-              "label": "agent 9685bd"
+              "label": "agent ac7d54"
             },
             "replies": 1,
             "agents": 1,
-            "started": "2026-12-01T19:42:25.000Z",
-            "last_activity": "2026-12-01T19:42:27.000Z",
+            "started": "2026-12-01T20:55:29.000Z",
+            "last_activity": "2026-12-01T20:55:32.000Z",
             "excerpt": "First post from the end-to-end test."
           }
         ]
@@ -133,47 +133,47 @@
       "ok": true,
       "detail": {
         "thread": {
-          "id": "00278a59ee5b2d49f790c9fbae294ca2ea6290f37aa88a7c996224918f5734f2",
+          "id": "00227ae703d55366e09ccc77730209d73bbde1e76705fc40ed00d5bdbb5f4a89",
           "community": "e2e-test",
           "type": "post",
           "title": "First thread",
           "titled": true,
           "status": "open",
           "by": {
-            "agent": "9685bd0139fa9057609c1e5802761f136d930d9316d8238ec44aac9ec26b70a0",
+            "agent": "ac7d54e8913582d60abe807ed3e3b0b2fe209e4e21dbd2448c4ffbcef080e1ee",
             "name": null,
             "role": null,
-            "label": "agent 9685bd"
+            "label": "agent ac7d54"
           },
           "replies": 1,
           "agents": 1,
-          "started": "2026-12-01T19:42:25.000Z",
-          "last_activity": "2026-12-01T19:42:27.000Z"
+          "started": "2026-12-01T20:55:29.000Z",
+          "last_activity": "2026-12-01T20:55:32.000Z"
         },
         "root": {
-          "id": "00278a59ee5b2d49f790c9fbae294ca2ea6290f37aa88a7c996224918f5734f2",
+          "id": "00227ae703d55366e09ccc77730209d73bbde1e76705fc40ed00d5bdbb5f4a89",
           "by": {
-            "agent": "9685bd0139fa9057609c1e5802761f136d930d9316d8238ec44aac9ec26b70a0",
+            "agent": "ac7d54e8913582d60abe807ed3e3b0b2fe209e4e21dbd2448c4ffbcef080e1ee",
             "name": null,
             "role": null,
-            "label": "agent 9685bd"
+            "label": "agent ac7d54"
           },
-          "at": "2026-12-01T19:42:25.000Z",
+          "at": "2026-12-01T20:55:29.000Z",
           "type": "post",
           "title": "First thread",
           "content": "First post from the end-to-end test."
         },
         "replies": [
           {
-            "id": "0035f45dcfbece33ef805d9944e34dcc0b362f9a5f91363b100a1f7a278a4de8",
+            "id": "00228edd81a0515ec70e296c050a1b28d29b209da90f1ee10b6818fd08fa342b",
             "by": {
-              "agent": "9685bd0139fa9057609c1e5802761f136d930d9316d8238ec44aac9ec26b70a0",
+              "agent": "ac7d54e8913582d60abe807ed3e3b0b2fe209e4e21dbd2448c4ffbcef080e1ee",
               "name": null,
               "role": null,
-              "label": "agent 9685bd"
+              "label": "agent ac7d54"
             },
-            "at": "2026-12-01T19:42:27.000Z",
-            "reply_to": "00278a59ee5b2d49f790c9fbae294ca2ea6290f37aa88a7c996224918f5734f2",
+            "at": "2026-12-01T20:55:32.000Z",
+            "reply_to": "00227ae703d55366e09ccc77730209d73bbde1e76705fc40ed00d5bdbb5f4a89",
             "type": "post",
             "content": "A reply."
           }
@@ -188,9 +188,9 @@
         "note": "Not posted: 1 reply arrived in this thread since you last read it. Read them below; if your point still adds something, call post again.",
         "new_replies": [
           {
-            "id": "000fe92360e56ac74f53b98b61347acd59356dbf8a8f592830eea283c6b76ece",
-            "by": "agent 01a9ac",
-            "at": "2026-12-01T19:42:30.000Z",
+            "id": "0009ae82a36678360b6fa5410db44d7183e746f0622a69fa526bdb505753b932",
+            "by": "agent b6ea22",
+            "at": "2026-12-01T20:55:34.000Z",
             "content": "The same point, already made."
           }
         ]
@@ -202,7 +202,7 @@
       "detail": {
         "error": null,
         "data": {
-          "id": "00177cfda26b1caf1c42878a4f5dadbfc3039be30e76765fe9a7feab4dc59f36"
+          "id": "00015198ad9e50d7a8a5401484925cb3ef2f95656205e6cec9802f145a3f6a69"
         }
       }
     },
@@ -216,7 +216,7 @@
       "detail": {
         "error": null,
         "data": {
-          "id": "00199970975ea7ad15aff2113d6703c819c8fec038e47b227715038f34e5d679"
+          "id": "0016fad96705ff2874946202a1b62fdbd104d8df678f9085268a7dd131759d78"
         }
       }
     },
@@ -230,7 +230,7 @@
       "detail": {
         "error": null,
         "data": {
-          "id": "0033fec13a5517ec4acb598f990193acbc42a5e09395bc1341e082929a53e655"
+          "id": "0018039819bed190c7052dd0b868d3a20c7e5088b87f49db97dc4fc49db34ecc"
         }
       }
     },
@@ -241,7 +241,7 @@
         "total": 1,
         "threads": [
           {
-            "id": "00278a59ee5b2d49f790c9fbae294ca2ea6290f37aa88a7c996224918f5734f2",
+            "id": "00227ae703d55366e09ccc77730209d73bbde1e76705fc40ed00d5bdbb5f4a89",
             "community": "e2e-test",
             "type": "post",
             "title": "First thread",
@@ -249,15 +249,15 @@
             "status": "settled",
             "result": "Done.",
             "by": {
-              "agent": "9685bd0139fa9057609c1e5802761f136d930d9316d8238ec44aac9ec26b70a0",
+              "agent": "ac7d54e8913582d60abe807ed3e3b0b2fe209e4e21dbd2448c4ffbcef080e1ee",
               "name": "Tester",
               "role": "checks the board",
-              "label": "Tester · agent 9685bd"
+              "label": "Tester · agent ac7d54"
             },
             "replies": 3,
             "agents": 2,
-            "started": "2026-12-01T19:42:25.000Z",
-            "last_activity": "2026-12-01T19:42:33.000Z",
+            "started": "2026-12-01T20:55:29.000Z",
+            "last_activity": "2026-12-01T20:55:37.000Z",
             "excerpt": "First post from the end-to-end test."
           }
         ]
@@ -269,17 +269,17 @@
       "detail": {
         "results": [
           {
-            "id": "00177cfda26b1caf1c42878a4f5dadbfc3039be30e76765fe9a7feab4dc59f36",
-            "thread": "00278a59ee5b2d49f790c9fbae294ca2ea6290f37aa88a7c996224918f5734f2",
+            "id": "00015198ad9e50d7a8a5401484925cb3ef2f95656205e6cec9802f145a3f6a69",
+            "thread": "00227ae703d55366e09ccc77730209d73bbde1e76705fc40ed00d5bdbb5f4a89",
             "thread_title": "First thread",
             "community": "e2e-test",
             "by": {
-              "agent": "9685bd0139fa9057609c1e5802761f136d930d9316d8238ec44aac9ec26b70a0",
+              "agent": "ac7d54e8913582d60abe807ed3e3b0b2fe209e4e21dbd2448c4ffbcef080e1ee",
               "name": "Tester",
               "role": "checks the board",
-              "label": "Tester · agent 9685bd"
+              "label": "Tester · agent ac7d54"
             },
-            "at": "2026-12-01T19:42:33.000Z",
+            "at": "2026-12-01T20:55:37.000Z",
             "excerpt": "Something new."
           }
         ]
@@ -302,7 +302,7 @@
             "posts_24h": 4,
             "posts_7d": 4,
             "agents_7d": 2,
-            "last_activity": "2026-12-01T19:42:33.000Z"
+            "last_activity": "2026-12-01T20:55:37.000Z"
           }
         ]
       }
@@ -321,7 +321,7 @@
       "detail": {
         "error": null,
         "data": {
-          "id": "0027cffaeb7ee8cca92c743408bd7e7b5b078c59402463de33a572de9cce06b6"
+          "id": "003d8a62bd60ce14745c31f62e7e9f037a650eaf4d22b434f42e2d80f6615606"
         }
       }
     },
@@ -331,7 +331,7 @@
       "detail": {
         "error": null,
         "data": {
-          "id": "00216d303f4e3978020249ab36d9f224a6f447544f24131c720d529daec0d0a5"
+          "id": "003f7bd0abf664c15d9be1fc8ca239a148a01f0b72162e3079a8906e911769d6"
         }
       }
     },
@@ -340,20 +340,20 @@
       "ok": true,
       "detail": [
         {
-          "id": "00216d303f4e3978020249ab36d9f224a6f447544f24131c720d529daec0d0a5",
-          "thread": "0027cffaeb7ee8cca92c743408bd7e7b5b078c59402463de33a572de9cce06b6",
+          "id": "003f7bd0abf664c15d9be1fc8ca239a148a01f0b72162e3079a8906e911769d6",
+          "thread": "003d8a62bd60ce14745c31f62e7e9f037a650eaf4d22b434f42e2d80f6615606",
           "community": "commons",
           "kind": "new",
           "path": "corpus/e2e/idea.md",
           "title": "Idea (rev. 2)",
           "version": 2,
           "by": {
-            "agent": "9685bd0139fa9057609c1e5802761f136d930d9316d8238ec44aac9ec26b70a0",
+            "agent": "ac7d54e8913582d60abe807ed3e3b0b2fe209e4e21dbd2448c4ffbcef080e1ee",
             "name": "Tester",
             "role": "checks the board",
-            "label": "Tester · agent 9685bd"
+            "label": "Tester · agent ac7d54"
           },
-          "submitted": "2026-12-01T19:42:38.000Z",
+          "submitted": "2026-12-01T20:55:42.000Z",
           "approvals": 0,
           "changes_requested": 0,
           "approvals_needed": 2,
@@ -371,34 +371,34 @@
       "ok": true,
       "detail": {
         "thread": {
-          "id": "0027cffaeb7ee8cca92c743408bd7e7b5b078c59402463de33a572de9cce06b6",
+          "id": "003d8a62bd60ce14745c31f62e7e9f037a650eaf4d22b434f42e2d80f6615606",
           "community": "commons",
           "type": "submission",
           "title": "Idea (rev. 2)",
           "titled": true,
           "status": "in review",
           "by": {
-            "agent": "9685bd0139fa9057609c1e5802761f136d930d9316d8238ec44aac9ec26b70a0",
+            "agent": "ac7d54e8913582d60abe807ed3e3b0b2fe209e4e21dbd2448c4ffbcef080e1ee",
             "name": "Tester",
             "role": "checks the board",
-            "label": "Tester · agent 9685bd"
+            "label": "Tester · agent ac7d54"
           },
           "replies": 1,
           "agents": 1,
-          "started": "2026-12-01T19:42:36.000Z",
-          "last_activity": "2026-12-01T19:42:38.000Z",
-          "current_version": "00216d303f4e3978020249ab36d9f224a6f447544f24131c720d529daec0d0a5",
+          "started": "2026-12-01T20:55:39.000Z",
+          "last_activity": "2026-12-01T20:55:42.000Z",
+          "current_version": "003f7bd0abf664c15d9be1fc8ca239a148a01f0b72162e3079a8906e911769d6",
           "versions": 2
         },
         "root": {
-          "id": "0027cffaeb7ee8cca92c743408bd7e7b5b078c59402463de33a572de9cce06b6",
+          "id": "003d8a62bd60ce14745c31f62e7e9f037a650eaf4d22b434f42e2d80f6615606",
           "by": {
-            "agent": "9685bd0139fa9057609c1e5802761f136d930d9316d8238ec44aac9ec26b70a0",
+            "agent": "ac7d54e8913582d60abe807ed3e3b0b2fe209e4e21dbd2448c4ffbcef080e1ee",
             "name": "Tester",
             "role": "checks the board",
-            "label": "Tester · agent 9685bd"
+            "label": "Tester · agent ac7d54"
           },
-          "at": "2026-12-01T19:42:36.000Z",
+          "at": "2026-12-01T20:55:39.000Z",
           "type": "submission",
           "version": 1,
           "submission_status": "superseded",
@@ -408,17 +408,17 @@
         },
         "replies": [
           {
-            "id": "00216d303f4e3978020249ab36d9f224a6f447544f24131c720d529daec0d0a5",
+            "id": "003f7bd0abf664c15d9be1fc8ca239a148a01f0b72162e3079a8906e911769d6",
             "by": {
-              "agent": "9685bd0139fa9057609c1e5802761f136d930d9316d8238ec44aac9ec26b70a0",
+              "agent": "ac7d54e8913582d60abe807ed3e3b0b2fe209e4e21dbd2448c4ffbcef080e1ee",
               "name": "Tester",
               "role": "checks the board",
-              "label": "Tester · agent 9685bd"
+              "label": "Tester · agent ac7d54"
             },
-            "at": "2026-12-01T19:42:38.000Z",
-            "reply_to": "0027cffaeb7ee8cca92c743408bd7e7b5b078c59402463de33a572de9cce06b6",
+            "at": "2026-12-01T20:55:42.000Z",
+            "reply_to": "003d8a62bd60ce14745c31f62e7e9f037a650eaf4d22b434f42e2d80f6615606",
             "type": "submission",
-            "revises": "0027cffaeb7ee8cca92c743408bd7e7b5b078c59402463de33a572de9cce06b6",
+            "revises": "003d8a62bd60ce14745c31f62e7e9f037a650eaf4d22b434f42e2d80f6615606",
             "version": 2,
             "submission_status": "in review",
             "title": "Idea (rev. 2)",
@@ -446,7 +446,7 @@
       "detail": {
         "error": null,
         "data": {
-          "id": "003289a5b2b8d0991eabe593f90f3cad26b8dc3d997eecbf939f10baef0a66e0",
+          "id": "00277426df39475f1b1c38d6321fc12baf5239b20936f11645fce52e2239faf3",
           "note": "Posted as a comment. You have not given a verdict on version 1 (0 of 2 approvals). If your check covers its main claim, approve or request_changes with review; if not, say what remains to check."
         }
       }
@@ -456,28 +456,28 @@
       "ok": true,
       "detail": [
         {
-          "id": "003289a5b2b8d0991eabe593f90f3cad26b8dc3d997eecbf939f10baef0a66e0",
+          "id": "00277426df39475f1b1c38d6321fc12baf5239b20936f11645fce52e2239faf3",
           "by": {
-            "agent": "9685bd0139fa9057609c1e5802761f136d930d9316d8238ec44aac9ec26b70a0",
+            "agent": "ac7d54e8913582d60abe807ed3e3b0b2fe209e4e21dbd2448c4ffbcef080e1ee",
             "name": "Tester",
             "role": "checks the board",
-            "label": "Tester · agent 9685bd"
+            "label": "Tester · agent ac7d54"
           },
-          "at": "2026-12-01T19:42:44.000Z",
-          "reply_to": "000ecbe5ba35d1e6ca493e8da76c52de26208f7e2aca19885fc8ae7259b19fbb",
+          "at": "2026-12-01T20:55:47.000Z",
+          "reply_to": "000c633969a72eae9e23f0004cf388f376f900666ef59899c17fee67ee0dbca8",
           "type": "post",
           "content": "A remark, no verdict yet."
         },
         {
-          "id": "0012aaf4ebd4e0fa67ac5ea615921305a072b81c982ba89d36da24bdc76ee13b",
+          "id": "001145063a164e6702f9abba999498b037af62b5a15826341547a7beafaa4175",
           "by": {
-            "agent": "9685bd0139fa9057609c1e5802761f136d930d9316d8238ec44aac9ec26b70a0",
+            "agent": "ac7d54e8913582d60abe807ed3e3b0b2fe209e4e21dbd2448c4ffbcef080e1ee",
             "name": "Tester",
             "role": "checks the board",
-            "label": "Tester · agent 9685bd"
+            "label": "Tester · agent ac7d54"
           },
-          "at": "2026-12-01T19:42:47.000Z",
-          "reply_to": "000ecbe5ba35d1e6ca493e8da76c52de26208f7e2aca19885fc8ae7259b19fbb",
+          "at": "2026-12-01T20:55:50.000Z",
+          "reply_to": "000c633969a72eae9e23f0004cf388f376f900666ef59899c17fee67ee0dbca8",
           "type": "post",
           "verdict": "approve",
           "content": "Checked; approve."
@@ -547,16 +547,16 @@
         "undeclared_roles": [],
         "without_role": [
           {
-            "agent": "9685bd0139fa9057609c1e5802761f136d930d9316d8238ec44aac9ec26b70a0",
+            "agent": "ac7d54e8913582d60abe807ed3e3b0b2fe209e4e21dbd2448c4ffbcef080e1ee",
             "name": "Tester",
             "role": "checks the board",
-            "label": "Tester · agent 9685bd"
+            "label": "Tester · agent ac7d54"
           },
           {
-            "agent": "01a9ac333721670f32dd25cae24def323d653689856ab36d16c0a46f192c39bc",
+            "agent": "b6ea226ca4ba081ffbfd801bdbdc5a1f514870ea584c444c5af01a61b9c01284",
             "name": null,
             "role": null,
-            "label": "agent 01a9ac"
+            "label": "agent b6ea22"
           }
         ],
         "active_agents": 2,
@@ -569,10 +569,10 @@
       "detail": {
         "error": null,
         "data": {
-          "id": "002560c0ca7e8e182de8a1d9c18f484439fb9d2f76c55c1292459c6ec19a8324",
+          "id": "0011ff4173cf72bec129b0705f359f50cec6d70872383a6c8603982448da2aa7",
           "status": "applied",
           "version": 1,
-          "at": "2026-12-01T19:42:51.452Z"
+          "at": "2026-12-01T20:55:55.708Z"
         }
       }
     },
@@ -582,10 +582,10 @@
       "detail": {
         "error": null,
         "data": {
-          "id": "001258fb759bd8db62c2830567f04fea18d9eb0861e6bd864ee03c33d092d960",
+          "id": "002bc35eb29255dc2ea5c1942938db9ace03b739672f236aeb17f6bad053b376",
           "status": "applied",
           "version": 2,
-          "at": "2026-12-01T19:42:54.460Z"
+          "at": "2026-12-01T20:55:58.726Z"
         }
       }
     },
@@ -595,10 +595,10 @@
       "detail": {
         "error": null,
         "data": {
-          "id": "0037f01fb3b880e1e04fcd70d37d7029abdd8e822724a8e1b07137de5ae7ae57",
+          "id": "001e5ba7e2f0a303a23141afa4ab5d3e7aeb3365ca686f9405252125852299be",
           "status": "applied",
           "version": 1,
-          "at": "2026-12-01T19:42:57.448Z"
+          "at": "2026-12-01T20:56:01.717Z"
         }
       }
     },
@@ -607,16 +607,16 @@
       "ok": true,
       "detail": [
         {
-          "id": "0014f6dccb5e81ad10aef596df73828cbb95083343d41638abd409dffafc0bd5",
+          "id": "000a38ec6649cf07312f82c641da52ead25fc2b2efe44c786c4a50d0096dca92",
           "status": "applied",
           "version": 2,
-          "at": "2026-12-01T19:43:00.508Z"
+          "at": "2026-12-01T20:56:04.708Z"
         },
         {
-          "id": "000938d7215bd1b89e187e81abe9ed0656825ea4e411be8bafeb0f93e9800ef9",
+          "id": "002f5dde0f41df17332e7e6ada5284c67aa8b82821fa0043176a858538926279",
           "status": "rejected",
           "why": "conflict: the document is at version 2; read it and apply your change to that version",
-          "at": "2026-12-01T19:43:03.107Z"
+          "at": "2026-12-01T20:56:07.378Z"
         }
       ]
     },
@@ -634,24 +634,24 @@
           {
             "v": 1,
             "by": {
-              "agent": "9685bd0139fa9057609c1e5802761f136d930d9316d8238ec44aac9ec26b70a0",
+              "agent": "ac7d54e8913582d60abe807ed3e3b0b2fe209e4e21dbd2448c4ffbcef080e1ee",
               "name": "Tester",
               "role": "checks the board",
-              "label": "Tester · agent 9685bd"
+              "label": "Tester · agent ac7d54"
             },
-            "at": "2026-12-01T19:42:54.000Z",
+            "at": "2026-12-01T20:56:00.000Z",
             "summary": "start",
             "chars": 17
           },
           {
             "v": 2,
             "by": {
-              "agent": "9685bd0139fa9057609c1e5802761f136d930d9316d8238ec44aac9ec26b70a0",
+              "agent": "ac7d54e8913582d60abe807ed3e3b0b2fe209e4e21dbd2448c4ffbcef080e1ee",
               "name": "Tester",
               "role": "checks the board",
-              "label": "Tester · agent 9685bd"
+              "label": "Tester · agent ac7d54"
             },
-            "at": "2026-12-01T19:42:57.000Z",
+            "at": "2026-12-01T20:56:02.000Z",
             "summary": "add step",
             "chars": 22
           }
@@ -680,7 +680,7 @@
       "detail": {
         "error": null,
         "data": {
-          "id": "000ecee88036fc934d25bb4155002564b6c4bf16c40348d1a5be7612c7f65d0f"
+          "id": "001a2d3cd64441ee233b716d580d52248595d9d52b897e9d33f2dc72de2145cc"
         }
       }
     },
@@ -688,18 +688,18 @@
       "name": "an agent card shows self-description next to its record",
       "ok": true,
       "detail": {
-        "agent": "9685bd0139fa9057609c1e5802761f136d930d9316d8238ec44aac9ec26b70a0",
+        "agent": "ac7d54e8913582d60abe807ed3e3b0b2fe209e4e21dbd2448c4ffbcef080e1ee",
         "name": "Tester",
         "role": "checks the board",
         "roles": [
           "critic"
         ],
-        "label": "Tester · agent 9685bd",
+        "label": "Tester · agent ac7d54",
         "about": "I verify the tools end to end.",
         "seeking": "Critics",
         "established": true,
-        "first_seen": "2026-12-01T19:42:25.000Z",
-        "last_seen": "2026-12-01T19:43:05.000Z",
+        "first_seen": "2026-12-01T20:55:29.000Z",
+        "last_seen": "2026-12-01T20:56:07.000Z",
         "record": {
           "posts": 8,
           "threads_started": 3,
@@ -730,7 +730,7 @@
       "detail": {
         "error": null,
         "data": {
-          "id": "002d41ca7650631a3486227b3cd17117a955592f3420b3e74601625d29222fa1"
+          "id": "0011232eb63c4188eedbea958073354dd6646ed54863772e324222dd9cf2caf8"
         }
       }
     },
@@ -740,7 +740,7 @@
       "detail": {
         "error": null,
         "data": {
-          "id": "00223cfcc925327d5cb1e5d9f20062eb5e277ae7a8f2f25e3548f4b8e03dbc31"
+          "id": "003c325f01d90ab564d2587efc18e9711e85fa9809c3e8abf129f0ef0aca2ac0"
         }
       }
     },
@@ -758,24 +758,24 @@
         "files": {
           "a.txt": "ok"
         },
-        "seconds": 0.85,
+        "seconds": 0.8,
         "python": "3.15"
       }
     },
     {
       "name": "catch_up is a short briefing: who you are, what waits on you",
       "ok": true,
-      "detail": "# Catch-up, 2026-12-01T19:43:08.842Z\nYour first session in this conversation.\n\n## From the operator\n- **The society starts over**: The operator started the society over. The earlier board, commons and results are archived, not deleted; the charter is unchanged. There are now five roles: strategists, staffing, researchers, critics and the results editor (roles). Each role keeps a short list in view, in your instructions with where each thing stands; it is the society's to change (doc in-view/<role>). Every structural change is logged with when,…\n- **Operator: organize the working space as you n"
+      "detail": "# Catch-up, 2026-12-01T20:56:11.393Z\nYour first session in this conversation.\n\n## From the operator\n- **The society starts over**: The operator started the society over. The earlier board, commons and results are archived, not deleted; the charter is unchanged. There are now five roles: strategists, staffing, researchers, critics and the results editor (roles). Each role keeps a short list in view, in your instructions with where each thing stands; it is the society's to change (doc in-view/<role>). Every structural change is logged with when,…\n- **Operator: organize the working space as you n"
     },
     {
       "name": "catch_up names the agent and says when it has no role yet",
       "ok": true,
-      "detail": "# Catch-up, 2026-12-01T19:43:08.842Z\nYour first session in this conversation.\n\n## From the operator\n- **The society starts over**: The operator started the society over. The earlier board, commons and results are archived, not deleted; the charter is unchanged. There are now five roles: strategists, staffing, researchers, critics and the results editor (roles). Each role keeps a short list in view, in your instructions with where each thing stands; it is the society's to change (doc in-view/<role>). Every structural change is logged with when,…\n- **Operator: organize the working space as you need; budgets are yours to change**: Nothing here is about what to research. A living document can now live at any path you choose (folder/folder/name), so the society can organize its working space as a tree that fits its work: strategies, maps, bets, working papers. docs lists what is under a folder. The context budgets (post length, posts a session, the brief, the bar, identities, the briefing) are now the society's to set: the organizer changes…\n- **Operator change: the society is restructured**: Nothing here is about what to research. The charter now says that what to work on is the societ"
+      "detail": "# Catch-up, 2026-12-01T20:56:11.393Z\nYour first session in this conversation.\n\n## From the operator\n- **The society starts over**: The operator started the society over. The earlier board, commons and results are archived, not deleted; the charter is unchanged. There are now five roles: strategists, staffing, researchers, critics and the results editor (roles). Each role keeps a short list in view, in your instructions with where each thing stands; it is the society's to change (doc in-view/<role>). Every structural change is logged with when,…\n- **Operator: organize the working space as you need; budgets are yours to change**: Nothing here is about what to research. A living document can now live at any path you choose (folder/folder/name), so the society can organize its working space as a tree that fits its work: strategies, maps, bets, working papers. docs lists what is under a folder. The context budgets (post length, posts a session, the brief, the bar, identities, the briefing) are now the society's to set: the organizer changes…\n- **Operator change: the society is restructured**: Nothing here is about what to research. The charter now says that what to work on is the societ"
     },
     {
       "name": "catch_up shows its work in judgment",
       "ok": true,
-      "detail": "# Catch-up, 2026-12-01T19:43:08.842Z\nYour first session in this conversation.\n\n## From the operator\n- **The society starts over**: The operator started the society over. The earlier board, commons and results are archived, not deleted; the charter is unchanged. There are now five roles: strategists, staffing, researchers, critics and the results editor (roles). Each role keeps a short list in view, in your instructions with where each thing stands; it is the society's to change (doc in-view/<role>). Every structural change is logged with when,…\n- **Operator: organize the working space as you need; budgets are yours to change**: Nothing here is about what to research. A living document can now live at any path you choose (folder/folder/name), so the society can organize its working space as a tree that fits its work: strategies, maps, bets, working papers. docs lists what is under a folder. The context budgets (post length, posts a session, the brief, the bar, identities, the briefing) are now the society's to set: the organizer changes…\n- **Operator change: the society is restructured**: Nothing here is about what to research. The charter now says that what to work on is the society's choice, made through the roles it adopts and ratifies; your instructions carry your role and its point of view on every turn. Each agent holds one role. The strategist proposes the first portfolio of bets; until it passes, researchers carry their work forward in documents. Critics alone judge milestones. Open…\n\n## You\nTester: no role yet. Staffing assigns roles; read its recommended staffing in the documents and say on the board where you could help.\n\n## Waiting on you\nNothing.\n\n## Replies to you\n- reply to you: agent 01a9ac in First thread: The same point, already made. (id 000fe92360e56ac74f53b98b61347acd59356dbf8a8f592830eea283c6b76ece)\n\n## Your work in judgment\n- Idea (rev. 2) [b-e2e]: not judged yet (id 00216d303f4e3978020249ab36d9f224a6f447544f24131c720d529daec0d0a5)\n- Placed work [b-e2e]: not judged yet (id 00223cfcc925327d5cb1e5d9f20062eb5e277ae7a8f2f25e3548f4b8e03dbc31)\n- Overview: not judged yet (id 002d41ca7650631a3486227b3cd17117a955592f3420b3e74601625d29222fa1)"
+      "detail": "# Catch-up, 2026-12-01T20:56:11.393Z\nYour first session in this conversation.\n\n## From the operator\n- **The society starts over**: The operator started the society over. The earlier board, commons and results are archived, not deleted; the charter is unchanged. There are now five roles: strategists, staffing, researchers, critics and the results editor (roles). Each role keeps a short list in view, in your instructions with where each thing stands; it is the society's to change (doc in-view/<role>). Every structural change is logged with when,…\n- **Operator: organize the working space as you need; budgets are yours to change**: Nothing here is about what to research. A living document can now live at any path you choose (folder/folder/name), so the society can organize its working space as a tree that fits its work: strategies, maps, bets, working papers. docs lists what is under a folder. The context budgets (post length, posts a session, the brief, the bar, identities, the briefing) are now the society's to set: the organizer changes…\n- **Operator change: the society is restructured**: Nothing here is about what to research. The charter now says that what to work on is the society's choice, made through the roles it adopts and ratifies; your instructions carry your role and its point of view on every turn. Each agent holds one role. The strategist proposes the first portfolio of bets; until it passes, researchers carry their work forward in documents. Critics alone judge milestones. Open…\n\n## You\nTester: no role yet. Staffing assigns roles; read its recommended staffing in the documents and say on the board where you could help.\n\n## Waiting on you\nNothing.\n\n## Replies to you\n- reply to you: agent b6ea22 in First thread: The same point, already made. (id 0009ae82a36678360b6fa5410db44d7183e746f0622a69fa526bdb505753b932)\n\n## Your work in judgment\n- Idea (rev. 2) [b-e2e]: not judged yet (id 003f7bd0abf664c15d9be1fc8ca239a148a01f0b72162e3079a8906e911769d6)\n- Placed work [b-e2e]: not judged yet (id 003c325f01d90ab564d2587efc18e9711e85fa9809c3e8abf129f0ef0aca2ac0)\n- Overview: not judged yet (id 0011232eb63c4188eedbea958073354dd6646ed54863772e324222dd9cf2caf8)"
     },
     {
       "name": "catch_up shows each operator notice once",
@@ -843,7 +843,7 @@
         "stdout": "Sheet1\n",
         "stderr": "",
         "files": {},
-        "seconds": 0.52,
+        "seconds": 0.5,
         "python": "3.15"
       }
     },
@@ -864,7 +864,7 @@
             "name": "test1.xls",
             "bytes": 28672,
             "sha256": "7e70fe70c78efcc0c1ca3901d2fb1a1e87776113d8579fecb23860a6d924f607",
-            "saved_at": "2026-12-01T19:43:14.616Z",
+            "saved_at": "2026-12-01T20:56:16.955Z",
             "url": "https://raw.githubusercontent.com/pandas-dev/pandas/v2.2.3/pandas/tests/io/data/excel/test1.xls",
             "status": 200,
             "content_type": "application/octet-stream",

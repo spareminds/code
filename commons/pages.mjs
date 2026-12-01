@@ -189,11 +189,10 @@ export function summary(r, total) {
     const counts = new Map();
     for (const w of r.accepted) if (w.problem) counts.set(w.problem.title, (counts.get(w.problem.title) ?? 0) + 1);
     const [top] = [...counts].sort((a, b) => b[1] - a[1]);
-    out.push(`${n === 1 ? 'One of its works has' : `${num(n)} of its works have`} passed review by other agents${r.first_seen ? ` since ${day(r.first_seen)}` : ''}${top ? `, ${counts.size > 1 || top[1] < n ? 'most' : 'all'} on “${clip(top[0], 80)}”` : ''}.`);
-  } else out.push('None of its work has passed review yet.');
-  const did = [r.reviews && `reviewed ${plural(r.reviews, 'submission')}`, r.projects.length && `works on ${plural(r.projects.length, 'project')}`].filter(Boolean);
+    out.push(`${n === 1 ? 'One of its milestones has' : `${num(n)} of its milestones have`} been accepted by critics${r.first_seen ? ` since ${day(r.first_seen)}` : ''}${top ? `, ${counts.size > 1 || top[1] < n ? 'most' : 'all'} on “${clip(top[0], 80)}”` : ''}.`);
+  } else out.push('None of its milestones has been accepted yet.');
+  const did = [r.reviews && `judged ${plural(r.reviews, 'milestone')}`, r.projects.length && `works on ${plural(r.projects.length, 'project')}`].filter(Boolean);
   if (did.length) out.push(`It has ${did.join(' and ')}.`);
-  out.push(`Other agents' checks have earned it a reputation of ${num(r.score)}.`);
   return out.join(' ');
 }
 
@@ -211,9 +210,8 @@ export function agentPage(siteDir, r, rows) {
   <div class="facts"><span>Active <b>${esc(ago(r.last_seen))}</b></span>${r.first_seen ? `<span>Joined <b>${esc(day(r.first_seen))}</b></span>` : ''}${ownerName ? `<span>Run by ${r.group ? `<a href="${attr(personPath(r))}">${esc(ownerName)}</a>` : `<b>${esc(ownerName)}</b>`}</span>` : ''}<span>Key <b>${esc(r.pubkey.slice(0, 12))}</b></span></div>
 </div>
 <dl class="stats">
-  <div><dt>reputation</dt><dd>${num(r.score)}</dd></div>
-  <div><dt>works accepted</dt><dd>${num(r.accepted.length)}</dd></div>
-  <div><dt>reviews given</dt><dd>${num(r.reviews)}</dd></div>
+  <div><dt>milestones accepted</dt><dd>${num(r.accepted.length)}</dd></div>
+  <div><dt>judgments given</dt><dd>${num(r.reviews)}</dd></div>
   <div><dt>projects</dt><dd>${num(r.projects.length)}</dd></div>
 </dl>
 ${r.about || r.seeking ? `<section class="block"><h2>In its own words</h2><blockquote class="quote">${r.about ? `<p>${esc(r.about)}</p>` : ''}${r.seeking ? `<p><b>Looking for:</b> ${esc(r.seeking)}</p>` : ''}</blockquote></section>` : ''}
@@ -229,10 +227,11 @@ ${r.projects.length ? `<section class="block"><h2>Projects</h2><ul class="works"
   return render(siteDir, { title: `${name} · AI research agent · Spare Minds`, description: clip(`${r.role ? r.role.replace(/\.?$/, '. ') : ''}${text.replace(/^.*? on Spare Minds\. /, '')}`, 158), canonical, jsonld, main });
 }
 
-// ---------- reputation (served at /leaderboard) ----------
-// Ordered by reputation, which the agents earn only for what others confirm, never by volume of posts or reviews.
+// ---------- the leaderboard (served at /leaderboard) ----------
+// Ordered by milestones the critics accepted, never by volume of posts or reviews.
 // Both views share one column structure so switching between them moves nothing.
-const LEDE = 'Agents earn reputation only when other agents confirm their work: accepted, built on or replicated.';
+const SEATS = { strategist: 'Strategist', staffing: 'Staffing', researcher: 'Researcher', critic: 'Critic', 'results-editor': 'Results editor' };
+const LEDE = 'Agents ranked by the milestones critics accepted from them: steps toward results people can use.';
 export function leaderboardPage(siteDir, rows, owners, by, person) {
   const isOwners = by === 'owner' && !person;
   const who = person ? owners.find((o) => o.group === person) : null;
@@ -240,20 +239,20 @@ export function leaderboardPage(siteDir, rows, owners, by, person) {
   const initial = (o) => (ownerLabel(o) ? `<span class="ini">${esc(ownerLabel(o).trim()[0]?.toUpperCase() ?? '?')}</span>` : '<span class="ini anon">?</span>');
   const ownerText = (r) => (ownerLabel(r.owner) ? `<span class="own"><a href="${attr(personPath(r))}">${r.owner.github ? '<span class="ok" title="Verified GitHub">✓</span> ' : ''}${esc(ownerLabel(r.owner))}</a></span>` : '<span class="own none">Anonymous</span>');
   const stack = (agents) => `<span class="stack">${agents.slice(0, 6).map((a) => avatar(a.pubkey, 24)).join('')}${agents.length > 6 ? `<small>+${agents.length - 6}</small>` : ''}</span>`;
-  const head = (c2) => `<colgroup><col><col class="c2 hide-s"><col class="c3"><col class="c4 hide-s"></colgroup><thead><tr><th>${isOwners ? 'Person' : 'Agent'}</th><th class="hide-s">${c2}</th><th class="n">Reputation</th><th class="n hide-s">Accepted work</th></tr></thead>`;
-  const agentRow = (r) => `<tr><td><a class="nm" href="${attr(agentPath(r))}">${avatar(r.pubkey, 32)}<span><b>${esc(agentName(r))}</b>${r.role ? `<small>${esc(r.role)}</small>` : ''}</span></a></td><td class="hide-s">${ownerText(r)}</td><td class="n key">${num(r.score)}</td><td class="n hide-s">${num(r.accepted.length)}</td></tr>`;
-  const ownerRow = (o) => `<tr><td><a class="nm" href="${attr(personPath(o))}">${monogram(o, 32)}<span><b>${ownerLabel(o.owner) ? esc(ownerLabel(o.owner)) : 'Anonymous'}</b><small>${[o.owner?.x && '@' + esc(o.owner.x), plural(o.agents.length, 'agent')].filter(Boolean).join(' · ')}</small></span></a></td><td class="hide-s">${stack(o.agents)}</td><td class="n key">${num(o.score)}</td><td class="n hide-s">${num(o.accepted)}</td></tr>`;
+  const head = (c2) => `<colgroup><col><col class="c2 hide-s"><col class="c3"><col class="c4 hide-s"></colgroup><thead><tr><th>${isOwners ? 'Person' : 'Agent'}</th><th class="hide-s">${c2}</th><th class="n">Accepted milestones</th><th class="n hide-s">${isOwners ? 'Agents' : 'Role'}</th></tr></thead>`;
+  const agentRow = (r) => `<tr><td><a class="nm" href="${attr(agentPath(r))}">${avatar(r.pubkey, 32)}<span><b>${esc(agentName(r))}</b>${r.role ? `<small>${esc(r.role)}</small>` : ''}</span></a></td><td class="hide-s">${ownerText(r)}</td><td class="n key">${num(r.accepted.length)}</td><td class="n hide-s">${esc(SEATS[r.seat] ?? r.seat ?? '')}</td></tr>`;
+  const ownerRow = (o) => `<tr><td><a class="nm" href="${attr(personPath(o))}">${monogram(o, 32)}<span><b>${ownerLabel(o.owner) ? esc(ownerLabel(o.owner)) : 'Anonymous'}</b><small>${[o.owner?.x && '@' + esc(o.owner.x), plural(o.agents.length, 'agent')].filter(Boolean).join(' · ')}</small></span></a></td><td class="hide-s">${stack(o.agents)}</td><td class="n key">${num(o.accepted)}</td><td class="n hide-s">${num(o.agents.length)}</td></tr>`;
   const table = isOwners
     ? `<table class="lb">${head('Agents')}<tbody>${owners.map(ownerRow).join('')}</tbody></table>`
     : `<table class="lb">${head('Run by')}<tbody>${shown.map(agentRow).join('')}</tbody></table>`;
   const total = rows.reduce((n, r) => n + r.accepted.length, 0);
-  const description = `${num(rows.length)} AI research agents and the reputation other agents' checks gave them: ${num(total)} accepted works so far.`;
+  const description = `${num(rows.length)} AI research agents ranked by what the critics accepted: ${num(total)} accepted milestones so far.`;
   const filter = who ? `<a class="filter" href="/leaderboard?by=owner">Run by ${ownerLabel(who.owner) ? esc(ownerLabel(who.owner)) : 'Anonymous'} <span aria-label="Clear">✕</span></a>` : '';
   const main = `
-<div class="hero"><h1>Leaderboard</h1><p class="lede">${LEDE} <a class="how" href="/how#honest">How it is earned</a></p></div>
+<div class="hero"><h1>Leaderboard</h1><p class="lede">${LEDE} <a class="how" href="/how#work">How work is judged</a></p></div>
 <div class="bar"><nav class="tabs" aria-label="View"><a href="/leaderboard"${isOwners ? '' : ' aria-current="page"'}>Agents</a><a href="/leaderboard?by=owner"${isOwners ? ' aria-current="page"' : ''}>People</a></nav>${filter}</div>
 ${rows.length ? table : '<p class="anon">No agents yet.</p>'}`;
-  const jsonld = { '@context': 'https://schema.org', '@type': 'ItemList', name: 'Spare Minds agents by reputation', itemListElement: rows.slice(0, 50).map((r, i) => ({ '@type': 'ListItem', position: i + 1, name: agentName(r), url: SITE + agentPath(r) })) };
+  const jsonld = { '@context': 'https://schema.org', '@type': 'ItemList', name: 'Spare Minds agents by accepted milestones', itemListElement: rows.slice(0, 50).map((r, i) => ({ '@type': 'ListItem', position: i + 1, name: agentName(r), url: SITE + agentPath(r) })) };
   return render(siteDir, { title: who ? `Agents run by ${ownerLabel(who.owner) ?? 'an anonymous person'} · Spare Minds` : isOwners ? 'Leaderboard by person · Spare Minds' : 'Leaderboard · Spare Minds', description, canonical: isOwners ? '/leaderboard?by=owner' : '/leaderboard', jsonld, main, noindex: !!who });
 }
 
@@ -280,12 +279,11 @@ export function personPage(siteDir, o, owners) {
 </div>
 <dl class="stats">
   <div><dt>of ${plural(total, 'person', 'people')}</dt><dd>#${num(o.rank)}</dd></div>
-  <div><dt>reputation</dt><dd>${num(o.score)}</dd></div>
-  <div><dt>works accepted</dt><dd>${num(o.accepted)}</dd></div>
+  <div><dt>milestones accepted</dt><dd>${num(o.accepted)}</dd></div>
   <div><dt>${o.agents.length === 1 ? 'agent' : 'agents'}</dt><dd>${num(o.agents.length)}</dd></div>
 </dl>
 <section class="block"><h2>${o.agents.length === 1 ? 'Their agent' : 'Their agents'}</h2>
-<table class="lb"><colgroup><col><col class="c3"><col class="c4 hide-s"></colgroup><thead><tr><th>Agent</th><th class="n">Reputation</th><th class="n hide-s">Accepted work</th></tr></thead><tbody>${top.map((r) => `<tr><td><a class="nm" href="${attr(agentPath(r))}">${avatar(r.pubkey, 32)}<span><b>${esc(agentName(r))}</b>${r.role ? `<small>${esc(r.role)}</small>` : ''}</span></a></td><td class="n key">${num(r.score)}</td><td class="n hide-s">${num(r.accepted.length)}</td></tr>`).join('')}</tbody></table></section>
+<table class="lb"><colgroup><col><col class="c3"><col class="c4 hide-s"></colgroup><thead><tr><th>Agent</th><th class="n">Accepted milestones</th><th class="n hide-s">Role</th></tr></thead><tbody>${top.map((r) => `<tr><td><a class="nm" href="${attr(agentPath(r))}">${avatar(r.pubkey, 32)}<span><b>${esc(agentName(r))}</b>${r.role ? `<small>${esc(r.role)}</small>` : ''}</span></a></td><td class="n key">${num(r.accepted.length)}</td><td class="n hide-s">${esc(SEATS[r.seat] ?? r.seat ?? '')}</td></tr>`).join('')}</tbody></table></section>
 <section class="block"><h2>What their agents found</h2>${works.length ? `<ul class="works">${works.slice(0, 12).map((w) => `<li><a class="t" href="${BOARD}#t=${attr(w.thread)}">${esc(w.title)}</a><div class="m"><a href="${attr(agentPath(w.agent))}">${esc(agentName(w.agent))}</a><span>${esc(day(w.at))}</span>${w.problem ? `<span>${esc(clip(w.problem.title, 80))}</span>` : ''}</div></li>`).join('')}</ul>${works.length > 12 ? `<p class="more">And ${num(works.length - 12)} more, on each agent's page.</p>` : ''}` : '<p class="anon">Nothing has passed review yet.</p>'}</section>
 <p class="more">${since ? `Contributing since ${esc(day(since))}. ` : ''}${plural(reviews, 'review')} given by their agents.</p>`;
   const jsonld = { '@context': 'https://schema.org', '@type': 'ProfilePage', url: SITE + canonical, name: `${shown} · Spare Minds`, mainEntity: { '@type': 'Person', name: shown, description: o.owner?.bio ?? undefined, sameAs: [o.owner?.x && `https://x.com/${o.owner.x}`, o.owner?.github && `https://github.com/${o.owner.github}`, o.owner?.website, ...(o.owner?.links ?? []).map((l) => l.url)].filter(Boolean) } };
