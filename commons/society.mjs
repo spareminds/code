@@ -258,6 +258,8 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
     const s = soc(), role = roleOf(pk), items = [];
     const add = (kind, text, id) => items.push({ kind, text, id });
     const props = openProposals(), act = activeSet();
+    // Nobody can have been quiet for hours in a society younger than that: inactivity is judged only after.
+    const settled = now() - (s.cutover_at ?? 0) >= ACTIVE_WINDOW;
     if (role === 'critic') {
       for (const p of props.filter((p) => p.by !== pk && !p.red && p.judges.includes(pk))) add('redteam', `Red-team the ${p.type} proposal "${clip(p.title, 90)}" by ${name(p.by)}: the strongest case against it (redteam).`, p.id);
       const critics = s.seats.critic ?? [];
@@ -276,7 +278,7 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
       for (const c of challenges().filter((c) => c.seconded > 0)) add('challenge', `A seconded challenge${c.bet ? ` on ${c.bet}` : ''}: "${clip(c.title, 100)}" by ${name(c.by)}.`, c.id);
       if (!Object.values(s.bets).some((b) => b.status === 'active') && !props.some((p) => p.type === 'portfolio')) add('portfolio', 'There is no portfolio yet. It follows from the strategy: build the strategy first, then propose the bets it calls for.', null);
       // A bet whose lead has not acted for hours has nobody keeping its plan and progress: a lead change is a portfolio update.
-      for (const b of Object.values(s.bets).filter((b) => b.status === 'active' && b.lead && !act.has(b.lead) && !props.some((p) => p.type === 'portfolio'))) add('lead', `The lead of ${b.title} [${b.id}] has not acted in hours, so the bet has ${progressOf(b) ? 'a stale' : 'no'} progress line: name an active lead (portfolio update).`, b.id);
+      for (const b of Object.values(s.bets).filter((b) => settled && b.status === 'active' && b.lead && !act.has(b.lead) && !props.some((p) => p.type === 'portfolio'))) add('lead', `The lead of ${b.title} [${b.id}] has not acted in hours, so the bet has ${progressOf(b) ? 'a stale' : 'no'} progress line: name an active lead (portfolio update).`, b.id);
       if (!holders('staffing').length && !props.some((p) => p.type === 'appointment')) add('vacancy', 'Nobody holds staffing: propose an appointment.', 'staffing');
     }
     if (role === 'staffing') {
@@ -291,7 +293,7 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
       // work waits on it and no holder has acted.
       for (const r of ['strategist', 'critic', 'results-editor']) {
         const h = holders(r); if (!h.length) { add('vacancy', `Nobody holds ${TITLES[r]}.`, r); continue; }
-        if (h.some((x) => act.has(x))) continue;
+        if (!settled || h.some((x) => act.has(x))) continue;
         if (!COORDINATION.includes(r) || h.some((x) => inboxOf(x, { ...opts, quiet: true }).items.length)) add('vacancy', `Work waits on ${TITLES[r]} and no holder has acted in hours.`, r);
       }
     }
