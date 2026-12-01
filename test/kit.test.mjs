@@ -12,7 +12,7 @@ test('the look is the kit\'s: own fonts and colours are refused, layout is free'
 
 test('the kit carries the site\'s tokens and documents its components', () => {
   assert.match(KIT_CSS, /--sm-accent: #1f3dff/);
-  assert.match(KIT_CSS, /font-family: "Archivo"/);
+  assert.match(KIT_CSS, /font-family: "Geist"/);
   assert.ok(KIT_DOC.components['sm-card'] && KIT_DOC.tokens['--sm-chart-8']);
 });
 

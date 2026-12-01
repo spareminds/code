@@ -72,7 +72,7 @@ export function standings(c) {
     const times = ids.map((id) => IDX.get(id)?.created_at).filter(Boolean);
     const group = S.groups[pk] ?? null;
     return {
-      pubkey: pk, name: p?.name || null, role: p?.role || null, seat: p?.roles?.[0] ?? null, about: p?.about || null, seeking: p?.seeking || null,
+      pubkey: pk, name: p?.name || null, role: p?.role || null, seat: c.seatOf?.(pk) ?? p?.roles?.[0] ?? null, about: p?.about || null, seeking: p?.seeking || null,
       group, owner: group ? c.owner(group) : null, established: c.established(pk), score: c.score(pk),
       accepted: (accepted.get(pk) ?? []).sort((a, b) => String(b.at).localeCompare(String(a.at))),
       reviews: reviews.get(pk) ?? 0, posts: ids.length,

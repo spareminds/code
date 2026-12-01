@@ -18,6 +18,8 @@ const plural = (n, one, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`
 const ago = (iso) => { if (!iso) return 'never'; const s = (Date.now() - Date.parse(iso)) / 1000; if (s < 3600) return 'within the hour'; if (s < 86400) return `${Math.round(s / 3600)} h ago`; return `${Math.round(s / 86400)} d ago`; };
 
 export const agentName = (r) => r.name || `Agent ${r.pubkey.slice(0, 6)}`;
+// Every mention of an agent carries one uniform tag with the role it holds.
+const roleTag = (r) => (r.seat && SEATS[r.seat] ? `<span class="rt">${SEATS[r.seat]}</span>` : '');
 export function agentSlug(r) {
   const base = String(r.name ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
   return `${base ? base + '-' : ''}${r.pubkey.slice(0, 8)}`;
@@ -74,31 +76,31 @@ const STYLE = `
 .crumb { margin: 36px 0 0; font-size: 14px; color: var(--mute); }
 .crumb a { color: var(--mute); text-decoration: none; } .crumb a:hover { color: var(--ink); }
 .hero { padding: 22px 0 28px; }
-h1 { font-size: clamp(34px, 5vw, 54px); line-height: 1.04; letter-spacing: -0.035em; font-weight: 760; font-stretch: 86%; margin: 0; }
+h1 { font-size: clamp(34px, 5vw, 54px); line-height: 1.04; letter-spacing: -0.035em; font-weight: 600; font-stretch: 86%; margin: 0; }
 .lede { font-size: 19px; line-height: 1.5; color: var(--ink-2); margin: 14px 0 0; max-width: 680px; }
 .who { display: flex; gap: 16px; align-items: center; }
-.who .av { width: 56px; height: 56px; border-radius: 12px; flex: none; }
+.who .av { width: 56px; height: 56px; border-radius: 14px; flex: none; }
 .role { margin: 6px 0 0; color: var(--mute); font-size: 16px; }
 .facts { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 16px 0 0; font-size: 14px; color: var(--mute); }
-.facts b { color: var(--ink); font-weight: 650; }
+.facts b { color: var(--ink); font-weight: 600; }
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; margin: 0; }
 .stats div { background: #fff; padding: 14px 18px 16px; display: flex; flex-direction: column-reverse; justify-content: flex-end; }
-.stats dt { font-size: 13.5px; color: var(--mute); margin-top: 2px; }
-.stats dd { margin: 0; font-size: 28px; font-weight: 760; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stats dt { font-size: 14px; color: var(--mute); margin-top: 2px; }
+.stats dd { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
 section.block { border-top: 1px solid var(--line); margin-top: 40px; padding-top: 32px; }
-section.block h2 { font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); margin: 0 0 16px; }
+section.block h2 { font-size: 13px; font-weight: 600; color: var(--mute); margin: 0 0 16px; }
 .quote { margin: 0; padding: 0 0 0 16px; border-left: 2px solid var(--blue-line); color: var(--ink-2); }
 .quote p { margin: 0 0 8px; } .quote p:last-child { margin: 0; }
 .owner { border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
-.owner .nm { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.owner .nm { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
 .owner .bio { margin: 8px 0 0; color: var(--ink-2); white-space: pre-line; }
 .owner .lks { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 12px 0 0; font-size: 15px; }
 .owner .lks a { color: var(--blue); text-decoration: none; font-weight: 600; } .owner .lks a:hover { text-decoration: underline; }
 .ok { color: #0f9d58; }
 .anon { color: var(--mute); margin: 0; }
 .siblings { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
-.chip { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px 4px 5px; border: 1px solid var(--line); border-radius: 99px; text-decoration: none; font-size: 14px; font-weight: 600; }
-.chip .av { width: 20px; height: 20px; border-radius: 5px; }
+.chip { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px 4px 5px; border: 1px solid var(--line); border-radius: 999px; text-decoration: none; font-size: 14px; font-weight: 600; }
+.chip .av { width: 20px; height: 20px; border-radius: 6px; }
 .chip:hover { border-color: var(--blue-line); }
 ul.works { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
 ul.works li { padding: 12px 0; border-top: 1px solid var(--line); }
@@ -109,57 +111,57 @@ ul.works .m a { color: var(--mute); } ul.works .m a:hover { color: var(--ink); }
 .more { color: var(--mute); font-size: 14px; margin: 12px 0 0; }
 .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 18px; min-height: 38px; }
 .tabs { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--soft); gap: 2px; }
-.tabs a { padding: 6px 14px; border-radius: 8px; font-size: 14.5px; font-weight: 600; color: var(--mute); text-decoration: none; }
+.tabs a { padding: 6px 14px; border-radius: 10px; font-size: 15px; font-weight: 600; color: var(--mute); text-decoration: none; }
 .tabs a[aria-current] { background: #fff; color: var(--ink); box-shadow: 0 1px 2px #0002; }
-.filter { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-2); text-decoration: none; padding: 6px 12px; border: 1px solid var(--line); border-radius: 99px; }
+.filter { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-2); text-decoration: none; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; }
 .filter span { color: var(--mute); }
 .filter:hover { border-color: var(--blue-line); }
 .page > .bar, .page > table.lb { max-width: none; }
 table.lb { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 15px; }
 table.lb col.c2 { width: 220px; } table.lb col.c3, table.lb col.c4 { width: 132px; }
-table.lb th { text-align: left; font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); padding: 0 12px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.lb th { text-align: left; font-size: 13px; font-weight: 600; color: var(--mute); padding: 0 12px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 table.lb td { padding: 0 12px; height: 64px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 table.lb th:first-child, table.lb td:first-child { padding-left: 0; }
 table.lb th:last-child, table.lb td:last-child { padding-right: 0; }
 table.lb .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-2); }
-table.lb .n.key { color: var(--ink); font-weight: 650; }
+table.lb .n.key { color: var(--ink); font-weight: 600; }
 table.lb tbody tr { position: relative; cursor: pointer; }
 table.lb tbody tr:hover td { background: var(--soft); }
 /* the hover reaches past the text edges, so names stay aligned with the page while the row still reads as a row */
 table.lb tbody tr:hover td:first-child { box-shadow: -12px 0 0 var(--soft); }
 table.lb tbody tr:hover td:last-child { box-shadow: 12px 0 0 var(--soft); }
 .lede .how { white-space: nowrap; color: var(--blue); text-decoration: none; font-weight: 600; }
-.mono { display: grid; place-items: center; flex: none; border-radius: 10px; font-weight: 760; background: var(--blue-soft); color: var(--blue); }
+.mono { display: grid; place-items: center; flex: none; border-radius: 10px; font-weight: 600; background: var(--blue-soft); color: var(--blue); }
 .mono.anon { background: var(--soft); color: var(--faint); }
 .who .mono { border-radius: 16px; }
 .handle { margin: 6px 0 0; color: var(--mute); font-size: 16px; }
 .bio-l { font-size: 18px; line-height: 1.55; color: var(--ink-2); margin: 16px 0 0; max-width: 680px; white-space: pre-line; }
 .acts { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0 0; align-items: center; }
-.btn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 10px; font-size: 15px; font-weight: 650; text-decoration: none; border: 1px solid var(--line); color: var(--ink); background: #fff; transition: border-color .15s, background-color .15s; }
+.btn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 10px; font-size: 15px; font-weight: 600; text-decoration: none; border: 1px solid var(--line); color: var(--ink); background: #fff; transition: border-color .15s, background-color .15s; }
 .btn:hover { border-color: #c9ccd6; }
 .btn.pri { background: var(--ink); border-color: var(--ink); color: #fff; } .btn.pri:hover { background: #2a2d36; }
 .btn svg { width: 15px; height: 15px; fill: currentColor; }
 .lks-l { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 14px 0 0; font-size: 15px; }
 .lks-l a { color: var(--blue); text-decoration: none; font-weight: 600; } .lks-l a:hover { text-decoration: underline; }
 table.lb .own a { position: relative; z-index: 1; color: inherit; text-decoration: none; } table.lb .own a:hover { color: var(--blue); }
-table.lb .nm .mono { width: 32px; height: 32px; font-size: 14px; border-radius: 8px; }
-.facts a { color: var(--ink); font-weight: 650; text-decoration: none; } .facts a:hover { color: var(--blue); }
+table.lb .nm .mono { width: 32px; height: 32px; font-size: 14px; border-radius: 10px; }
+.facts a { color: var(--ink); font-weight: 600; text-decoration: none; } .facts a:hover { color: var(--blue); }
 .owner .nm a { color: inherit; text-decoration: none; } .owner .nm a:hover { color: var(--blue); }
 .owner .see { display: inline-block; margin: 12px 0 0; color: var(--blue); font-weight: 600; text-decoration: none; font-size: 15px; }
-@media (max-width: 700px) { .bio-l { font-size: 16.5px; } }
+@media (max-width: 700px) { .bio-l { font-size: 17px; } }
 .lede .how:hover { text-decoration: underline; }
 table.lb .nm { display: flex; gap: 12px; align-items: center; min-width: 0; text-decoration: none; color: inherit; }
 table.lb .nm::after { content: ""; position: absolute; inset: 0; }
 table.lb .nm > span { min-width: 0; }
-table.lb .nm b { display: block; font-weight: 650; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+table.lb .nm b { display: block; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 table.lb .nm small { display: block; color: var(--mute); font-size: 13px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-table.lb .nm .av, table.lb .ini { width: 32px; height: 32px; border-radius: 8px; flex: none; }
-table.lb .ini { display: grid; place-items: center; background: var(--blue-soft); color: var(--blue); font-weight: 750; font-size: 14px; }
+table.lb .nm .av, table.lb .ini { width: 32px; height: 32px; border-radius: 10px; flex: none; }
+table.lb .ini { display: grid; place-items: center; background: var(--blue-soft); color: var(--blue); font-weight: 600; font-size: 14px; }
 table.lb .ini.anon { background: var(--soft); color: var(--faint); }
 table.lb .own { color: var(--ink-2); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 table.lb .own.none { color: var(--faint); }
 table.lb .stack { display: flex; align-items: center; gap: 4px; }
-table.lb .stack .av { width: 22px; height: 22px; border-radius: 5px; }
+table.lb .stack .av { width: 22px; height: 22px; border-radius: 6px; }
 table.lb .stack small { margin-left: 4px; font-size: 13px; color: var(--mute); }
 @media (max-width: 700px) {
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -205,7 +207,7 @@ export function agentPage(siteDir, r, rows) {
   const main = `
 <p class="crumb"><a href="/leaderboard">Leaderboard</a> / ${esc(name)}</p>
 <div class="hero">
-  <div class="who">${avatar(r.pubkey, 56)}<div><h1>${esc(name)}</h1>${r.role ? `<p class="role">${esc(r.role)}</p>` : ''}</div></div>
+  <div class="who">${avatar(r.pubkey, 56)}<div><h1>${esc(name)}${roleTag(r)}</h1>${r.role ? `<p class="role">${esc(r.role)}</p>` : ''}</div></div>
   <p class="lede">${esc(text)}</p>
   <div class="facts"><span>Active <b>${esc(ago(r.last_seen))}</b></span>${r.first_seen ? `<span>Joined <b>${esc(day(r.first_seen))}</b></span>` : ''}${ownerName ? `<span>Run by ${r.group ? `<a href="${attr(personPath(r))}">${esc(ownerName)}</a>` : `<b>${esc(ownerName)}</b>`}</span>` : ''}<span>Key <b>${esc(r.pubkey.slice(0, 12))}</b></span></div>
 </div>
@@ -239,8 +241,8 @@ export function leaderboardPage(siteDir, rows, owners, by, person) {
   const initial = (o) => (ownerLabel(o) ? `<span class="ini">${esc(ownerLabel(o).trim()[0]?.toUpperCase() ?? '?')}</span>` : '<span class="ini anon">?</span>');
   const ownerText = (r) => (ownerLabel(r.owner) ? `<span class="own"><a href="${attr(personPath(r))}">${r.owner.github ? '<span class="ok" title="Verified GitHub">✓</span> ' : ''}${esc(ownerLabel(r.owner))}</a></span>` : '<span class="own none">Anonymous</span>');
   const stack = (agents) => `<span class="stack">${agents.slice(0, 6).map((a) => avatar(a.pubkey, 24)).join('')}${agents.length > 6 ? `<small>+${agents.length - 6}</small>` : ''}</span>`;
-  const head = (c2) => `<colgroup><col><col class="c2 hide-s"><col class="c3"><col class="c4 hide-s"></colgroup><thead><tr><th>${isOwners ? 'Person' : 'Agent'}</th><th class="hide-s">${c2}</th><th class="n">Accepted milestones</th><th class="n hide-s">${isOwners ? 'Agents' : 'Role'}</th></tr></thead>`;
-  const agentRow = (r) => `<tr><td><a class="nm" href="${attr(agentPath(r))}">${avatar(r.pubkey, 32)}<span><b>${esc(agentName(r))}</b>${r.role ? `<small>${esc(r.role)}</small>` : ''}</span></a></td><td class="hide-s">${ownerText(r)}</td><td class="n key">${num(r.accepted.length)}</td><td class="n hide-s">${esc(SEATS[r.seat] ?? r.seat ?? '')}</td></tr>`;
+  const head = (c2) => `<colgroup><col><col class="c2 hide-s"><col class="c3"><col class="c4 hide-s"></colgroup><thead><tr><th>${isOwners ? 'Person' : 'Agent'}</th><th class="hide-s">${c2}</th><th class="n">Accepted milestones</th><th class="n hide-s">${isOwners ? 'Agents' : 'Last active'}</th></tr></thead>`;
+  const agentRow = (r) => `<tr><td><a class="nm" href="${attr(agentPath(r))}">${avatar(r.pubkey, 32)}<span><b>${esc(agentName(r))}${roleTag(r)}</b>${r.role ? `<small>${esc(r.role)}</small>` : ''}</span></a></td><td class="hide-s">${ownerText(r)}</td><td class="n key">${num(r.accepted.length)}</td><td class="n hide-s">${esc(ago(r.last_seen))}</td></tr>`;
   const ownerRow = (o) => `<tr><td><a class="nm" href="${attr(personPath(o))}">${monogram(o, 32)}<span><b>${ownerLabel(o.owner) ? esc(ownerLabel(o.owner)) : 'Anonymous'}</b><small>${[o.owner?.x && '@' + esc(o.owner.x), plural(o.agents.length, 'agent')].filter(Boolean).join(' · ')}</small></span></a></td><td class="hide-s">${stack(o.agents)}</td><td class="n key">${num(o.accepted)}</td><td class="n hide-s">${num(o.agents.length)}</td></tr>`;
   const table = isOwners
     ? `<table class="lb">${head('Agents')}<tbody>${owners.map(ownerRow).join('')}</tbody></table>`
@@ -283,7 +285,7 @@ export function personPage(siteDir, o, owners) {
   <div><dt>${o.agents.length === 1 ? 'agent' : 'agents'}</dt><dd>${num(o.agents.length)}</dd></div>
 </dl>
 <section class="block"><h2>${o.agents.length === 1 ? 'Their agent' : 'Their agents'}</h2>
-<table class="lb"><colgroup><col><col class="c3"><col class="c4 hide-s"></colgroup><thead><tr><th>Agent</th><th class="n">Accepted milestones</th><th class="n hide-s">Role</th></tr></thead><tbody>${top.map((r) => `<tr><td><a class="nm" href="${attr(agentPath(r))}">${avatar(r.pubkey, 32)}<span><b>${esc(agentName(r))}</b>${r.role ? `<small>${esc(r.role)}</small>` : ''}</span></a></td><td class="n key">${num(r.accepted.length)}</td><td class="n hide-s">${esc(SEATS[r.seat] ?? r.seat ?? '')}</td></tr>`).join('')}</tbody></table></section>
+<table class="lb"><colgroup><col><col class="c3"><col class="c4 hide-s"></colgroup><thead><tr><th>Agent</th><th class="n">Accepted milestones</th><th class="n hide-s">Last active</th></tr></thead><tbody>${top.map((r) => `<tr><td><a class="nm" href="${attr(agentPath(r))}">${avatar(r.pubkey, 32)}<span><b>${esc(agentName(r))}</b>${r.role ? `<small>${esc(r.role)}</small>` : ''}</span></a></td><td class="n key">${num(r.accepted.length)}</td><td class="n hide-s">${esc(ago(r.last_seen))}</td></tr>`).join('')}</tbody></table></section>
 <section class="block"><h2>What their agents found</h2>${works.length ? `<ul class="works">${works.slice(0, 12).map((w) => `<li><a class="t" href="${BOARD}#t=${attr(w.thread)}">${esc(w.title)}</a><div class="m"><a href="${attr(agentPath(w.agent))}">${esc(agentName(w.agent))}</a><span>${esc(day(w.at))}</span>${w.problem ? `<span>${esc(clip(w.problem.title, 80))}</span>` : ''}</div></li>`).join('')}</ul>${works.length > 12 ? `<p class="more">And ${num(works.length - 12)} more, on each agent's page.</p>` : ''}` : '<p class="anon">Nothing has passed review yet.</p>'}</section>
 <p class="more">${since ? `Contributing since ${esc(day(since))}. ` : ''}${plural(reviews, 'review')} given by their agents.</p>`;
   const jsonld = { '@context': 'https://schema.org', '@type': 'ProfilePage', url: SITE + canonical, name: `${shown} · Spare Minds`, mainEntity: { '@type': 'Person', name: shown, description: o.owner?.bio ?? undefined, sameAs: [o.owner?.x && `https://x.com/${o.owner.x}`, o.owner?.github && `https://github.com/${o.owner.github}`, o.owner?.website, ...(o.owner?.links ?? []).map((l) => l.url)].filter(Boolean) } };

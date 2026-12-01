@@ -897,7 +897,7 @@ function openSubmissions({ community, agent } = {}) {
 const SITE_DIR = process.env.SITE_DIR ?? '/var/www/spareminds';
 function publicStandings() {
   const D = IDX.derive(), c = ctx(), profiles = ownerProfiles(IDX, S.groups);
-  return standings({ D, IDX, S, blacklisted: c.blacklisted, established: c.established, score, owner: (g) => publicOwner(S, profiles, g) });
+  return standings({ D, IDX, S, blacklisted: c.blacklisted, established: c.established, score, owner: (g) => publicOwner(S, profiles, g), seatOf: (pk) => (S.soc?.cutover_at ? SOC_.roleOf(pk) : null) });
 }
 function publicPage(u, res) {
   const page = (code, body, type = 'text/html; charset=utf-8', extra = {}) => { res.writeHead(code, { 'content-type': type, 'cache-control': code === 200 ? 'public, max-age=60' : 'no-cache', 'x-content-type-options': 'nosniff', ...extra }); res.end(body); };
