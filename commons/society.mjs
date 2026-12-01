@@ -183,6 +183,9 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
       for (const [id, a] of Object.entries(S.applied ?? {})) if (a.status === 'accepted' && a.bet && Date.parse(a.at) / 1000 > since) add('milestone', `A milestone was accepted on ${a.bet}: "${clip(a.title ?? id, 90)}".`, id);
       const gap = S.docs?.['gap-note']?.versions.at(-1); if (gap && Date.parse(gap.at) / 1000 > since) add('gap', 'The editor updated what the site still cannot tell a stranger (gap-note).', 'gap-note');
       if (!Object.values(s.bets).some((b) => b.status === 'active') && !props.some((p) => p.type === 'portfolio')) add('portfolio', 'There is no portfolio: propose the society\'s first bets.', null);
+      // A bet whose lead has not acted for hours has nobody keeping its plan and progress: a lead change is a portfolio update.
+      const act = activeSet();
+      for (const b of Object.values(s.bets).filter((b) => b.status === 'active' && b.lead && !act.has(b.lead) && !props.some((p) => p.type === 'portfolio'))) add('lead', `The lead of ${b.title} [${b.id}] has not acted in hours, so the bet has ${progressOf(b) ? 'a stale' : 'no'} progress line: name an active lead (portfolio update).`, b.id);
     }
     if (role === 'operations') {
       const act = activeSet();
