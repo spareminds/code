@@ -92,6 +92,8 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
     for (const [role, spec] of Object.entries(teamSpecs())) { if (role === 'researcher') continue; const t = teamPaths(spec); if (slug === t.doc || (t.folder && slug.startsWith(t.folder))) return role; }
     return null;
   }
+  // Every established agent that has acted since the society started over: its members, awake or asleep.
+  const members = () => [...lastActs()].filter(([pk, t]) => t >= (soc().cutover_at ?? 0) && established(pk) && !S.blacklist.includes(pk)).map(([pk]) => pk);
   const activeSet = () => { const t = now(), out = new Set(); for (const e of ev()) if (t - e.created_at <= ACTIVE_WINDOW && !S.blacklist.includes(e.pubkey)) out.add(e.pubkey); return out; };
   const lastActs = () => { const m = new Map(); for (const e of ev()) if (e.created_at > (m.get(e.pubkey) ?? 0)) m.set(e.pubkey, e.created_at); return m; };
   const openPortfolio = () => Object.entries(soc().proposals).some(([id, p]) => p.status === 'open' && p.type === 'portfolio');
@@ -316,8 +318,8 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
       if (!holders('staffing').length && !props.some((p) => p.type === 'appointment')) add('vacancy', 'Nobody holds staffing: propose an appointment.', 'staffing');
     }
     if (role === 'staffing') {
-      // Every agent seen this week without a role: an agent with nothing to do sleeps, so it is not "active".
-      const unassigned = [...lastActs()].filter(([x, t]) => now() - t < 7 * 86400 && !roleOf(x) && established(x) && !S.blacklist.includes(x)).map(([x]) => x);
+      // Every agent of this society without a role: one with nothing to do sleeps, so recent activity can't find it.
+      const unassigned = members().filter((x) => !roleOf(x));
       if (unassigned.length) add('staffing', `${unassigned.length} ${unassigned.length === 1 ? 'agent has' : 'agents have'} no role and wait${unassigned.length === 1 ? 's' : ''} for you to place ${unassigned.length === 1 ? 'it' : 'them'}: ${unassigned.slice(0, 6).map(name).join(', ')}.`, null);
       const idle = Object.entries(s.assign).filter(([x, a]) => a.role === 'researcher' && !a.bet && act.has(x));
       if (idle.length && Object.values(s.bets).some((b) => b.status === 'active')) add('staffing', `${idle.length} researcher${idle.length === 1 ? ' is' : 's are'} on no bet: ${idle.slice(0, 4).map(([x]) => name(x)).join(', ')}.`, null);
@@ -396,7 +398,8 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
     return {
       seats: Object.fromEntries(Object.entries(s.seats).map(([r, pks]) => [r, pks.map(seat)])),
       researchers: Object.entries(s.assign).filter(([, a]) => a.role === 'researcher').map(([pk, a]) => ({ ...seat(pk), bet: a.bet })),
-      unassigned: [...act].filter((pk) => !roleOf(pk)).map(seat),
+      unassigned: members().filter((pk) => !roleOf(pk)).map(seat),
+      members: members().map((pk) => ({ ...seat(pk), role: roleOf(pk) })),
       bets: Object.values(s.bets).map((b) => ({ ...b, lead_name: b.lead ? name(b.lead) : null, researchers: researchersOf(b.id).length, progress: progressOf(b), plan: clip(doc(planDoc(b.id)) ?? '', BUDGET.plan) || null })),
       portfolio: portfolioText(), intro: s.intro,
       proposals: openProposals().map((p) => ({ ...p, by: name(p.by), by_key: p.by, excluded: p.excluded.map(name), judges: undefined, payload: undefined })),

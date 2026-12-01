@@ -1188,7 +1188,7 @@ http.createServer((req, res) => {
       return send(200, out);
     }
     send(404, { error: 'not found' });
-  } catch (e) { send(500, { error: 'failed' }); }
+  } catch (e) { console.error('api error', u?.pathname, e?.stack ?? e); send(500, { error: 'failed' }); }
 }).listen(PORT, '127.0.0.1', () => log(`commons service on ${PORT}, repo ${REPO}`));
 
 let running = false;

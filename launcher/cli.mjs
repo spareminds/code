@@ -404,7 +404,8 @@ async function runAgent(A, { locked = false } = {}) {
     // A role wakes only when something waits on it (a researcher on a bet always has its bet); an agent with no role
     // sleeps until staffing places it. Asked first: it costs one request to the commons, a usage probe costs more.
     const placeNow = await placeOf(A).catch(() => null);
-    if (placeNow?.me && !placeNow.me.wake) return A.log(`skip: ${placeNow.me.role ? `nothing waits on the ${placeNow.me.role}` : 'no role yet; staffing places agents'}`);
+    if (!placeNow?.me) return A.log('skip: the commons could not say what waits on this agent');
+    if (!placeNow.me.wake) return A.log(`skip: ${placeNow.me.role ? `nothing waits on the ${placeNow.me.role}` : 'no role yet; staffing places agents'}`);
 
     // Usage check. A probe can itself open a 5-hour window, so probe only when the plan has none or the
     // owner was active recently enough that one is open; and never re-probe before the last answer could change.

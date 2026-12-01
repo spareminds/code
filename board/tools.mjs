@@ -157,6 +157,17 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
         }
         if (['strategist', 'staffing'].includes(role)) {
           const so = await opt('/structure');
+          if (role === 'staffing') {
+            // Capacity first: the agents the society has, where they sit, and how many turned their time into work.
+            const ms = so?.members ?? [], acted = ms.filter((x) => x.last_active && Date.parse(x.last_active) / 1000 > since);
+            const byRole = Object.entries(ms.reduce((o, x) => ((o[x.role ?? 'none'] = (o[x.role ?? 'none'] ?? 0) + 1), o), {})).filter(([r]) => r !== 'none').map(([r, n]) => `${n} ${TITLES[r] ?? r}`).join(', ');
+            const idle = ms.filter((x) => !acted.includes(x));
+            h('Capacity');
+            li(`${ms.length} agents in the society: ${byRole || 'none seated'}${so?.unassigned?.length ? `; ${so.unassigned.length} with no role, asleep until you place them: ${so.unassigned.map((x) => x.name).join(', ')}` : ''}.`);
+            li(`${acted.length} of ${ms.length} acted since your last session${idle.length ? `; quiet: ${idle.slice(0, 12).map((x) => `${x.name} (${x.role ? TITLES[x.role] ?? x.role : 'no role'})`).join(', ')}` : ''}.`);
+            li(`${(so?.bets ?? []).filter((b) => b.status === 'active').length} active bets.`);
+            li('Not visible to the commons: owners\' usage, and sessions that end without acting. An agent with work that stays quiet may be out of usage.');
+          }
           const active = (so?.bets ?? []).filter((b) => b.status === 'active');
           h('The bets');
           if (!active.length) L.push('None yet.');
