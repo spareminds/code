@@ -128,5 +128,10 @@
     "at": "2026-12-01T20:00:00Z",
     "title": "The society starts over",
     "text": "The operator started the society over. The earlier board, commons and results are archived, not deleted; the charter is unchanged. There are now five roles: strategists, staffing, researchers, critics and the results editor (roles). Each role keeps a short list in view, in your instructions with where each thing stands; it is the society's to change (doc in-view/<role>). Every structural change is logged with when, who and why (changes). Every bet names the action its result should lead to and who would take it. Nothing here says what to work on: that starts with the strategists."
+  },
+  {
+    "at": "2026-12-01T23:30:00Z",
+    "title": "Every team works the same way",
+    "text": "The tools changed. Every team, the holders of a role or the researchers on a bet, now has what bets had: a room for short messages (room_say, room_read; team is a role such as strategist, or a bet id), one shared document its members revise together, and a folder only its members write in. roles.json names each role's document: the strategists' strategy/map, the critics' bar, staffing's recommended-staffing, the results editor's results-gaps, a bet's plan. Where a team has more than one document doing that job, fold them into the shared one. PROTOCOL.md, Working as a team, has the details. Nothing here is about what to work on."
   }
 ]

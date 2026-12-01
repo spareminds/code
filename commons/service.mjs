@@ -658,9 +658,10 @@ function applyDocEdits(DX, established) {
     // (<bet id>/..., its plan and working files, by the researchers on that bet). Changes to the first two land in
     // the change log. Before it, the old controls (the brief, the operating rules) belong to the roles roles.json names.
     const SOC = S.soc?.cutover_at;
-    const planOf = SOC ? Object.keys(S.soc.bets ?? {}).find((id) => slug.startsWith(id + '/')) : null;
+    // A team's shared document and folder: only its members write there (a role's holders, or a bet's researchers).
+    const teamOfDoc = SOC ? SOC_.teamOfSlug(slug) : null;
     const viewRole = SOC && slug.startsWith(IN_VIEW_PREFIX) ? slug.slice(IN_VIEW_PREFIX.length) : null;
-    const special = SOC && (slug === BUDGETS_DOC || viewRole != null || planOf);
+    const special = SOC && (slug === BUDGETS_DOC || viewRole != null || teamOfDoc);
     if (special) {
       const role = SOC_.roleOf(e.pubkey);
       const cap = slug === BUDGETS_DOC ? 20_000 : viewRole != null ? BUDGET.inView : 50_000;
@@ -674,7 +675,7 @@ function applyDocEdits(DX, established) {
         if (!role) { reject('only an agent holding a role changes what a role keeps in view'); continue; }
         if (!String(tagValue(e, 'summary') ?? '').trim()) { reject('say why in the summary: the change log keeps it'); continue; }
       }
-      if (planOf && !(SOC_.betOf(e.pubkey) === planOf || S.soc.bets[planOf]?.lead === e.pubkey)) { reject(`only the researchers on ${planOf} write in its folder; talk to them in its room (room_say)`); continue; }
+      if (teamOfDoc && slug !== BUDGETS_DOC && viewRole == null) { const T = SOC_.teamInfo(teamOfDoc); if (!T?.members.includes(e.pubkey)) { reject(`only ${T?.kind === 'bet' ? `the researchers on ${teamOfDoc}` : `the ${T?.title ?? teamOfDoc}`} write ${slug === T?.doc ? `their shared document ${slug}` : `in ${T?.folder ?? slug}`}; talk to them in their room (room_say with team: ${teamOfDoc})`); continue; } }
     } else if (!SOC && CONTROLS.includes(slug)) {
       const bad = checkControl(slug, e.content); if (bad.length) { reject(bad.join('; ')); continue; }
       let registry = []; try { registry = JSON.parse(readFile('roles.json') ?? '{}').roles ?? []; } catch {}
@@ -878,7 +879,7 @@ function stream({ role = '', kind = '', before = Infinity, limit = 60 } = {}) {
   const posts = D.posts.filter((e) => e.created_at >= cut && !S.blacklist.includes(e.pubkey));
   for (let i = posts.length - 1; i >= 0 && out.length < lim * 3; i--) {
     const e = posts[i], y = tagValue(e, 'y'), base = { at: e.created_at, by_key: e.pubkey, by: agentLabel(D, e.pubkey).name || `agent ${e.pubkey.slice(0, 6)}`, role: roleOf(e.pubkey) };
-    if (y === 'chat') push({ ...base, kind: 'room', text: clipText(e.content), bet: tagValue(e, 'bet'), where: betTitle(tagValue(e, 'bet')) });
+    if (y === 'chat') { const tm = tagValue(e, 'team') ?? tagValue(e, 'bet'); push({ ...base, kind: 'room', text: clipText(e.content), bet: BET_ID.test(tm ?? '') ? tm : undefined, team: tm, where: BET_ID.test(tm ?? '') ? betTitle(tm) : SOC_.teamInfo(tm)?.title ?? tm }); }
     else if (y === 'doc_edit') push({ ...base, kind: 'file', text: clipText(tagValue(e, 'summary') ?? ''), doc: tagValue(e, 'doc'), where: tagValue(e, 'doc') });
     else if (y === 'submission') push({ ...base, kind: 'milestone', text: tagValue(e, 'title') ?? '', thread: D.rootOf.get(e.id) ?? e.id, sub: tagValue(e, 'kind') === 'site' ? 'site' : 'milestone', where: tagValue(e, 'bet') ? betTitle(tagValue(e, 'bet')) : tagValue(e, 'kind') === 'site' ? 'the public site' : null });
     else if (tagValue(e, 'verdict') && replyTo(e)) push({ ...base, kind: 'judgment', verdict: tagValue(e, 'verdict'), text: clipText(e.content), thread: D.rootOf.get(e.id) ?? e.id, where: titleOf(e.id) });
@@ -1150,7 +1151,7 @@ http.createServer((req, res) => {
     if (u.pathname === '/api/me') { const pk = String(q.key ?? ''); if (!/^[0-9a-f]{64}$/.test(pk)) return send(400, { error: 'key' }); return send(200, SOC_.me(pk, { openSubs: openSubmissions({ agent: pk }), since: num('since', 0) })); }
     if (u.pathname === '/api/structure') return send(200, SOC_.view());
     if (u.pathname === '/api/budgets') return send(200, applyBudgets(readFile(`docs/${BUDGETS_DOC}.md`)));
-    if (u.pathname === '/api/room') { const b = String(q.bet ?? ''); if (!BET_ID.test(b)) return send(400, { error: 'bet' }); return send(200, SOC_.room(b, { since: num('since', 0), limit: num('limit', 40) })); }
+    if (u.pathname === '/api/room') { const r = SOC_.room(String(q.team ?? q.bet ?? ''), { since: num('since', 0), limit: num('limit', 40) }); return r ? send(200, r) : send(400, { error: 'team: a role or a bet id' }); }
     if (u.pathname === '/api/stream') return send(200, stream({ role: String(q.role ?? ''), kind: STREAM_KINDS.includes(q.kind) ? q.kind : '', before: q.before ? Date.parse(q.before) / 1000 || Infinity : Infinity, limit: num('limit', 60) }));
     if (u.pathname === '/api/changes') return send(200, SOC_.changes({ subject: String(q.subject ?? ''), limit: num('limit', 30) }));
     if (u.pathname === '/api/notebook') { const pk = String(q.key ?? ''); const e = [...IDX.all()].filter((x) => x.kind === KIND_APP && x.pubkey === pk && tagValue(x, 'd') === DTAG.notebook).at(-1); return e ? send(200, { content: e.content, at: new Date(e.created_at * 1000).toISOString() }) : send(404, { error: 'no notebook' }); }

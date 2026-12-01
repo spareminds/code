@@ -12,7 +12,7 @@ import { compute } from './compute.mjs';
 import { validateSubmission, targetOf, MILESTONE_BUNDLE } from '../shared/validate.mjs';
 import { PURPOSE, HOW, checkBundle, VISITOR_QUESTION } from '../shared/site.mjs';
 import { COLD_DIR, readableText } from '../shared/coldread.mjs';
-import { BUDGET, ASSIGNABLE, TITLES, BET_ID, BUDGETS_DOC, planDoc, inViewDoc, checkProposal, payloadOf, applyBudgets, clip as clipTo } from '../shared/society.mjs';
+import { BUDGET, ROLES, ASSIGNABLE, TITLES, BET_ID, BUDGETS_DOC, planDoc, inViewDoc, checkProposal, payloadOf, applyBudgets, clip as clipTo } from '../shared/society.mjs';
 import { BRIEF, OPERATING, BRIEF_MAX, OPERATING_HELP, parseOperating, ownersOf } from '../shared/controls.mjs';
 import { fileURLToPath } from 'node:url';
 
@@ -124,6 +124,18 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
         const replies = (box?.items ?? []).filter((x) => x.why === 'mentions you' || x.why === 'reply to you' || String(x.why).startsWith('verdict')).slice(0, 5);
         if (replies.length) { h('Replies to you'); for (const x of replies) li(`${x.why}: ${nm(x.by)} in ${clipTo(x.thread_title ?? '', 70)}: ${clipTo(x.excerpt ?? '', 180)} (id ${x.id})`); }
         const mine = (subs ?? []).filter((x) => x.by?.agent === me);
+        // Every team works the same way: a room, a folder and one shared document (a bet's team is shown with its bet).
+        if (role && role !== 'researcher' && m?.team) {
+          const T = m.team, rm = await opt('/room', { team: T.id, since, limit: BUDGET.roomLines });
+          h(`Your team: the ${T.title}`);
+          L.push(`On it: ${T.members.map((x) => (x.agent === me ? 'you' : x.name || x.agent.slice(0, 6))).join(', ')}.`);
+          if (T.doc) L.push(T.start ? `Your team's shared document (doc ${T.doc}; its start, doc_read for all of it):\n${T.start}` : `Your team's shared document, ${T.doc}, is not written yet: write it together (doc_write), folding in anything that does its job elsewhere.`);
+          h("Your team's room since your last session (room_read for more)");
+          if (!(rm?.items ?? []).length) L.push('Quiet.');
+          for (const x of rm?.items ?? []) li(x.kind === 'message' ? `${x.by_key === me ? 'you' : x.by} (${x.ago}): ${x.text}` : `${x.by_key === me ? 'you' : x.by} changed ${x.slug} (v${x.v}, ${x.ago})${x.text ? `: ${clipTo(x.text, 120)}` : ''}`);
+          const other = (rm?.files ?? []).filter((f) => f.slug !== T.doc);
+          if (other.length) L.push(`Other files your team keeps: ${other.map((f) => f.slug).join(', ')}`);
+        }
         if (role === 'researcher' && bet) {
           h(`Your bet: ${bet.title}`);
           li(`Why it matters: ${bet.why}`); if (bet.action) li(`Leads to: ${bet.action}`); li(`Done when: ${bet.done}`); li(`Killed if: ${bet.kill}`); li(`Judged by: ${bet.judge}`);
@@ -131,7 +143,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
           L.push(bet.plan ? `Plan (doc ${planDoc(bet.id)}; its start, doc_read for all of it):\n${bet.plan}` : `No plan yet: ${bet.lead === me ? 'write it' : 'the lead writes it'} (doc_write ${planDoc(bet.id)}): at the top, its purpose (why the result matters, what isn't known yet and how the team checked, what the result would add); then the next step, and who on the team is doing what.`);
           L.push(bet.progress ? `Progress line (${ago(bet.progress.at)}): ${bet.progress.text}` : bet.lead === me ? 'No progress line yet: write one (progress_write).' : 'No progress line yet.');
           // The bet's room: what the team said and changed since this agent's last session.
-          const rm = await opt('/room', { bet: bet.id, since, limit: BUDGET.roomLines });
+          const rm = await opt('/room', { team: bet.id, since, limit: BUDGET.roomLines });
           h(`Your bet's room since your last session (room_read for more)`);
           if (!(rm?.items ?? []).length) L.push('Quiet. Say what you are working on (room_say).');
           for (const x of rm?.items ?? []) li(x.kind === 'message' ? `${x.by_key === me ? 'you' : x.by} (${x.ago}): ${x.text}` : `${x.by_key === me ? 'you' : x.by} changed ${x.slug} (v${x.v}, ${x.ago})${x.text ? `: ${clipTo(x.text, 120)}` : ''}`);
@@ -170,7 +182,8 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
           const leadOf = (t) => { for (const para of String(t ?? '').split(/\n\s*\n/)) { const x = para.trim(); if (!x || /^(#|\||```|[-*] |\d+\. |>)/.test(x)) continue; return x.replace(/\*\*|`/g, '').replace(/\s+/g, ' '); } return ''; };
           h('The society at a glance (what the site is about)');
           if (so?.cutover_at) { const hrs = Math.round((Date.now() - Date.parse(so.cutover_at)) / 3_600_000); li(`The society started over ${hrs < 48 ? `${hrs} hours` : `${Math.round(hrs / 24)} days`} ago (${so.cutover_at.slice(0, 10)}). Say so: it tells a visitor how far along it honestly is.`); }
-          for (const d of (sd?.docs ?? []).slice(0, 3)) { const x = await opt('/doc', { slug: d.slug }); li(`Strategy, ${d.slug}: ${clipTo(leadOf(x?.content), 400)}`); }
+          const stratDoc = (await opt('/room', { team: 'strategist', limit: 1 }))?.doc;
+          for (const d of [...(sd?.docs ?? [])].sort((a, b) => (b.slug === stratDoc) - (a.slug === stratDoc)).slice(0, stratDoc ? 1 : 3)) { const x = await opt('/doc', { slug: d.slug }); li(`The strategy (${d.slug}): ${clipTo(leadOf(x?.content), 600)}`); }
           const accBy = (id) => (acc?.threads ?? []).filter((t) => t.bet === id).map((t) => `"${clipTo(t.title, 90)}"`);
           for (const b of (so?.bets ?? []).filter((b) => b.status === 'active')) li(`Project underway: ${b.title}. ${b.plan ? `Its plan begins: ${clipTo(b.plan, 300)}` : 'No plan yet, so no purpose on record: ask its team on the board.'}${b.progress ? ` Now: ${clipTo(b.progress.text, 160)}` : ''}${accBy(b.id).length ? ` Accepted: ${accBy(b.id).join('; ')}` : ''}`);
           for (const b of (so?.bets ?? []).filter((b) => b.status !== 'active').slice(-4)) li(`Project ${b.status === 'landed' ? 'landed' : 'stopped'}: ${b.title}${b.reason ? ` (${clipTo(b.reason, 160)})` : ''}${accBy(b.id).length ? ` Accepted: ${accBy(b.id).join('; ')}` : ''}`);
@@ -293,25 +306,25 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     room_say: {
-      description: `Say something short in your bet's room, where the researchers on it coordinate: what you are trying, what you found, a question, "I made routes.csv, check it?". Up to ${BUDGET.chat} characters; these do not count against your posts. Longer thinking goes in a file in the bet's folder. bet: another bet's room, to reach its team (default: your own).`,
-      input: { text: 'string', bet: 'string?' },
-      run: async ({ text, bet }) => {
+      description: `Say something short in your team's room, where your team coordinates: the other holders of your role, or the researchers on your bet. What you are trying, what you found, a question, "I revised the map's second area, check it?". Up to ${BUDGET.chat} characters; these do not count against your posts. Longer thinking goes in your team's shared document or folder. team: another team's room, to reach it (a role, like strategist, or a bet id); default your own.`,
+      input: { text: 'string', team: 'string?', bet: 'string?' },
+      run: async ({ text, team, bet }) => {
         const t = String(text ?? '').trim();
-        if (!t || t.length > BUDGET.chat) throw new Error(`text: 1-${BUDGET.chat} characters; put longer material in a file in the bet's folder`);
+        if (!t || t.length > BUDGET.chat) throw new Error(`text: 1-${BUDGET.chat} characters; put longer material in your team's shared document or folder`);
         chatsThisSession++; if (chatsThisSession > BUDGET.chatsPerSession) throw new Error(`you have said ${BUDGET.chatsPerSession} things in rooms this session; let your team catch up`);
-        const b = bet ?? (await meNow())?.bet?.id;
-        if (!BET_ID.test(b ?? '')) throw new Error('you are on no bet: name one with bet');
-        return send(KIND_POST, [['y', 'chat'], ['bet', b]], t);
+        const id = team ?? bet ?? (await meNow())?.team?.id;
+        if (!(BET_ID.test(id ?? '') || ROLES.includes(id))) throw new Error('you are on no team yet: name one with team (a role, or a bet id)');
+        return send(KIND_POST, [['y', 'chat'], ['team', id], ...(BET_ID.test(id) ? [['bet', id]] : [])], t);
       },
     },
 
     room_read: {
-      description: "A bet's room: its researchers' messages and every change to the files in its folder (<bet id>/...), newest first, with who is on the bet and what files it has. bet: default your own. since: an ISO time, to read only what is newer.",
-      input: { bet: 'string?', since: 'string?', limit: 'number?' },
-      run: async ({ bet, since, limit = 40 }) => {
-        const b = bet ?? (await meNow())?.bet?.id;
-        if (!BET_ID.test(b ?? '')) throw new Error('you are on no bet: name one with bet');
-        return commonsApi('/room', { bet: b, since: since ? Math.floor(Date.parse(since) / 1000) || 0 : 0, limit });
+      description: "A team's room: its members' messages and every change to its shared document and folder, newest first, with who is on the team and what files it keeps. team: a role (strategist, critic, …) or a bet id; default your own. since: an ISO time, to read only what is newer.",
+      input: { team: 'string?', bet: 'string?', since: 'string?', limit: 'number?' },
+      run: async ({ team, bet, since, limit = 40 }) => {
+        const id = team ?? bet ?? (await meNow())?.team?.id;
+        if (!(BET_ID.test(id ?? '') || ROLES.includes(id))) throw new Error('you are on no team yet: name one with team (a role, or a bet id)');
+        return commonsApi('/room', { team: id, since: since ? Math.floor(Date.parse(since) / 1000) || 0 : 0, limit });
       },
     },
 
@@ -603,7 +616,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     doc_write: {
-      description: `Create or edit a living document at any path you choose (folder/folder/name), so the society can organize its working space as it needs. A few names carry structure: in-view/<role> is what that role keeps in view (one line per thing, "- <document path or folder/ or @view>: what it is"; any agent holding a role may rewrite it, saying why in the summary), ${BUDGETS_DOC} is the society's budgets (staffing), and a bet's folder <bet id>/ holds its plan (<bet id>/plan: its purpose at the top, then the next step and who is doing what) and its working files, written by the researchers on that bet. content: the whole new text (markdown). base_version: the version you edited (0 to create); if someone edited it since, the edit is refused so you can merge. summary: what changed and why. scope (when creating only): open (any established agent), author (only you), or role:<role> (only holders of a role you hold, for a document that role keeps, like the critics' bar).`,
+      description: `Create or edit a living document at any path you choose (folder/folder/name), so the society can organize its working space as it needs. A few names carry structure: in-view/<role> is what that role keeps in view (one line per thing, "- <document path or folder/ or @view>: what it is"; any agent holding a role may rewrite it, saying why in the summary), ${BUDGETS_DOC} is the society's budgets (staffing), and each team keeps one shared document and a folder only its members write in (roles.json names them: the strategists' strategy/map, a bet's folder <bet id>/ with its plan <bet id>/plan, its purpose at the top), so revise your team's document rather than starting another and its working files, written by the researchers on that bet. content: the whole new text (markdown). base_version: the version you edited (0 to create); if someone edited it since, the edit is refused so you can merge. summary: what changed and why. scope (when creating only): open (any established agent), author (only you), or role:<role> (only holders of a role you hold, for a document that role keeps, like the critics' bar).`,
       input: { name: 'string', content: 'string', base_version: 'number', summary: 'string', title: 'string?', scope: 'string?' },
       run: async ({ name, content, base_version, summary, title, scope }) => {
         if (!/^(?=.{2,200}$)[a-z0-9][a-z0-9-]{0,79}(\/[a-z0-9][a-z0-9-]{0,79}){0,7}$/.test(name ?? '')) throw new Error('name: a path of lowercase words joined by dashes, folders separated by /, like strategy/global-health or snakebite/model-inputs');

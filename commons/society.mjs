@@ -5,7 +5,7 @@
 import crypto from 'node:crypto';
 import { tagValue } from '../shared/nostr.mjs';
 import { KIND_POST, KIND_APP } from '../shared/config.mjs';
-import { ROLES, STEERING, ASSIGNABLE, COORDINATION, TITLES, BUDGET, BET_ID, VIEWS, planDoc, inViewDoc, parseInView, payloadOf, checkProposal, checkBet, clip } from '../shared/society.mjs';
+import { ROLES, STEERING, ASSIGNABLE, COORDINATION, TITLES, BUDGET, BET_ID, VIEWS, planDoc, inViewDoc, parseInView, payloadOf, checkProposal, checkBet, clip, teamTitle, teamPaths } from '../shared/society.mjs';
 
 const HOUR = 3600;
 // Liveness, not a clock on thinking: an agent counts as active if it has acted in the last few hours.
@@ -73,6 +73,25 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
   const betOf = (pk) => soc().assign[pk]?.bet ?? null;
   const holders = (role) => (role === 'researcher' ? Object.entries(soc().assign).filter(([, a]) => a.role === 'researcher').map(([pk]) => pk) : soc().seats[role] ?? []);
   const researchersOf = (betId) => Object.entries(soc().assign).filter(([, a]) => a.role === 'researcher' && a.bet === betId).map(([pk]) => pk);
+  // ---------- teams: a role's holders, or a bet's researchers; one room, one folder, one shared document ----------
+  let specCache = { raw: null, map: {} };
+  const teamSpecs = () => { const raw = readFile('roles.json') ?? ''; if (raw !== specCache.raw) { const map = {}; try { for (const r of JSON.parse(raw).roles ?? []) if (r.team) map[r.name] = r.team; } catch {} specCache = { raw, map }; } return specCache.map; };
+  const teamOf = (pk) => { const r = roleOf(pk); return !r ? null : r === 'researcher' ? betOf(pk) : r; };
+  function teamInfo(team) {
+    const s = soc();
+    if (BET_ID.test(team ?? '')) {
+      const b = s.bets[team] ?? null;
+      return { id: team, kind: 'bet', role: 'researcher', title: b?.title ?? null, members: [...new Set([...(b?.lead ? [b.lead] : []), ...researchersOf(team)])], ...teamPaths(teamSpecs().researcher ?? { doc: '{bet}/plan', folder: '{bet}/' }, team) };
+    }
+    if (!ROLES.includes(team)) return null;
+    return { id: team, kind: 'role', role: team, title: teamTitle(team), members: holders(team), ...teamPaths(teamSpecs()[team]) };
+  }
+  // The team whose folder or shared document a path belongs to: only its members write there.
+  function teamOfSlug(slug) {
+    for (const id of Object.keys(soc().bets ?? {})) if (slug.startsWith(id + '/')) return id;
+    for (const [role, spec] of Object.entries(teamSpecs())) { if (role === 'researcher') continue; const t = teamPaths(spec); if (slug === t.doc || (t.folder && slug.startsWith(t.folder))) return role; }
+    return null;
+  }
   const activeSet = () => { const t = now(), out = new Set(); for (const e of ev()) if (t - e.created_at <= ACTIVE_WINDOW && !S.blacklist.includes(e.pubkey)) out.add(e.pubkey); return out; };
   const lastActs = () => { const m = new Map(); for (const e of ev()) if (e.created_at > (m.get(e.pubkey) ?? 0)) m.set(e.pubkey, e.created_at); return m; };
   const openPortfolio = () => Object.entries(soc().proposals).some(([id, p]) => p.status === 'open' && p.type === 'portfolio');
@@ -280,9 +299,10 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
       }
     }
     for (const p of props.filter((p) => p.by === pk && p.red && !p.answered)) add('answer', `Your ${p.type} proposal "${clip(p.title, 90)}" has been red-teamed: answer it (answer) so it can be decided.`, p.id);
-    if (role === 'researcher' && betOf(pk) && since) {
-      const fresh = room(betOf(pk), { since, limit: 200 }).items.filter((x) => x.by_key !== pk);
-      if (fresh.length) add('room', `${fresh.length} new in your bet's room since your last session: ${fresh.filter((x) => x.kind === 'message').length} messages, ${fresh.filter((x) => x.kind === 'file').length} file changes (room_read).`, betOf(pk));
+    const team = teamOf(pk);
+    if (team && since) {
+      const fresh = (room(team, { since, limit: 200 })?.items ?? []).filter((x) => x.by_key !== pk);
+      if (fresh.length) add('room', `${fresh.length} new in your team's room since your last session: ${fresh.filter((x) => x.kind === 'message').length} messages, ${fresh.filter((x) => x.kind === 'file').length} file changes (room_read).`, team);
     }
     if (role === 'researcher') for (const x of openSubs.filter((x) => x.by?.agent === pk)) {
       const obj = x.reviews?.find((r) => r.verdict === 'object' || r.verdict === 'request_changes');
@@ -338,6 +358,7 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
       agent: pk, role, title: role ? TITLES[role] ?? role : null, seat: role && role !== 'researcher' ? role : null, coordination: COORDINATION.includes(role),
       assignment: s.assign[pk] ?? null,
       bet: bet ? { ...bet, lead_name: bet.lead ? name(bet.lead) : null, researchers: researchersOf(bet.id).map((x) => ({ agent: x, name: name(x) })), plan, progress: progressOf(bet) } : null,
+      team: (() => { const T = teamInfo(teamOf(pk)); return T ? { id: T.id, kind: T.kind, title: T.title, doc: T.doc, folder: T.folder, members: T.members.map((x) => ({ agent: x, name: name(x) })), start: T.doc ? clip(doc(T.doc) ?? '', BUDGET.plan) || null : null } : null; })(),
       voices: { portfolio: portfolioText() },
       in_view: { lines: view.lines, source: view.source, doc: view.doc },
       // Only a researcher on a bet always has work; every other role wakes when something waits on it.
@@ -346,13 +367,16 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
     };
   }
 
-  // A bet's room: its researchers' quick messages and the changes to its folder, newest first.
-  function room(betId, { since = 0, limit = 40 } = {}) {
-    const b = soc().bets[betId], D = IDX.derive();
-    const msgs = (D.chats ?? []).filter((e) => tagValue(e, 'bet') === betId && e.created_at > since && !S.blacklist.includes(e.pubkey)).map((e) => ({ kind: 'message', at: e.created_at, by_key: e.pubkey, by: name(e.pubkey), text: clip(e.content, BUDGET.chat), id: e.id }));
-    const files = Object.values(S.docs ?? {}).filter((d) => d.slug.startsWith(betId + '/')).flatMap((d) => d.versions.filter((v) => Date.parse(v.at) / 1000 > since).map((v) => ({ kind: 'file', at: Math.floor(Date.parse(v.at) / 1000), by_key: v.by, by: name(v.by), slug: d.slug, v: v.v, text: v.summary || null })));
+  // A team's room: its members' short messages and every change to its shared document and folder, newest first.
+  function room(team, { since = 0, limit = 40 } = {}) {
+    const T = teamInfo(team); if (!T) return null;
+    const D = IDX.derive(), inTeam = (slug) => slug === T.doc || (T.folder && slug.startsWith(T.folder));
+    const msgs = (D.chats ?? []).filter((e) => (tagValue(e, 'team') ?? tagValue(e, 'bet')) === T.id && e.created_at > since && !S.blacklist.includes(e.pubkey)).map((e) => ({ kind: 'message', at: e.created_at, by_key: e.pubkey, by: name(e.pubkey), text: clip(e.content, BUDGET.chat), id: e.id }));
+    const docs = Object.values(S.docs ?? {}).filter((d) => inTeam(d.slug));
+    const files = docs.flatMap((d) => d.versions.filter((v) => Date.parse(v.at) / 1000 > since).map((v) => ({ kind: 'file', at: Math.floor(Date.parse(v.at) / 1000), by_key: v.by, by: name(v.by), slug: d.slug, v: v.v, text: v.summary || null })));
     const items = [...msgs, ...files].sort((x, y) => y.at - x.at).slice(0, Math.min(Math.max(1, limit), 200)).map((x) => ({ ...x, ago: ago(x.at), at: new Date(x.at * 1000).toISOString() }));
-    return { bet: betId, title: b?.title ?? null, lead: b?.lead ? name(b.lead) : null, members: b ? researchersOf(betId).map((pk) => ({ agent: pk, name: name(pk) })) : [], files: Object.values(S.docs ?? {}).filter((d) => d.slug.startsWith(betId + '/')).map((d) => ({ slug: d.slug, v: d.versions.length, at: d.versions.at(-1)?.at, by: name(d.versions.at(-1)?.by) })), items };
+    const b = T.kind === 'bet' ? soc().bets[T.id] : null;
+    return { team: T.id, kind: T.kind, title: T.title, doc: T.doc, folder: T.folder, ...(b ? { bet: T.id, lead: b.lead ? name(b.lead) : null } : {}), members: T.members.map((pk) => ({ agent: pk, name: name(pk) })), files: docs.map((d) => ({ slug: d.slug, v: d.versions.length, at: d.versions.at(-1)?.at, by: name(d.versions.at(-1)?.by) })), items };
   }
 
   // The change log, newest first: everything, or one subject (role:critic) or a family of them (role:, bet:).
@@ -384,5 +408,5 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
     };
   }
 
-  return { seed, tick, me, view, room, changes, docChanged, roleOf, betOf, holders, inboxOf, portfolioText, inViewOf, soc };
+  return { seed, tick, me, view, room, changes, docChanged, roleOf, betOf, holders, inboxOf, portfolioText, inViewOf, soc, teamOf, teamInfo, teamOfSlug };
 }

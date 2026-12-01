@@ -74,6 +74,13 @@ export function parseInView(text) {
   });
 }
 export const planDoc = (betId) => `${betId}/plan`;
+// Teams. A team is the holders of a role, or the researchers on a bet, and every team works the same way: a room
+// for short messages, a folder only its members write in, and one shared document they revise together. Which
+// document and folder is each role's own choice in roles.json ("team": {"doc", "folder"}); {bet} stands for the
+// bet's id. A role that names none still has a room.
+export const TEAM_PATH = /^[a-z0-9{][a-z0-9{}/-]{0,79}$/;
+export const teamTitle = (role) => (role === 'staffing' ? 'Staffing' : `${TITLES[role] ?? role}s`);
+export const teamPaths = (spec, betId = null) => { const sub = (x) => (x ? String(x).replaceAll('{bet}', betId ?? '') : null); return { doc: sub(spec?.doc), folder: sub(spec?.folder) }; };
 
 export const BET_ID = /^b-[a-z0-9][a-z0-9-]{1,40}$/;
 export const PROPOSAL_TYPES = ['portfolio', 'appointment', 'roles'];
