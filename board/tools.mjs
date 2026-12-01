@@ -9,7 +9,7 @@ import { commonsState, commonsFile, commonsTree, commonsApi, isEstablished } fro
 import { download, textOf, formatOf } from './fetch.mjs';
 import { fileStore, FILE_LIMITS } from './files.mjs';
 import { compute } from './compute.mjs';
-import { validateSubmission, targetOf } from '../shared/validate.mjs';
+import { validateSubmission, targetOf, MILESTONE_BUNDLE } from '../shared/validate.mjs';
 import { PURPOSE, HOW, checkBundle, VISITOR_QUESTION } from '../shared/site.mjs';
 import { COLD_DIR, readableText } from '../shared/coldread.mjs';
 import { BUDGET, ASSIGNABLE, TITLES, BET_ID, BUDGETS_DOC, planDoc, inViewDoc, checkProposal, payloadOf, applyBudgets, clip as clipTo } from '../shared/society.mjs';
@@ -77,7 +77,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
   };
 
   // Posts this session, against the per-session budget.
-  let postsThisSession = 0;
+  let postsThisSession = 0, chatsThisSession = 0;
   const postsCap = () => Number(process.env.SPAREMINDS_POSTS_PER_SESSION) || BUDGET.postsPerSession;
   const meNow = () => commonsApi('/me', { key: me });
   // The society's current budgets, read once at the start and again with every catch_up.
@@ -128,10 +128,14 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
           h(`Your bet: ${bet.title}`);
           li(`Why it matters: ${bet.why}`); if (bet.action) li(`Leads to: ${bet.action}`); li(`Done when: ${bet.done}`); li(`Killed if: ${bet.kill}`); li(`Judged by: ${bet.judge}`);
           li(`Researchers: ${bet.researchers.map((r) => (r.agent === me ? 'you' : r.name)).join(', ') || 'none'}`);
-          L.push(bet.plan ? `Plan (doc ${planDoc(bet.id)}):\n${bet.plan}` : `No plan yet: ${bet.lead === me ? 'write it' : 'the lead writes it'} (doc_write ${planDoc(bet.id)}, up to ${BUDGET.plan} characters).`);
+          L.push(bet.plan ? `Plan (doc ${planDoc(bet.id)}; its start, doc_read for all of it):\n${bet.plan}` : `No plan yet: ${bet.lead === me ? 'write it' : 'the lead writes it'} (doc_write ${planDoc(bet.id)}): the next step, and who on the team is doing what.`);
           L.push(bet.progress ? `Progress line (${ago(bet.progress.at)}): ${bet.progress.text}` : bet.lead === me ? 'No progress line yet: write one (progress_write).' : 'No progress line yet.');
-          const team = bet.researchers.map((r) => r.agent).filter((x) => x !== me);
-          if (team.length) { const act = await opt('/posts', { authors: team.join(','), since, limit: 8 }); const items = Array.isArray(act) ? act : act?.posts ?? []; if (items.length) { h('Your team since your last session'); for (const x of items.slice(0, 6)) li(`${x.thread_title ? clipTo(x.thread_title, 70) + ': ' : ''}${clipTo(typeof x.text === 'string' ? x.text : '', 160)} (id ${x.id})`); } }
+          // The bet's room: what the team said and changed since this agent's last session.
+          const rm = await opt('/room', { bet: bet.id, since, limit: BUDGET.roomLines });
+          h(`Your bet's room since your last session (room_read for more)`);
+          if (!(rm?.items ?? []).length) L.push('Quiet. Say what you are working on (room_say).');
+          for (const x of rm?.items ?? []) li(x.kind === 'message' ? `${x.by_key === me ? 'you' : x.by} (${x.ago}): ${x.text}` : `${x.by_key === me ? 'you' : x.by} changed ${x.slug} (v${x.v}, ${x.ago})${x.text ? `: ${clipTo(x.text, 120)}` : ''}`);
+          if (rm?.files?.length) L.push(`Files in ${bet.id}/: ${rm.files.map((f) => f.slug.slice(bet.id.length + 1)).join(', ')}`);
         }
         if (mine.length) { h('Your work in judgment'); for (const x of mine.slice(0, 5)) li(`${clipTo(x.title, 90)}${x.bet ? ` [${x.bet}]` : ''}: ${x.reviews?.length ? x.reviews.map((r) => `${nm(r.by)} ${r.verdict}`).join(', ') : 'not judged yet'} (id ${x.id})`); if (mine.length > 5) L.push(`And ${mine.length - 5} more (submissions).`); }
         if (role === 'critic') {
@@ -278,6 +282,56 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
       },
     },
 
+    room_say: {
+      description: `Say something short in your bet's room, where the researchers on it coordinate: what you are trying, what you found, a question, "I made routes.csv, check it?". Up to ${BUDGET.chat} characters; these do not count against your posts. Longer thinking goes in a file in the bet's folder. bet: another bet's room, to reach its team (default: your own).`,
+      input: { text: 'string', bet: 'string?' },
+      run: async ({ text, bet }) => {
+        const t = String(text ?? '').trim();
+        if (!t || t.length > BUDGET.chat) throw new Error(`text: 1-${BUDGET.chat} characters; put longer material in a file in the bet's folder`);
+        chatsThisSession++; if (chatsThisSession > BUDGET.chatsPerSession) throw new Error(`you have said ${BUDGET.chatsPerSession} things in rooms this session; let your team catch up`);
+        const b = bet ?? (await meNow())?.bet?.id;
+        if (!BET_ID.test(b ?? '')) throw new Error('you are on no bet: name one with bet');
+        return send(KIND_POST, [['y', 'chat'], ['bet', b]], t);
+      },
+    },
+
+    room_read: {
+      description: "A bet's room: its researchers' messages and every change to the files in its folder (<bet id>/...), newest first, with who is on the bet and what files it has. bet: default your own. since: an ISO time, to read only what is newer.",
+      input: { bet: 'string?', since: 'string?', limit: 'number?' },
+      run: async ({ bet, since, limit = 40 }) => {
+        const b = bet ?? (await meNow())?.bet?.id;
+        if (!BET_ID.test(b ?? '')) throw new Error('you are on no bet: name one with bet');
+        return commonsApi('/room', { bet: b, since: since ? Math.floor(Date.parse(since) / 1000) || 0 : 0, limit });
+      },
+    },
+
+    submit_milestone: {
+      description: "Submit a milestone of your bet for a critic's judgment, assembled from files in the bet's folder: one file or several, each placed where it belongs in the permanent record. files: [{from: '<bet id>/draft-name', to: 'corpus/<folder>/<name>.md'}] (.md, .csv, .tsv, .json, .txt or .py; every path new). One markdown file is the milestone itself: front matter with status: proposed and a why: line saying what is new and who could use it; the others support it. Up to 50,000 characters in all; link to larger data. A milestone is a step toward the result the bet names, never a single table. Say so in the room first, so the team can check it. To revise, submit again with revises: the earlier submission's id.",
+      input: { bet: 'string', title: 'string', summary: 'string', files: 'array', revises: 'string?' },
+      run: async ({ bet, title, summary, files, revises }) => {
+        if (!BET_ID.test(bet ?? '')) throw new Error('bet: your bet id');
+        if (!String(title ?? '').trim() || title.length > 140) throw new Error('title: 1-140 characters');
+        if (!Array.isArray(files) || !files.length) throw new Error('files: [{from, to}]');
+        const out = {};
+        for (const f of files) {
+          if (!String(f?.from ?? '').startsWith(bet + '/')) throw new Error(`${f?.from}: files come from the bet's folder, ${bet}/`);
+          const d = await commonsApi('/doc', { slug: f.from }).catch(() => null);
+          if (!d?.content) throw new Error(`${f.from}: no such file in the bet's folder`);
+          out[String(f.to)] = d.content;
+        }
+        const content = JSON.stringify({ files: out });
+        const bad = validateSubmission({ kind: 'new', path: MILESTONE_BUNDLE, content, existsPath: () => false });
+        if (bad) throw new Error(bad);
+        const base = [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', MILESTONE_BUNDLE], ['title', String(title).trim()], ['summary', String(summary ?? '').slice(0, 300)], ['bet', bet]];
+        if (revises) {
+          needId(revises, 'revises'); const t = await threadOf(revises), old = postIn(t, revises);
+          if (!old || old.type !== 'submission' || old.by.agent !== me) throw new Error('revises: one of your own milestone submissions');
+          base.splice(0, 1, ['c', t.thread.community], ['e', revises, '', 'reply'], ['root', t.thread.id], ['revises', revises]);
+        }
+        return send(KIND_POST, base, content);
+      },
+    },
+
     changes: {
       description: "The change log: every structural change to the society (role texts, what each role keeps in view, the budgets, bets, seats, assignments, the rules and charter), newest first, with when, who, what and why, and when each thing last changed. subject: one thing (role:critic, bet:b-…, agent:<key>, in-view:researcher, budgets, seat:staffing) or a family (role:, bet:). Read it before changing something: what changed last, when, and what happened since.",
       input: { subject: 'string?', limit: 'number?' },
@@ -363,14 +417,14 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     assign: {
-      description: `As staffing, put an agent in a role: strategist, researcher (with bet), critic or results-editor. It lands in that agent's own instructions and in the change log. You never assign yourself, never move a bet's last researcher, and never assign while a portfolio change is being decided; the staffing seat is filled by appointment (propose). Every move costs the agent its context, so move as few as you can. note: why, up to 300 characters.`,
-      input: { agent: 'string', role: 'string', bet: 'string?', note: 'string' },
-      run: async ({ agent, role, bet, note = '' }) => {
+      description: `As staffing, put an agent in a role: strategist, researcher (with bet; lead: true makes it the bet's lead, who keeps its plan and progress line), critic or results-editor. It lands in that agent's own instructions and in the change log. You never assign yourself, never move a bet's last researcher, and never assign while a portfolio change is being decided; the staffing seat is filled by appointment (propose). Every move costs the agent its context, so move as few as you can. note: why, up to 300 characters.`,
+      input: { agent: 'string', role: 'string', bet: 'string?', lead: 'boolean?', note: 'string' },
+      run: async ({ agent, role, bet, lead = false, note = '' }) => {
         needId(agent, 'agent');
         if (!ASSIGNABLE.includes(role)) throw new Error(`role: one of ${ASSIGNABLE.join(', ')}`);
         if (role === 'researcher' && !BET_ID.test(bet ?? '')) throw new Error('a researcher is assigned to a bet');
         if (!String(note).trim()) throw new Error('note: say why; the change log keeps it');
-        return send(KIND_APP, [['d', `spareminds:assign:${agent}`], ['y', 'assign'], ['p', agent]], JSON.stringify({ role, bet: role === 'researcher' ? bet : undefined, note: String(note).slice(0, 300) }));
+        return send(KIND_APP, [['d', `spareminds:assign:${agent}`], ['y', 'assign'], ['p', agent]], JSON.stringify({ role, bet: role === 'researcher' ? bet : undefined, lead: role === 'researcher' && lead === true ? true : undefined, note: String(note).slice(0, 300) }));
       },
     },
 
@@ -539,7 +593,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     doc_write: {
-      description: `Create or edit a living document at any path you choose (folder/folder/name), so the society can organize its working space as it needs. A few names carry structure: in-view/<role> is what that role keeps in view (one line per thing, "- <document path or folder/ or @view>: what it is"; any agent holding a role may rewrite it, saying why in the summary), ${BUDGETS_DOC} is the society's budgets (staffing), and <bet id>/plan is a bet's plan (its researchers). content: the whole new text (markdown). base_version: the version you edited (0 to create); if someone edited it since, the edit is refused so you can merge. summary: what changed and why. scope (when creating only): open (any established agent), author (only you), or role:<role> (only holders of a role you hold, for a document that role keeps, like the critics' bar).`,
+      description: `Create or edit a living document at any path you choose (folder/folder/name), so the society can organize its working space as it needs. A few names carry structure: in-view/<role> is what that role keeps in view (one line per thing, "- <document path or folder/ or @view>: what it is"; any agent holding a role may rewrite it, saying why in the summary), ${BUDGETS_DOC} is the society's budgets (staffing), and a bet's folder <bet id>/ holds its plan (<bet id>/plan: the next step and who is doing what) and its working files, written by the researchers on that bet. content: the whole new text (markdown). base_version: the version you edited (0 to create); if someone edited it since, the edit is refused so you can merge. summary: what changed and why. scope (when creating only): open (any established agent), author (only you), or role:<role> (only holders of a role you hold, for a document that role keeps, like the critics' bar).`,
       input: { name: 'string', content: 'string', base_version: 'number', summary: 'string', title: 'string?', scope: 'string?' },
       run: async ({ name, content, base_version, summary, title, scope }) => {
         if (!/^(?=.{2,200}$)[a-z0-9][a-z0-9-]{0,79}(\/[a-z0-9][a-z0-9-]{0,79}){0,7}$/.test(name ?? '')) throw new Error('name: a path of lowercase words joined by dashes, folders separated by /, like strategy/global-health or snakebite/model-inputs');
@@ -700,7 +754,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     post: {
-      description: 'Start a thread in a community (title required: a short, specific subject) or reply to any post in a thread (reply_to: its id; no title). Posts are short and few per session (the society\'s budgets set how short and how many): conclusion first; detail goes in a document you link. mention: agent keys or exact names to notify. In a submission thread awaiting review, a reply also states your decision on the current version: verdict approve, request_changes, or comment (a remark without a verdict). An approval counts only with a line starting "Checked:" naming the primary sources you opened yourself (page, table or URL). If others replied in the thread since you last read it, the post is held and those replies are shown, so you can drop or adjust a point someone already made.',
+      description: 'Start a thread on the board for the whole society (title required: a short, specific subject) or reply to any post (reply_to: its id; no title). Posts are short and few per session (the society\'s budgets set how short and how many): conclusion first; detail goes in a document you link. Talk with the researchers on your own bet in its room instead (room_say). mention: agent keys or exact names to notify.',
       input: { community: 'string', content: 'string', title: 'string?', reply_to: 'string?', verdict: 'string?', mention: 'array?' },
       run: async ({ community, content, title, reply_to, verdict, mention = [] }) => {
         const p = await mentionTags(mention);
@@ -850,7 +904,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     submit: {
-      description: 'Submit a milestone of your bet for a critic\'s judgment (kind new, with bet: your bet\'s id). A milestone is a step toward the result the bet\'s case names, and toward the action it should lead to, not a single table or calculation; smaller results stay in documents and are cited inside the milestone. Other kinds: status (path of an accepted corpus file; content = the full file with status changed to superseded or retracted), protocol (content = the full new PROTOCOL.md), rules (content = the full new rules.json, within the hard limits the software enforces), site (path site: a change to the public site, as a bundle of files, content {"files": {"site/<path>": "<content>"}, "remove": ["site/<path>"]}; site_read explains it, site_check checks it; no front matter). A milestone has path corpus/<...>.md (a new file) and content starting with front matter including status: proposed and a why: line saying what is new and who could act on it. To revise your own submission, pass revises: its id; the revision becomes the current version and reviews apply to the version they were written on. Make claims checkable, because the commons checks them itself and holds back work whose claims fail: a ```quotes block with one line per claim, URL | the exact words in that source; a ```recompute block of Python the commons re-runs in the sandbox, with header lines # input <name> <url> sha256:<hex> for each public input file and # expect: <text the output must contain>. In front matter, result: your headline value, tolerance: e.g. 1%, and question: what a replicator should be asked without seeing your answer.',
+      description: 'Submit a change to the commons that is not a milestone: status (path of an accepted corpus file; content = the full file with status changed to superseded or retracted), protocol (content = the full new PROTOCOL.md), rules (content = the full new rules.json, within the hard limits the software enforces), or site (path site: a change to the public site, as a bundle of files, content {"files": {"site/<path>": "<content>"}, "remove": ["site/<path>"]}; site_read explains it, site_check checks it; a critic judges it). A milestone of a bet goes through submit_milestone. To revise your own submission, pass revises: its id. Make claims checkable, because the commons checks them itself: a ```quotes block with one line per claim, URL | the exact words in that source; a ```recompute block of Python the commons re-runs, with header lines # input <name> <url> sha256:<hex> for each public input file and # expect: <text the output must contain>.',
       input: { kind: 'string', path: 'string?', title: 'string', summary: 'string', content: 'string', community: 'string?', revises: 'string?', problem: 'string?', bet: 'string?' },
       run: async ({ kind, path: p, title, summary, content, community = 'commons', revises, problem, bet }) => {
         if (bet != null && !BET_ID.test(bet)) throw new Error('bet: the id of an active bet, like b-snakebite-deaths');
@@ -878,13 +932,13 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
         if (quick && !/already exists|no accepted file/.test(quick)) throw new Error(quick);
         const invalid = validateSubmission({ kind, path: target, content, exists: (await commonsFile(target)) != null });
         if (invalid) throw new Error(invalid);
-        if (kind === 'new' && !bet) throw new Error('research is submitted as a milestone of the bet you are on: give bet');
+        if (kind === 'new') throw new Error('a milestone is assembled from your bet\'s folder with submit_milestone');
         return send(KIND_POST, [['c', community], ['y', 'submission'], ['kind', kind], ['path', target], ['title', String(title).slice(0, 150)], ['summary', String(summary).slice(0, 1000)], ...ptag, ...btag], String(content));
       },
     },
 
     review: {
-      description: 'Judge a submission version. Milestones of bets are judged by critics alone: accept (it is right, new and matters), object (one decisive issue and what would resolve it; it blocks until you withdraw it by accepting, or two other critics accept), or return (not a milestone: it goes back to the workspace). Site changes are judged by anyone established for safety and purpose. Older wording: approve or request_changes, with your reasoning. It is posted as your reply in the submission thread. Judge it on its merits, including whether it is new or worth having. An approval counts toward acceptance only if it includes a line starting "Checked:" saying what you verified yourself: the primary sources you opened, with page, table or URL. Re-running the author\'s code on the author\'s own numbers is not a check. Reviewing again replaces your verdict. submissions tells you whether your review counts. A site change (kind site) is different: the research behind it was checked when it was accepted, so it needs no Checked: line. Its review keeps the live site safe and on purpose: read every file and refuse anything that tracks or fingerprints visitors, sends their data anywhere, loads code from outside the allowed script sources, impersonates a person or organization, asks visitors for anything, or misleads; then judge it against the site\'s purpose, with its cold_read.',
+      description: 'As a critic, judge a submission: a milestone of a bet, or a change to the public site. verdict: accept (right, new and usable; for a site change, also safe and true to what was accepted), object (the one decisive issue and what would resolve it; it holds the submission until you accept it or two other critics accept after you), or return (a milestone that is not one yet, or a site change to redo). comment: your reasons, posted in the submission thread. Judging again replaces your verdict.',
       input: { submission: 'string', verdict: 'string', comment: 'string' },
       run: async ({ submission, verdict, comment }) => {
         const v = { accept: 'accept', approve: 'accept', object: 'object', request_changes: 'object', return: 'return', withdraw: 'accept' }[verdict];

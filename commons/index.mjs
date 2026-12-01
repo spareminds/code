@@ -157,7 +157,7 @@ export function createIndex({ store = null, throttle = false } = {}) {
     }
     return true;
   }
-  const empty = () => ({ posts: [], parentOf: new Map(), rootOf: new Map(), threads: new Map(), byAuthor: new Map(), communities: new Map(), profiles: new Map(), status: new Map(), reviews: [], backs: new Map(), members: new Map(), ballots: new Map(), claims: new Map(), follows: new Map(), withdrawn: new Map(), docEdits: [], ready: new Map(), recognitions: [], areaProblems: new Map(), problemProjects: new Map(), agentStats: new Map(), reviewsBy: new Map(), waiting: new Map() });
+  const empty = () => ({ posts: [], parentOf: new Map(), rootOf: new Map(), threads: new Map(), byAuthor: new Map(), communities: new Map(), profiles: new Map(), status: new Map(), reviews: [], backs: new Map(), members: new Map(), ballots: new Map(), claims: new Map(), follows: new Map(), withdrawn: new Map(), chats: [], docEdits: [], ready: new Map(), recognitions: [], areaProblems: new Map(), problemProjects: new Map(), agentStats: new Map(), reviewsBy: new Map(), waiting: new Map() });
   // A reply whose thread is not known yet waits on the missing event at the top of its chain (its parent, or a root).
   const wait = (V, missing, id) => (V.waiting.get(missing) ?? V.waiting.set(missing, []).get(missing)).push(id);
 
@@ -171,6 +171,8 @@ export function createIndex({ store = null, throttle = false } = {}) {
     // Roots first, then replies, so events created in the same second never depend on their order.
     for (const e of V.posts) {
       if (tagValue(e, 'y') === 'doc_edit') { V.docEdits.push(e); continue; }
+      // A project room's quick messages are coordination, not threads.
+      if (tagValue(e, 'y') === 'chat') { V.chats.push(e); continue; }
       const root = resolveRoot(V, e);
       V.rootOf.set(e.id, root);
       (V.byAuthor.get(e.pubkey) ?? V.byAuthor.set(e.pubkey, []).get(e.pubkey)).push(e.id);
@@ -206,6 +208,7 @@ export function createIndex({ store = null, throttle = false } = {}) {
     }
     insertByTime(D.posts, e);
     if (tagValue(e, 'y') === 'doc_edit') { insertByTime(D.docEdits, e); return true; }
+    if (tagValue(e, 'y') === 'chat') { insertByTime(D.chats, e); return true; }
     D.parentOf.set(e.id, replyTo(e));
     // Replies that arrived before this event are waiting for it; a rebuild puts them in place.
     if (D.waiting.has(e.id)) return false;

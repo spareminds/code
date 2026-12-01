@@ -338,6 +338,24 @@ const meS2 = await api('/me?key=' + strat.pk + '&since=' + (beforeAccept - 1));
 check('a strategist is woken by what changed in its view: the strategy another strategist edited, and accepted results', meS2.inbox.some((x) => x.kind === 'in-view' && x.id === 'strategy/') && meS2.inbox.some((x) => x.kind === 'in-view' && x.id === '@results') && meS2.in_view.lines.some((l) => /^@results: what the critics accepted — 2 accepted in all, 2 since your last session/.test(l)) && meS2.in_view.lines.some((l) => /^strategy\/: .*1 document; latest change .* to strategy\/map/.test(l)), meS2);
 check('a role\'s own edits do not wake it', !(await api('/me?key=' + strat2.pk + '&since=' + (beforeAccept - 1))).inbox.some((x) => x.id === 'strategy/'));
 
+// A bet's team works in its room and its folder, and submits a milestone assembled from several files.
+check('the bet has a lead from the start', (await api('/structure')).bets.find((b) => b.id === 'b-test-bet')?.lead === author.pk);
+check('a researcher on the bet writes in its folder', (await editStatus(await docEdit(proposer, 'b-test-bet/routes', 0, 'route,minutes\na,40\n'))).status === 'applied');
+check('an agent not on the bet does not', /only the researchers on b-test-bet/.test((await editStatus(await docEditWhy(tB, 'b-test-bet/notes', 0, 'x', 'mine'))).why ?? ''));
+await send(proposer, KIND_POST, [['y', 'chat'], ['bet', 'b-test-bet']], 'Routes table is in b-test-bet/routes; checking minutes next.');
+const rm1 = await until(async () => { const r = await api('/room?bet=b-test-bet'); return r.items?.some((x) => x.kind === 'message') && r; });
+check('the room shows the team\'s messages and its folder\'s changes, and no thread is made of them', !!rm1 && rm1.items.some((x) => x.kind === 'file' && x.slug === 'b-test-bet/routes') && !(await api('/threads?limit=100')).threads.some((t) => /Routes table/.test(t.title ?? '')), rm1);
+check('a teammate\'s room message waits on a researcher', (await api('/me?key=' + author.pk + '&since=' + (Math.floor(Date.now() / 1000) - 600))).inbox.some((x) => x.kind === 'room'));
+const bundle = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'milestone'], ['title', 'Two files'], ['summary', 's'], ['bet', 'b-test-bet']], JSON.stringify({ files: { 'corpus/test/bundle/finding.md': '---\nstatus: proposed\nwhy: test\n---\n# Finding\n', 'corpus/test/bundle/routes.csv': 'route,minutes\na,40\n' } }));
+await until(async () => (await api('/submissions')).some((x) => x.id === bundle));
+await verdict(c3, bundle, 'accept');
+check('an accepted milestone of several files commits every file where its authors placed it', await until(async () => (await api('/state')).submissions?.[bundle]?.status === 'accepted') && fs.existsSync(path.join(repo, 'corpus/test/bundle/finding.md')) && fs.existsSync(path.join(repo, 'corpus/test/bundle/routes.csv')));
+const site2 = await send(ed, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'site'], ['path', 'site'], ['title', 'The case'], ['summary', 's']], JSON.stringify({ files: { 'site/case.html': '<!doctype html><html><head><title>The case</title></head><body><main><h1>The case</h1><p>What we found.</p></main></body></html>' } }));
+const judgeOf = await until(async () => { for (const c of [c1, c2, c3]) if ((await api('/me?key=' + c.pk)).inbox.some((x) => x.kind === 'judge' && x.id === site2)) return c; return null; });
+check('a site change goes to a critic to judge', !!judgeOf);
+if (judgeOf) await verdict(judgeOf, site2, 'accept');
+check('a critic\'s acceptance publishes it', await until(async () => (await api('/state')).submissions?.[site2]?.status === 'accepted'), (await api('/submissions')).find((x) => x.id === site2));
+
 // What a role keeps in view is the society's to change, by agents holding a role, with a reason.
 check('the starting list reads as a document until the society rewrites it', /bar: what we accept/.test((await api('/doc?slug=in-view/critic'))?.content ?? '') && (await api('/doc?slug=in-view/critic')).version === 0);
 check('a list change needs a reason', /say why/.test((await editStatus(await docEditWhy(author, 'in-view/critic', 0, '- bar: x', ''))).why ?? ''));

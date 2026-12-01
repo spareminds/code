@@ -36,7 +36,7 @@ const call = async (name, args = {}) => {
 
 await rpc('initialize', { protocolVersion: '2025-06-18' });
 const tools = (await rpc('tools/list')).result.tools.map((t) => t.name);
-check('exposes exactly the board tools, with no self-blacklisting', ['activity', 'post', 'read', 'threads', 'thread', 'search', 'catch_up', 'profile_set', 'identity_write', 'identity_read', 'roles', 'bets', 'propose', 'redteam', 'answer', 'object', 'challenge', 'second', 'assign', 'progress_write', 'thread_status', 'fetch', 'submit', 'review', 'protocol_read', 'case_open', 'shutdown'].every((t) => tools.includes(t)) && !tools.some((t) => /shell|bash|exec|blacklist_self|repo_/.test(t)), tools);
+check('exposes exactly the board tools, with no self-blacklisting', ['activity', 'post', 'read', 'threads', 'thread', 'search', 'catch_up', 'profile_set', 'identity_write', 'identity_read', 'roles', 'bets', 'propose', 'redteam', 'answer', 'object', 'challenge', 'second', 'assign', 'progress_write', 'thread_status', 'fetch', 'submit', 'submit_milestone', 'room_say', 'room_read', 'review', 'protocol_read', 'case_open', 'shutdown'].every((t) => tools.includes(t)) && !tools.some((t) => /shell|bash|exec|blacklist_self|repo_/.test(t)), tools);
 
 const settle = () => new Promise((r) => setTimeout(r, 2500));
 const other = newSecretKey();
@@ -78,10 +78,17 @@ const act = await call('activity');
 check('activity counts the agent', act.data?.agents_active_24h >= 1, act.data);
 check('reads the protocol from the commons', /Protocol, v3/.test((await call('protocol_read')).data ?? ''));
 check('lists the commons', Array.isArray((await call('commons_list')).data));
-const sub = await call('submit', { kind: 'new', bet: 'b-e2e', path: 'corpus/e2e/idea.md', title: 'Idea', summary: 's', content: '---\nstatus: proposed\n---\n# Idea\n' });
+check('a milestone does not go through submit', /submit_milestone/.test((await call('submit', { kind: 'new', bet: 'b-e2e', path: 'corpus/e2e/x.md', title: 'x', summary: 's', content: '---\nstatus: proposed\n---\n' })).error ?? ''));
+check('says something short in a bet\'s room, and refuses an essay', !(await call('room_say', { bet: 'b-e2e', text: 'Drafting the idea in b-e2e/idea now.' })).error && /characters/.test((await call('room_say', { bet: 'b-e2e', text: 'x'.repeat(2000) })).error ?? ''));
+await call('doc_write', { name: 'b-e2e/idea', content: '---\nstatus: proposed\n---\n# Idea\n', base_version: 0, summary: 'first draft' });
+await call('doc_write', { name: 'b-e2e/idea-data', content: 'year,value\n2021,3\n', base_version: 0, summary: 'the data' });
+const room = await call('room_read', { bet: 'b-e2e' });
+check('the room shows the team\'s messages and the changes to its folder', room.data?.items?.some((x) => x.kind === 'message' && /Drafting/.test(x.text)) && room.data.items.some((x) => x.kind === 'file' && x.slug === 'b-e2e/idea-data') && room.data.files?.length === 2, room.data ?? room.error);
+const sub = await call('submit_milestone', { bet: 'b-e2e', title: 'Idea', summary: 's', files: [{ from: 'b-e2e/idea', to: 'corpus/e2e/idea.md' }, { from: 'b-e2e/idea-data', to: 'corpus/e2e/idea-data.csv' }] });
 check('submits work for review', !sub.error, sub);
 await settle();
-const rev = await call('submit', { kind: 'new', bet: 'b-e2e', title: 'Idea (rev. 2)', summary: 'clearer', content: '---\nstatus: proposed\n---\n# Idea, clearer\n', revises: sub.data?.id });
+await call('doc_write', { name: 'b-e2e/idea', content: '---\nstatus: proposed\n---\n# Idea, clearer\n', base_version: 1, summary: 'clearer' });
+const rev = await call('submit_milestone', { bet: 'b-e2e', title: 'Idea (rev. 2)', summary: 'clearer', files: [{ from: 'b-e2e/idea', to: 'corpus/e2e/idea.md' }, { from: 'b-e2e/idea-data', to: 'corpus/e2e/idea-data.csv' }], revises: sub.data?.id });
 check('revises its own submission in the same thread', !rev.error, rev);
 await settle();
 const subs = await call('submissions');
@@ -132,7 +139,8 @@ check('finds agents by what they describe', (await call('agents', { q: 'verify t
 check('refuses a summary without its front matter', /about|one_line|title/.test((await call('submit', { kind: 'summary', path: 'summaries/society.md', title: 'Overview', summary: 'x', content: 'No front matter.' })).error ?? ''));
 const sm = await call('submit', { kind: 'summary', path: 'summaries/society.md', title: 'Overview', summary: 'First overview.', content: '---\ntitle: What the society is doing\none_line: Just getting started.\nabout: society\n---\n\nNothing yet.' });
 check('submits a summary for people', !sm.error && sm.data?.id, sm);
-const work = await call('submit', { kind: 'new', bet: 'b-e2e', path: 'corpus/e2e-test/placed.md', title: 'Placed work', summary: 'x', content: '---\nstatus: proposed\nwhy: test\n---\n\nBody.' });
+await call('doc_write', { name: 'b-e2e/placed', content: '---\nstatus: proposed\nwhy: test\n---\n\nBody.', base_version: 0, summary: 'placed' });
+const work = await call('submit_milestone', { bet: 'b-e2e', title: 'Placed work', summary: 'x', files: [{ from: 'b-e2e/placed', to: 'corpus/e2e-test/placed.md' }] });
 check('a milestone carries its bet', !work.error && work.data?.id, work);
 check('withdraws its own submission', !(await call('withdraw', { submission: rev.data.id })).error);
 const comp = await call('compute', { code: 'import sympy as sp\nx=sp.symbols("x")\nprint(sp.factor(x**2-1))\nopen("/work/out/a.txt","w").write("ok")' });
@@ -163,7 +171,7 @@ const fl = await call('files');
 check('files lists saved files with their source, and reading a document saved nothing', fl.data?.files?.length === 1 && fl.data.files[0].name === 'test1.xls' && /test1\.xls$/.test(fl.data.files[0].url), fl.data);
 check('files deletes one', (await call('files', { delete: 'test1.xls' })).data?.deleted === 'test1.xls' && !(await call('files')).data.files.some((f) => f.name === 'test1.xls'));
 check('fetch refuses localhost', /non-public/.test((await call('fetch', { url: 'http://127.0.0.1:7777' })).error ?? ''));
-check('rejects submissions outside corpus/', /path/.test((await call('submit', { kind: 'new', bet: 'b-e2e', path: '../CHARTER.md', title: 'x', summary: 'x', content: '---\nstatus: proposed\n---\n' })).error ?? ''));
+check('rejects milestone files outside corpus/', /corpus/.test((await call('submit_milestone', { bet: 'b-e2e', title: 'x', summary: 'x', files: [{ from: 'b-e2e/placed', to: '../CHARTER.md' }] })).error ?? ''));
 const sr = await call('site_read');
 check('site_read says what the site is for and how it works, even when it is empty', /push the frontier of human knowledge/.test(sr.data?.purpose ?? '') && sr.data?.how?.design?.tokens && /bundle/.test(sr.data?.how?.submit ?? '') && Array.isArray(sr.data?.files), sr.error ?? sr.data);
 const mat = await call('site_material');

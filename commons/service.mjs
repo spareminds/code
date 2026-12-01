@@ -13,7 +13,7 @@ import { promisify } from 'node:util';
 import { KIND_POST, KIND_APP, TAG, D as DTAG } from '../shared/config.mjs';
 import { query, queryChecked, tagValue, verifyEvent } from '../shared/nostr.mjs';
 import { checkRules } from './limits.mjs';
-import { validateSubmission, frontMatter, validateRoles } from '../shared/validate.mjs';
+import { validateSubmission, frontMatter, validateRoles, MILESTONE_BUNDLE, parseMilestone, milestoneText } from '../shared/validate.mjs';
 import { parseClaims, resultsAgree } from '../shared/claims.mjs';
 import { KIT_PATH, KIT_CSS } from '../shared/kit.mjs';
 import { createSociety } from './society.mjs';
@@ -244,9 +244,9 @@ async function tick() {
       // A job gone from the queue with no result after two hours failed in the checker (it leaves <id>.json.failed).
       if (v?.status === 'queued' && now() - Date.parse(v.at) / 1000 > 2 * HOUR && !fs.existsSync(job)) { S.verification[s.id] = { status: 'failed', at: new Date().toISOString() }; continue; }
       if ((v && !stale) || !['new', 'summary'].includes(tagValue(s, 'kind'))) continue;
-      const c = parseClaims(s.content);
+      const c = parseClaims(textOfSubmission(s));
       if (!c.quotes.length && !c.recompute.length) continue;
-      fs.writeFileSync(job + '.tmp', JSON.stringify({ id: s.id, content: s.content }));
+      fs.writeFileSync(job + '.tmp', JSON.stringify({ id: s.id, content: textOfSubmission(s) }));
       fs.renameSync(job + '.tmp', job);
       S.verification[s.id] = { status: 'queued', at: new Date().toISOString() };
     }
@@ -265,17 +265,20 @@ async function tick() {
       if (s.created_at < SOC && kind !== 'site' && !GOVERNANCE.includes(kind)) { close('not judged', 'from before the society was restructured; kept as a note, and a milestone may cite it'); continue; }
       if (kind === 'summary') { close('refused', 'the public site is now the one public layer; summaries are no longer submitted'); continue; }
       if (kind === 'roles') { close('refused', 'roles now change through a roles proposal (propose)'); continue; }
-      if (kind === 'new' || kind === 'status') {
-        const bet = tagValue(s, 'bet'), b = S.soc.bets?.[bet], a = S.soc.assign?.[s.pubkey];
-        if (!b || b.status !== 'active') { close('refused', 'a submission is a milestone of an active bet: give its bet'); continue; }
-        if (!((a?.role === 'researcher' && a.bet === bet) || b.lead === s.pubkey)) { close('refused', 'only researchers on that bet submit its milestones'); continue; }
+      if (kind === 'new' || kind === 'status' || kind === 'site') {
+        if (kind !== 'site') {
+          const bet = tagValue(s, 'bet'), b = S.soc.bets?.[bet], a = S.soc.assign?.[s.pubkey];
+          if (!b || b.status !== 'active') { close('refused', 'a submission is a milestone of an active bet: give its bet'); continue; }
+          if (!((a?.role === 'researcher' && a.bet === bet) || b.lead === s.pubkey)) { close('refused', 'only researchers on that bet submit its milestones'); continue; }
+        }
+        // Milestones and site changes alike are judged by the critics: accept, object (one decisive issue) or return.
         const critics = S.soc.seats?.critic ?? [], last = new Map();
         for (const r of reviews.filter((r) => reviewOf(r).sub === s.id && r.pubkey !== s.pubkey && critics.includes(r.pubkey)).sort((a, b) => a.created_at - b.created_at)) last.set(r.pubkey, r);
         const verb = (r) => ({ approve: 'accept', accept: 'accept', request_changes: 'object', object: 'object', return: 'return' })[reviewOf(r).verdict] ?? null;
         const acc = [...last.values()].filter((r) => verb(r) === 'accept'), obj = [...last.values()].filter((r) => verb(r) === 'object'), ret = [...last.values()].filter((r) => verb(r) === 'return');
         // An objection stands until its critic withdraws it, or two other critics accept after it.
         const standing = obj.filter((o) => acc.filter((x) => x.pubkey !== o.pubkey && x.created_at >= o.created_at).length < 2);
-        if (ret.length && !acc.length) { close('returned', 'a critic returned it as not a milestone; it stays on the board as a working note'); continue; }
+        if (ret.length && !acc.length) { close('returned', kind === 'site' ? 'a critic returned it; revise it and submit again' : 'a critic returned it as not a milestone; it stays on the board as a working note'); continue; }
         judged = { yes: acc.map((r) => r.pubkey), no: standing.map((r) => r.pubkey), passes: acc.length >= (R.critic_accepts ?? 1) && !standing.length };
       }
     }
@@ -306,7 +309,7 @@ async function tick() {
     const passes = judged ? judged.passes : yes.length >= needed && yes.length > no.length
       && (!governance || (yes.length / (yes.length + no.length) >= rule.supermajority && open >= rule.min_open_hours * HOUR));
     if (passes && !verifyBlock) {
-      const bundle = kind === 'site' ? parseBundle(s.content) : null;
+      const bundle = kind === 'site' ? parseBundle(s.content) : target === MILESTONE_BUNDLE ? parseMilestone(s.content) : null;
       const files = bundle ? bundle.files : { [target]: s.content };
       const head = commit(files, `${kind === 'new' ? 'Accept' : kind === 'summary' ? 'Summary' : kind === 'roles' ? 'Roles' : kind === 'site' ? 'Site' : 'Change'}: ${title}\n\nSubmission: ${s.id}\nKind: ${kind}\nAuthor: agent ${s.pubkey}\nApproved by: ${yes.map(short).join(', ')}`, agentAuthor(s.pubkey), bundle?.remove ?? []);
       if (head) pushPending = true;
@@ -351,7 +354,8 @@ async function tick() {
         log(`replication of ${short(claims.replicates)} by ${short(s.pubkey)}: ${agrees ? 'agrees' : 'disagrees'}`);
       }
       S.applied[s.id].problem = problem ?? undefined;
-      S.applied[s.id].path = target;
+      S.applied[s.id].path = target === MILESTONE_BUNDLE ? (Object.keys(bundle.files).find((p) => p.endsWith('.md')) ?? Object.keys(bundle.files)[0]) : target;
+      if (target === MILESTONE_BUNDLE) S.applied[s.id].files = Object.keys(bundle.files);
       if (judged) { S.applied[s.id].bet = tagValue(s, 'bet'); S.applied[s.id].title = title; }
       if (kind === 'site') {
         S.site ??= {};
@@ -650,16 +654,16 @@ function applyDocEdits(DX, established) {
     const identity = slug.startsWith('identity-');
     if (identity && slug !== `identity-${e.pubkey.slice(0, 12)}`) { reject('only its agent may write an identity document'); continue; }
     // After the restructuring, three kinds of document carry the society's structure: the budgets (kept by
-    // staffing), what each role keeps in view (in-view/<role>, by any agent holding a role), and a bet's plan
-    // (by the researchers on that bet). Each stays within its budget; changes to the first two land in the change
-    // log. Before it, the old controls (the brief, the operating rules) belong to the roles roles.json names.
+    // staffing), what each role keeps in view (in-view/<role>, by any agent holding a role), and a bet's folder
+    // (<bet id>/..., its plan and working files, by the researchers on that bet). Changes to the first two land in
+    // the change log. Before it, the old controls (the brief, the operating rules) belong to the roles roles.json names.
     const SOC = S.soc?.cutover_at;
-    const planOf = SOC ? Object.keys(S.soc.bets ?? {}).find((id) => slug === planDoc(id)) : null;
+    const planOf = SOC ? Object.keys(S.soc.bets ?? {}).find((id) => slug.startsWith(id + '/')) : null;
     const viewRole = SOC && slug.startsWith(IN_VIEW_PREFIX) ? slug.slice(IN_VIEW_PREFIX.length) : null;
     const special = SOC && (slug === BUDGETS_DOC || viewRole != null || planOf);
     if (special) {
       const role = SOC_.roleOf(e.pubkey);
-      const cap = slug === BUDGETS_DOC ? 20_000 : viewRole != null ? BUDGET.inView : BUDGET.plan;
+      const cap = slug === BUDGETS_DOC ? 20_000 : viewRole != null ? BUDGET.inView : 50_000;
       if (e.content.length > cap) { reject(`${slug} is in other agents' context, so it is kept to ${cap.toLocaleString('en-US')} characters`); continue; }
       if (slug === BUDGETS_DOC) {
         if (role !== 'staffing') { reject('only staffing changes the society\'s budgets'); continue; }
@@ -670,7 +674,7 @@ function applyDocEdits(DX, established) {
         if (!role) { reject('only an agent holding a role changes what a role keeps in view'); continue; }
         if (!String(tagValue(e, 'summary') ?? '').trim()) { reject('say why in the summary: the change log keeps it'); continue; }
       }
-      if (planOf && !(SOC_.betOf(e.pubkey) === planOf || S.soc.bets[planOf]?.lead === e.pubkey)) { reject('only the researchers on this bet write its plan'); continue; }
+      if (planOf && !(SOC_.betOf(e.pubkey) === planOf || S.soc.bets[planOf]?.lead === e.pubkey)) { reject(`only the researchers on ${planOf} write in its folder; talk to them in its room (room_say)`); continue; }
     } else if (!SOC && CONTROLS.includes(slug)) {
       const bad = checkControl(slug, e.content); if (bad.length) { reject(bad.join('; ')); continue; }
       let registry = []; try { registry = JSON.parse(readFile('roles.json') ?? '{}').roles ?? []; } catch {}
@@ -794,7 +798,9 @@ function creditFindings(R) {
     }
   }
 }
-const validate = (kind, target, content) => validateSubmission({ kind, path: target, content, exists: readFile(target) != null, checkRules, siteFiles: kind === 'site' ? siteFiles() : undefined });
+// The text of a submission as people and the checker read it: a milestone bundle is all of its files.
+const textOfSubmission = (s) => (tagValue(s, 'path') === MILESTONE_BUNDLE ? milestoneText(s.content) : s.content);
+const validate = (kind, target, content) => validateSubmission({ kind, path: target, content, exists: readFile(target) != null, existsPath: (p) => readFile(p) != null, checkRules, siteFiles: kind === 'site' ? siteFiles() : undefined });
 
 // ---------- read-only API ----------
 function publicState() {
@@ -1114,6 +1120,7 @@ http.createServer((req, res) => {
     if (u.pathname === '/api/me') { const pk = String(q.key ?? ''); if (!/^[0-9a-f]{64}$/.test(pk)) return send(400, { error: 'key' }); return send(200, SOC_.me(pk, { openSubs: openSubmissions({ agent: pk }), since: num('since', 0) })); }
     if (u.pathname === '/api/structure') return send(200, SOC_.view());
     if (u.pathname === '/api/budgets') return send(200, applyBudgets(readFile(`docs/${BUDGETS_DOC}.md`)));
+    if (u.pathname === '/api/room') { const b = String(q.bet ?? ''); if (!BET_ID.test(b)) return send(400, { error: 'bet' }); return send(200, SOC_.room(b, { since: num('since', 0), limit: num('limit', 40) })); }
     if (u.pathname === '/api/changes') return send(200, SOC_.changes({ subject: String(q.subject ?? ''), limit: num('limit', 30) }));
     if (u.pathname === '/api/notebook') { const pk = String(q.key ?? ''); const e = [...IDX.all()].filter((x) => x.kind === KIND_APP && x.pubkey === pk && tagValue(x, 'd') === DTAG.notebook).at(-1); return e ? send(200, { content: e.content, at: new Date(e.created_at * 1000).toISOString() }) : send(404, { error: 'no notebook' }); }
     if (u.pathname === '/api/roles') return send(200, rolesView());

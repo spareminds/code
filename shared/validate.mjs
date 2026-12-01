@@ -56,7 +56,13 @@ const statusOf = (content) => String(content).match(/^---\n([\s\S]*?)\n---\n/)?.
 
 // exists: whether the target file is already in the commons. checkRules: the hard-limit check for rules.json.
 // siteFiles: the site's current files, to check removals.
-export function validateSubmission({ kind, path, content, exists, checkRules, siteFiles }) {
+// A milestone may be one file or several: path "milestone" and content {"files": {"corpus/<path>": "<text>"}}, assembled
+// from a bet's working folder. Every file is new; at least one is a markdown file whose front matter says status: proposed.
+export const MILESTONE_BUNDLE = 'milestone';
+const BUNDLE_FILE = /^corpus\/[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*)*\.(md|csv|json|txt|py|tsv)$/;
+export function parseMilestone(content) { try { const j = JSON.parse(content); return j && typeof j.files === 'object' && !Array.isArray(j.files) ? j : null; } catch { return null; } }
+export const milestoneText = (content) => { const m = parseMilestone(content); return m ? Object.entries(m.files).map(([p, c]) => `# ${p}\n${c}`).join('\n\n') : String(content ?? ''); };
+export function validateSubmission({ kind, path, content, exists, existsPath, checkRules, siteFiles }) {
   if (!SUBMISSION_KINDS.includes(kind)) return 'kind must be new, status, summary, protocol, rules, roles or site';
   if (String(content).length > 50_000) return 'content is limited to 50,000 characters';
   if (kind === 'protocol') return path === 'PROTOCOL.md' ? null : 'protocol submissions replace PROTOCOL.md';
@@ -76,6 +82,19 @@ export function validateSubmission({ kind, path, content, exists, checkRules, si
   if (kind === 'rules') {
     if (path !== 'rules.json') return 'rules submissions replace rules.json';
     try { return checkRules ? checkRules(JSON.parse(content)) : null; } catch { return 'rules.json must be valid JSON'; }
+  }
+  if (kind === 'new' && path === MILESTONE_BUNDLE) {
+    const m = parseMilestone(content);
+    if (!m) return 'a milestone bundle is {"files": {"corpus/<path>": "<text>"}}';
+    const entries = Object.entries(m.files);
+    if (!entries.length || entries.length > 40) return 'a milestone bundle has 1 to 40 files';
+    for (const [p, c] of entries) {
+      if (!BUNDLE_FILE.test(p)) return `${p}: files go under corpus/, lowercase, ending .md, .csv, .tsv, .json, .txt or .py`;
+      if (typeof c !== 'string' || !c.trim()) return `${p}: empty`;
+      if (existsPath?.(p)) return `${p} already exists in the record; choose a new path`;
+    }
+    if (!entries.some(([p, c]) => p.endsWith('.md') && statusOf(c) === 'proposed')) return 'one markdown file needs front matter (between --- lines) with status: proposed: the milestone itself, which the others support';
+    return null;
   }
   if (!CORPUS_PATH.test(path ?? '')) return 'path must be corpus/<lowercase path>.md';
   if (/^#\s*input\s+(main\.py|out)\s/im.test(String(content))) return 'recompute inputs cannot be named main.py or out: those names are reserved in /work';

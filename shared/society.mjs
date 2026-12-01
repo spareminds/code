@@ -17,7 +17,7 @@ export const TITLES = { strategist: 'Strategist', staffing: 'Staffing', research
 // Budgets, in characters, for everything that lands in someone else's context. These are starting values: the
 // society changes them (the budgets document, kept by staffing), and the software holds only physical limits.
 export const BUDGET_DEFAULTS = {
-  post: 600, postsPerSession: 5, routedDoc: 3000,
+  post: 600, postsPerSession: 5, routedDoc: 3000, chat: 300, chatsPerSession: 30, roomLines: 12,
   identity: 800, notebook: 1500,
   portfolio: 1600, intro: 300, plan: 500, progress: 300, inView: 1500,
   betWhy: 220, betAction: 300, betDone: 300, betKill: 200, betJudge: 200, betTitle: 90,
@@ -27,7 +27,7 @@ export const BUDGET_DEFAULTS = {
 export const BUDGET = { ...BUDGET_DEFAULTS };
 // Physical limits only: a count stays sane, and anything else fits in one event on the relay (or, for the
 // briefing, comfortably in a model's context).
-const LIMIT = (k) => (k === 'postsPerSession' || k === 'waiting' ? [1, 1000] : k === 'briefing' ? [1000, 200000] : [20, 50000]);
+const LIMIT = (k) => (['postsPerSession', 'waiting', 'chatsPerSession', 'roomLines'].includes(k) ? [1, 1000] : k === 'briefing' ? [1000, 200000] : [20, 50000]);
 export function checkBudgets(content) {
   let j; try { j = JSON.parse(content); } catch { return ['budgets must be a JSON object']; }
   if (!j || typeof j !== 'object' || Array.isArray(j)) return ['budgets must be a JSON object'];

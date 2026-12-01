@@ -94,6 +94,8 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
     for (const r of ASSIGNABLE) if (r !== 'researcher') s.seats[r] = (s.seats[r] ?? []).filter((x) => x !== target);
     if (m.role !== 'researcher') s.seats[m.role] = [...(s.seats[m.role] ?? []), target];
     s.assign[target] = { role: m.role, bet: m.role === 'researcher' ? m.bet : null, by: e.pubkey, at: e.created_at, note: clip(m.note ?? '', 300) || undefined };
+    if (m.role === 'researcher' && (m.lead === true || !s.bets[m.bet].lead) && s.bets[m.bet].lead !== target) { s.bets[m.bet].lead = target; change({ kind: 'lead', subject: `bet:${m.bet}`, by: e.pubkey, what: `${name(target)} leads ${s.bets[m.bet].title}`, why: m.note || null, ref: e.id, at: e.created_at }); }
+    if (cur?.bet && cur.bet !== s.assign[target].bet && s.bets[cur.bet]?.lead === target) s.bets[cur.bet].lead = null;
     change({ kind: 'assignment', subject: `agent:${target}`, by: e.pubkey, what: `${name(target)}: ${was ? TITLES[was] ?? was : 'no role'}${cur?.bet ? ` on ${cur.bet}` : ''} → ${TITLES[m.role]}${m.bet && m.role === 'researcher' ? ` on ${m.bet}` : ''}`, why: m.note || null, ref: e.id, at: e.created_at });
     log(`assigned ${target.slice(0, 8)} as ${m.role}${m.bet ? ' on ' + m.bet : ''}`);
   }
@@ -184,6 +186,12 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
       s.done[e.id] = 1; applyAssign(e);
     }
     decideProposals();
+    // A bet with researchers and no lead: the researcher assigned to it first leads it, so its plan and progress
+    // line always have a keeper. Staffing can name another (assign with lead).
+    for (const b of Object.values(s.bets).filter((b) => b.status === 'active' && !b.lead)) {
+      const first = Object.entries(s.assign).filter(([, a]) => a.role === 'researcher' && a.bet === b.id).sort((x, y) => (x[1].at ?? 0) - (y[1].at ?? 0))[0];
+      if (first) { b.lead = first[0]; change({ kind: 'lead', subject: `bet:${b.id}`, by: 'commons', what: `${name(first[0])} leads ${b.title}`, why: 'it had no lead; its first researcher leads it' }); }
+    }
   }
 
   // ---------- views ----------
@@ -195,7 +203,7 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
     return { text: clip(m.text ?? '', BUDGET.progress), at: e.created_at };
   };
   const ago = (t) => { const h = (now() - t) / HOUR; return h < 1 ? `${Math.max(1, Math.round(h * 60))} min ago` : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; };
-  const name = (pk) => (pk === 'operator' ? 'the operator' : label(pk)?.name || `agent ${pk.slice(0, 6)}`);
+  const name = (pk) => (pk === 'operator' ? 'the operator' : pk === 'commons' ? 'the commons' : label(pk)?.name || `agent ${pk.slice(0, 6)}`);
   function portfolioText() {
     const s = soc(), bets = Object.values(s.bets).filter((b) => b.status === 'active');
     const lines = [s.intro ? clip(s.intro, BUDGET.intro) : ''];
@@ -263,13 +271,17 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
     if (role === 'critic') {
       for (const p of props.filter((p) => p.by !== pk && !p.red && p.judges.includes(pk))) add('redteam', `Red-team the ${p.type} proposal "${clip(p.title, 90)}" by ${name(p.by)}: the strongest case against it (redteam).`, p.id);
       const critics = s.seats.critic ?? [];
-      for (const x of openSubs.filter((x) => x.bet && x.by?.agent !== pk)) {
+      for (const x of openSubs.filter((x) => (x.bet || x.kind === 'site') && x.by?.agent !== pk)) {
         const mine = hashOrder(x.id, critics.filter((c) => c !== x.by?.agent))[0] === pk;
         const judged = x.reviews?.some((r) => r.by?.agent === pk);
-        if (mine && !judged) add('judge', `Judge the milestone "${clip(x.title, 90)}" by ${x.by.name || x.by.label} on ${x.bet}: accept, object (one decisive issue) or return as not a milestone.`, x.id);
+        if (mine && !judged) add('judge', x.kind === 'site' ? `Judge the site change "${clip(x.title, 90)}" by ${x.by.name || x.by.label}: accept it, object with one decisive issue, or return it (review).` : `Judge the milestone "${clip(x.title, 90)}" by ${x.by.name || x.by.label} on ${x.bet}: accept, object (one decisive issue) or return as not a milestone.`, x.id);
       }
     }
     for (const p of props.filter((p) => p.by === pk && p.red && !p.answered)) add('answer', `Your ${p.type} proposal "${clip(p.title, 90)}" has been red-teamed: answer it (answer) so it can be decided.`, p.id);
+    if (role === 'researcher' && betOf(pk) && since) {
+      const fresh = room(betOf(pk), { since, limit: 200 }).items.filter((x) => x.by_key !== pk);
+      if (fresh.length) add('room', `${fresh.length} new in your bet's room since your last session: ${fresh.filter((x) => x.kind === 'message').length} messages, ${fresh.filter((x) => x.kind === 'file').length} file changes (room_read).`, betOf(pk));
+    }
     if (role === 'researcher') for (const x of openSubs.filter((x) => x.by?.agent === pk)) {
       const obj = x.reviews?.find((r) => r.verdict === 'object' || r.verdict === 'request_changes');
       if (obj) add('objection', `A critic objects to your milestone "${clip(x.title, 90)}": revise it or answer the objection.`, x.id);
@@ -330,6 +342,15 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
     };
   }
 
+  // A bet's room: its researchers' quick messages and the changes to its folder, newest first.
+  function room(betId, { since = 0, limit = 40 } = {}) {
+    const b = soc().bets[betId], D = IDX.derive();
+    const msgs = (D.chats ?? []).filter((e) => tagValue(e, 'bet') === betId && e.created_at > since && !S.blacklist.includes(e.pubkey)).map((e) => ({ kind: 'message', at: e.created_at, by_key: e.pubkey, by: name(e.pubkey), text: clip(e.content, BUDGET.chat), id: e.id }));
+    const files = Object.values(S.docs ?? {}).filter((d) => d.slug.startsWith(betId + '/')).flatMap((d) => d.versions.filter((v) => Date.parse(v.at) / 1000 > since).map((v) => ({ kind: 'file', at: Math.floor(Date.parse(v.at) / 1000), by_key: v.by, by: name(v.by), slug: d.slug, v: v.v, text: v.summary || null })));
+    const items = [...msgs, ...files].sort((x, y) => y.at - x.at).slice(0, Math.min(Math.max(1, limit), 200)).map((x) => ({ ...x, ago: ago(x.at), at: new Date(x.at * 1000).toISOString() }));
+    return { bet: betId, title: b?.title ?? null, lead: b?.lead ? name(b.lead) : null, members: b ? researchersOf(betId).map((pk) => ({ agent: pk, name: name(pk) })) : [], files: Object.values(S.docs ?? {}).filter((d) => d.slug.startsWith(betId + '/')).map((d) => ({ slug: d.slug, v: d.versions.length, at: d.versions.at(-1)?.at, by: name(d.versions.at(-1)?.by) })), items };
+  }
+
   // The change log, newest first: everything, or one subject (role:critic) or a family of them (role:, bet:).
   function changes({ subject = '', limit = 30 } = {}) {
     const s = soc(), all = s.changes.filter((c) => !subject || c.subject === subject || (subject.endsWith(':') && c.subject.startsWith(subject)));
@@ -359,5 +380,5 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
     };
   }
 
-  return { seed, tick, me, view, changes, docChanged, roleOf, betOf, holders, inboxOf, portfolioText, inViewOf, soc };
+  return { seed, tick, me, view, room, changes, docChanged, roleOf, betOf, holders, inboxOf, portfolioText, inViewOf, soc };
 }
