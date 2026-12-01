@@ -159,7 +159,8 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
   const hashOrder = (id, pks) => [...pks].sort((a, b) => crypto.createHash('sha256').update(id + a).digest('hex').localeCompare(crypto.createHash('sha256').update(id + b).digest('hex')));
 
   // What waits on one agent: at most a few lines, most pressing first. Coordination roles wake only when it is non-empty.
-  function inboxOf(pk, { openSubs = [], since = 0 } = {}) {
+  function inboxOf(pk, opts = {}) {
+    const { openSubs = [], since = 0 } = opts;
     const s = soc(), role = roleOf(pk), items = [];
     const add = (kind, text, id) => items.push({ kind, text, id });
     const props = openProposals();
@@ -195,7 +196,13 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
     }
     if (role === 'organizer') {
       const act = activeSet();
-      for (const r of ['strategist', 'operations', 'critic', 'editor']) { const h = holders(r).filter((x) => act.has(x)); if (!h.length) add('vacancy', `No active ${r}.`, r); }
+      // A coordination seat that has nothing waiting is asleep by design, not vacant: it is vacant only when work
+      // waits on it and no holder has acted.
+      for (const r of ['strategist', 'operations', 'critic', 'editor']) {
+        const h = holders(r); if (!h.length) { add('vacancy', `Nobody holds the ${r} seat.`, r); continue; }
+        if (h.some((x) => act.has(x))) continue;
+        if (!COORDINATION.includes(r) || h.some((x) => inboxOf(x, opts).items.length)) add('vacancy', `Work waits on the ${r} seat and its holder has not acted in hours.`, r);
+      }
       if ((s.seats.critic ?? []).length < 3) add('structure', `Only ${(s.seats.critic ?? []).length} critics: judgment needs at least three so no one judges a friend's work twice.`, null);
     }
     if (role === 'editor') {

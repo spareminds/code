@@ -277,6 +277,7 @@ await editStatus(await docEdit(mgr, 'operating-rules', 1, '{}'));
 // milestones judged by critics alone, voices written only by the seats that own them.
 const preCut = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/test/before-cutover.md'], ['title', 'Old work'], ['summary', 's']], '---\nstatus: proposed\n---\n# Old\n');
 await until(async () => (await api('/submissions')).some((x) => x.id === preCut));
+await new Promise((r) => setTimeout(r, 1500)); // the cutover is a whole second after it
 const [strat, ops, org, c1, c2, c3, ed] = [reviewers[0], reviewers[1], reviewers[2], reviewers[3], reviewers[4], reviewers[6], reviewers[5]];
 fs.mkdirSync(path.join(repo, 'operator'), { recursive: true });
 fs.writeFileSync(path.join(repo, 'operator', 'society.json'), JSON.stringify({ cutover_at: new Date().toISOString(), seats: { strategist: [strat.pk], operations: [ops.pk], organizer: [org.pk], critic: [c1.pk, c2.pk, c3.pk], editor: [ed.pk] }, assign: { [author.pk]: { role: 'researcher' }, [proposer.pk]: { role: 'researcher' } } }));
