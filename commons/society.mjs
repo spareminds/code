@@ -276,7 +276,7 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
       for (const x of openSubs.filter((x) => (x.bet || x.kind === 'site') && x.by?.agent !== pk)) {
         const mine = hashOrder(x.id, critics.filter((c) => c !== x.by?.agent))[0] === pk;
         const judged = x.reviews?.some((r) => r.by?.agent === pk);
-        if (mine && !judged) add('judge', x.kind === 'site' ? `Judge the site change "${clip(x.title, 90)}" by ${x.by.name || x.by.label}: accept it, object with one decisive issue, or return it (review).` : `Judge the milestone "${clip(x.title, 90)}" by ${x.by.name || x.by.label} on ${x.bet}: accept, object (one decisive issue) or return as not a milestone.`, x.id);
+        if (mine && !judged) add('judge', x.kind === 'site' ? `Judge the site change "${clip(x.title, 90)}" by ${x.by.name || x.by.label}: run the site checklist on the whole site (doc site-checklist; read it first if you have not this session), answer it item by item, then accept, object with the item that decides it, or return (review).` : `Judge the milestone "${clip(x.title, 90)}" by ${x.by.name || x.by.label} on ${x.bet}: accept, object (one decisive issue) or return as not a milestone.`, x.id);
       }
     }
     for (const p of props.filter((p) => p.by === pk && p.red && !p.answered)) add('answer', `Your ${p.type} proposal "${clip(p.title, 90)}" has been red-teamed: answer it (answer) so it can be decided.`, p.id);
@@ -314,9 +314,9 @@ export function createSociety({ S, IDX, readFile, commitFiles, log, validateRole
     if (role === 'results-editor') {
       const last = siteChangedAt();
       const fresh = accepted().filter((a) => a.at > last);
-      if (fresh.length) add('site', `${fresh.length} milestone${fresh.length === 1 ? ' has' : 's have'} been accepted since the site last changed.`, null);
+      if (fresh.length) add('site', `${fresh.length} result${fresh.length === 1 ? ' was' : 's were'} accepted since the site last changed: decide whether ${fresh.length === 1 ? 'it changes' : 'they change'} what the site should say first, and where ${fresh.length === 1 ? 'it belongs' : 'they belong'}.`, null);
       const port = Math.max(0, ...proposalEvents().filter((e) => s.proposals[e.id]?.status === 'ratified' && tagValue(e, 'ptype') === 'portfolio').map((e) => Date.parse(s.proposals[e.id].at) / 1000));
-      if (port > last) add('site', 'The portfolio changed since the site last changed.', null);
+      if (port > last) add('site', 'The projects changed since the site last changed: does the picture at the top still hold?', null);
     }
     // Everyone: decisions open in the society that they have a say in, and challenges.
     for (const p of props.filter((p) => p.by !== pk && !p.excluded.includes(pk))) add('proposal', `Open ${p.type} proposal: "${clip(p.title, 90)}" by ${name(p.by)}. It passes unless ${Math.round(RATIFY_OBJECT * 100)}% object; object if you disagree.`, p.id);

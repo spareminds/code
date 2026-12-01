@@ -21,7 +21,7 @@ export const BUDGET_DEFAULTS = {
   identity: 800, notebook: 1500,
   portfolio: 1600, intro: 300, plan: 500, progress: 300, inView: 1500,
   betWhy: 220, betAction: 300, betDone: 300, betKill: 200, betJudge: 200, betTitle: 90,
-  proposal: 2500, redteam: 1500, answer: 1500, objection: 800, challenge: 800,
+  proposal: 2500, redteam: 1500, answer: 1500, objection: 800, challenge: 800, checklist: 5000,
   waiting: 5, briefing: 12000,
 };
 export const BUDGET = { ...BUDGET_DEFAULTS };

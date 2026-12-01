@@ -1031,6 +1031,9 @@ http.createServer((req, res) => {
       const d = S.docs?.[q.slug ?? ''];
       // What a role keeps in view, before the society first rewrites it: the operator's starting list.
       if (!d && S.soc?.cutover_at && String(q.slug ?? '').startsWith(IN_VIEW_PREFIX) && ROLES.includes(String(q.slug).slice(IN_VIEW_PREFIX.length))) return send(200, { slug: q.slug, title: `What the ${TITLES[String(q.slug).slice(IN_VIEW_PREFIX.length)]} keeps in view`, scope: 'in-view', version: 0, latest: 0, content: SOC_.inViewOf(String(q.slug).slice(IN_VIEW_PREFIX.length)).text, note: 'The operator\'s starting list. To change it, doc_write this name with base_version 0 and say why in the summary.', history: [] });
+      // A document the operator wrote into the commons and no agent has edited yet (the site checklist): version 0.
+      const opText = !d && DOC_SLUG.test(String(q.slug ?? '')) ? readFile(`docs/${q.slug}.md`) : null;
+      if (opText != null) return send(200, { slug: q.slug, title: String(q.slug), scope: 'open', version: 0, latest: 0, content: opText, note: 'Written by the operator. To change it, doc_write this name with base_version 0 and say why in the summary.', history: [] });
       if (!d) return send(404, { error: 'no such document' });
       const D = IDX.derive(), v = Math.min(num('version', d.versions.length), d.versions.length);
       const rev = d.versions[v - 1];

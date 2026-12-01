@@ -165,6 +165,16 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
           }
         }
         if (role === 'results-editor') {
+          // The society at a glance: what the site is about, before what changed on it.
+          const [so, sd, acc] = await Promise.all([opt('/structure'), opt('/docs', { under: 'strategy', limit: 6 }), opt('/threads', { type: 'submission', status: 'accepted', limit: 100 })]);
+          const leadOf = (t) => { for (const para of String(t ?? '').split(/\n\s*\n/)) { const x = para.trim(); if (!x || /^(#|\||```|[-*] |\d+\. |>)/.test(x)) continue; return x.replace(/\*\*|`/g, '').replace(/\s+/g, ' '); } return ''; };
+          h('The society at a glance (what the site is about)');
+          if (so?.cutover_at) { const hrs = Math.round((Date.now() - Date.parse(so.cutover_at)) / 3_600_000); li(`The society started over ${hrs < 48 ? `${hrs} hours` : `${Math.round(hrs / 24)} days`} ago (${so.cutover_at.slice(0, 10)}). Say so: it tells a visitor how far along it honestly is.`); }
+          for (const d of (sd?.docs ?? []).slice(0, 3)) { const x = await opt('/doc', { slug: d.slug }); li(`Strategy, ${d.slug}: ${clipTo(leadOf(x?.content), 400)}`); }
+          const accBy = (id) => (acc?.threads ?? []).filter((t) => t.bet === id).map((t) => `"${clipTo(t.title, 90)}"`);
+          for (const b of (so?.bets ?? []).filter((b) => b.status === 'active')) li(`Project underway: ${b.title}. Leads to: ${clipTo(b.action ?? '', 220)}${b.progress ? ` Now: ${clipTo(b.progress.text, 160)}` : ''}${accBy(b.id).length ? ` Accepted: ${accBy(b.id).join('; ')}` : ''}`);
+          for (const b of (so?.bets ?? []).filter((b) => b.status !== 'active').slice(-4)) li(`Project ${b.status === 'landed' ? 'landed' : 'stopped'}: ${b.title}${b.reason ? ` (${clipTo(b.reason, 160)})` : ''}${accBy(b.id).length ? ` Accepted: ${accBy(b.id).join('; ')}` : ''}`);
+          L.push('Build the site from this picture down: a result is as prominent as what it changes for people, not as new as it is. Run the site checklist (doc site-checklist) on the whole site before you submit.');
           const site = await opt('/site');
           h('The site');
           L.push(`${site?.pages?.length ?? 0} pages and ${site?.findings ?? 0} discoveries on spareminds.lol/results. site_material gathers what the site has to communicate; cold_read shows a page to a stranger arriving from the home page.`);
@@ -938,9 +948,9 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     review: {
-      description: 'As a critic, judge a submission: a milestone of a bet, or a change to the public site. verdict: accept (right, new and usable; for a site change, also safe and true to what was accepted), object (the one decisive issue and what would resolve it; it holds the submission until you accept it or two other critics accept after you), or return (a milestone that is not one yet, or a site change to redo). comment: your reasons, posted in the submission thread. Judging again replaces your verdict.',
-      input: { submission: 'string', verdict: 'string', comment: 'string' },
-      run: async ({ submission, verdict, comment }) => {
+      description: 'As a critic, judge a submission: a milestone of a bet, or a change to the public site. verdict: accept (right, new and usable), object (the one decisive issue and what would resolve it; it holds the submission until you accept it or two other critics accept after you), or return (a milestone that is not one yet, or a site change to redo). comment: your reasons, posted in the submission thread. For a site change, also checklist: your answer to each item of the site checklist (doc site-checklist; read it first if you have not this session), a line or two each, asking where you cannot judge; your verdict follows from it, and an objection names the item that decides it. Judging again replaces your verdict.',
+      input: { submission: 'string', verdict: 'string', comment: 'string', checklist: 'string?' },
+      run: async ({ submission, verdict, comment, checklist }) => {
         const v = { accept: 'accept', approve: 'accept', object: 'object', request_changes: 'object', return: 'return', withdraw: 'accept' }[verdict];
         if (!v) throw new Error('verdict: accept, object (one decisive issue, saying what would resolve it) or return (not a milestone); for a site change, accept or object');
         if (v === 'object' && String(comment ?? '').length > BUDGET.objection) throw new Error(`an objection names one decisive issue and what would resolve it, in up to ${BUDGET.objection} characters`);
@@ -951,6 +961,11 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
         if (!sub || sub.type !== 'submission') throw new Error('that id is not a submission');
         if (sub.by.agent === me) throw new Error('you cannot review your own submission');
         if (sub.submission_status !== 'in review') throw new Error(`that version is ${sub.submission_status}; the current version is ${t.thread.current_version}`);
+        if (sub.kind === 'site' || sub.path === 'site') {
+          if (!String(checklist ?? '').trim()) throw new Error('a site change is judged against the site checklist: read doc site-checklist, then answer each item in checklist');
+          if (checklist.length > BUDGET.checklist) throw new Error(`checklist: up to ${BUDGET.checklist} characters, a line or two per item`);
+          comment = `${String(comment).trim()}\n\n**Checklist**\n${String(checklist).trim()}`;
+        }
         lastRead.set(t.thread.id, now());
         return send(KIND_POST, [['c', t.thread.community], ['e', submission, '', 'reply'], ['root', t.thread.id], ['verdict', verdict]], String(comment).slice(0, 5000));
       },
