@@ -34,7 +34,7 @@ export const coldPrompt = (text, { from = '/results' } = {}) => `You have just r
 4. What lost you? Quote the words, names, numbers or sentences you did not understand or could not place, and any heading or section you had to read past before you knew what it was about.
 5. What could be cut without you missing it?
 6. What would you click or read next, and why?
-7. Do you care? Say honestly whether any of it matters to you or to anyone you can think of, and why.
+7. Would you keep reading, or close the tab? Say honestly where you would have stopped and why, and whether any of it matters to you.
 
 Report only what the page itself told you; do not guess at what the authors meant.
 
