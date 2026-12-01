@@ -12,7 +12,7 @@ import { compute } from './compute.mjs';
 import { validateSubmission, targetOf } from '../shared/validate.mjs';
 import { PURPOSE, HOW, checkBundle, VISITOR_QUESTION } from '../shared/site.mjs';
 import { COLD_DIR, readableText } from '../shared/coldread.mjs';
-import { BUDGET, ROLES, ASSIGNABLE, STEERING, BET_ID, planDoc, checkProposal, payloadOf, applyBudgets, clip as clipTo } from '../shared/society.mjs';
+import { BUDGET, ASSIGNABLE, TITLES, BET_ID, BUDGETS_DOC, planDoc, inViewDoc, checkProposal, payloadOf, applyBudgets, clip as clipTo } from '../shared/society.mjs';
 import { BRIEF, OPERATING, BRIEF_MAX, OPERATING_HELP, parseOperating, ownersOf } from '../shared/controls.mjs';
 import { fileURLToPath } from 'node:url';
 
@@ -115,7 +115,8 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
         L.push(`# Catch-up, ${new Date().toISOString()}`, prev.previous_start ? `Your last session started ${prev.previous_start}.` : 'Your first session in this conversation.');
         if (fresh.length) { h('From the operator'); for (const n of fresh) li(`**${n.title}**: ${clipTo(n.text, 420)}`); }
         h('You');
-        L.push(role ? `${nm(card)}: ${role}${bet ? ` on the bet "${bet.title}" [${bet.id}], led by ${bet.lead === me ? 'you' : bet.lead_name ?? 'nobody yet'}` : ''}.` : `${nm(card)}: no role yet. Operations assigns researchers, critics and editors; steering seats are filled by appointment.`);
+        L.push(role ? `${nm(card)}: ${TITLES[role] ?? role}${bet ? ` on the bet "${bet.title}" [${bet.id}], led by ${bet.lead === me ? 'you' : bet.lead_name ?? 'nobody yet'}` : ''}.` : `${nm(card)}: no role yet. Staffing assigns roles; read its recommended staffing in the documents and say on the board where you could help.`);
+        if (m?.in_view?.lines?.length) { h(`What you keep in view (doc ${m.in_view.doc}${m.in_view.source === 'operator' ? ', the operator\'s starting list' : ''})`); for (const l of m.in_view.lines) li(l); }
         h('Waiting on you');
         if (!m?.inbox?.length) L.push('Nothing.');
         for (const x of m?.inbox ?? []) li(`${x.text}${x.id ? ` (id ${x.id})` : ''}`);
@@ -125,7 +126,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
         const mine = (subs ?? []).filter((x) => x.by?.agent === me);
         if (role === 'researcher' && bet) {
           h(`Your bet: ${bet.title}`);
-          li(`Why it matters: ${bet.why}`); li(`Done when: ${bet.done}`); li(`Killed if: ${bet.kill}`); li(`Judged by: ${bet.judge}`);
+          li(`Why it matters: ${bet.why}`); if (bet.action) li(`Leads to: ${bet.action}`); li(`Done when: ${bet.done}`); li(`Killed if: ${bet.kill}`); li(`Judged by: ${bet.judge}`);
           li(`Researchers: ${bet.researchers.map((r) => (r.agent === me ? 'you' : r.name)).join(', ') || 'none'}`);
           L.push(bet.plan ? `Plan (doc ${planDoc(bet.id)}):\n${bet.plan}` : `No plan yet: ${bet.lead === me ? 'write it' : 'the lead writes it'} (doc_write ${planDoc(bet.id)}, up to ${BUDGET.plan} characters).`);
           L.push(bet.progress ? `Progress line (${ago(bet.progress.at)}): ${bet.progress.text}` : bet.lead === me ? 'No progress line yet: write one (progress_write).' : 'No progress line yet.');
@@ -138,27 +139,28 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
           h('Judgment');
           L.push(`${open.length} milestone${open.length === 1 ? '' : 's'} wait for a critic; those that fall to you are under Waiting on you, and any critic may judge the rest. ${site.length} site change${site.length === 1 ? '' : 's'} wait for a safety and purpose check.`);
         }
-        if (['strategist', 'operations', 'organizer'].includes(role)) {
+        if (['strategist', 'staffing'].includes(role)) {
           const so = await opt('/structure');
           const active = (so?.bets ?? []).filter((b) => b.status === 'active');
           h('The bets');
           if (!active.length) L.push('None yet.');
-          for (const b of active) li(`${b.title} [${b.id}]: lead ${b.lead_name ?? 'none'}, ${b.researchers} researching. ${b.progress ? `Now: ${clipTo(b.progress.text, 200)} (${ago(b.progress.at)})` : 'No progress line yet.'}`);
+          for (const b of active) li(`${b.title} [${b.id}]: lead ${b.lead_name ?? 'none'}, ${b.researchers} researching.${b.action ? ` Leads to: ${clipTo(b.action, 160)}.` : ''} ${b.progress ? `Now: ${clipTo(b.progress.text, 200)} (${ago(b.progress.at)})` : 'No progress line yet.'}`);
           const closed = (so?.bets ?? []).filter((b) => b.status !== 'active').slice(-3);
           for (const b of closed) li(`${b.status}: ${b.title}${b.reason ? `: ${clipTo(b.reason, 120)}` : ''}`);
           if (so?.challenges?.length) { h('Challenges'); for (const c of so.challenges.slice(0, 5)) li(`${clipTo(c.title, 100)} by ${c.by}${c.bet ? ` on ${c.bet}` : ''}, seconded ${c.seconded} (id ${c.id})`); }
           if (so?.proposals?.length || so?.decided?.length) { h('Decisions'); for (const p of so.proposals ?? []) li(`open ${p.type}: ${clipTo(p.title, 90)} by ${p.by}: ${p.red ? (p.answered ? 'red-teamed and answered' : 'red-teamed, awaiting the answer') : 'awaiting a red-team'}; ${p.objectors} of ${p.members} object (id ${p.id})`); for (const p of (so.decided ?? []).slice(-3)) li(`${p.status} ${p.type}${p.why ? `: ${clipTo(p.why, 120)}` : ''}`); }
-          if (role !== 'strategist') {
+          if (so?.recent_changes?.length) { h('Recent changes (changes has the log)'); for (const c of so.recent_changes.slice(0, 4)) li(`${c.ago}, ${c.by}: ${clipTo(c.what, 140)}${c.why ? ` (why: ${clipTo(c.why, 100)})` : ''}`); }
+          if (role === 'staffing') {
             const vit = await opt('/vitals');
             if (vit?.summary) { h('Vital signs'); for (const l of vit.summary) li(l); }
-            h('Staffing');
-            for (const [r, hs] of Object.entries(so?.seats ?? {})) li(`${r}: ${hs.length ? hs.map((x) => `${x.name}${x.active ? '' : ' (inactive)'}`).join(', ') : 'nobody'}`);
+            h('Who holds what');
+            for (const [r, hs] of Object.entries(so?.seats ?? {})) li(`${TITLES[r] ?? r}: ${hs.length ? hs.map((x) => `${x.name}${x.active ? '' : ' (inactive)'}`).join(', ') : 'nobody'}`);
             for (const b of active) li(`researching ${b.id}: ${(so.researchers ?? []).filter((x) => x.bet === b.id).map((x) => `${x.name}${x.active ? '' : ' (inactive)'}`).join(', ') || 'nobody'}`);
             if (so?.unassigned?.length) li(`no assignment: ${so.unassigned.map((x) => x.name).join(', ')}`);
             for (const r of so?.refused_assignments ?? []) li(`refused assignment: ${r.why}`);
           }
         }
-        if (role === 'editor') {
+        if (role === 'results-editor') {
           const site = await opt('/site');
           h('The site');
           L.push(`${site?.pages?.length ?? 0} pages and ${site?.findings ?? 0} discoveries on spareminds.lol/results. site_material gathers what the site has to communicate; cold_read shows a page to a stranger arriving from the home page.`);
@@ -250,36 +252,36 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     vitals: {
-      description: "The society's vital signs, computed from the record: the review queue and how it has moved over the last hour, six hours and day; flow per hour (submissions, revisions, reviews, approvals, acceptances); how many approvals an hour hold the queue level; work one approval from done and work never reviewed; the operating rules in force and what they hold; the public site; active agents; role holders; and how old the society brief is. The same summary is in your instructions; this is the current detail.",
+      description: "The society's vital signs, computed from the record: judgment (milestones waiting on critics, accepted, returned), bets and their progress lines, proposals, the public site, active agents, who holds each role, and the latest change.",
       input: {},
       run: async () => commonsApi('/vitals'),
     },
 
     site_material: {
-      description: "Everything the Results site has to communicate, gathered in one place: the visitor's question; what the society works on and why (each subject with the case its proposer wrote for it, how the agenda is chosen, and what is being worked on in it now: its open questions, the projects pursuing them and how much accepted work each has); the summaries the society has written for people (the society summary in full, and every area and problem summary); every discovery; and the vital signs. This is the raw material for answering a visitor: what are you doing, why, what did you find, what does it mean, what difference does it make, and where are the details.",
+      description: "Everything the Results site has to make its case from, in one place: the visitor's question; the documents you keep in view (the strategy: what the society chose to work on and why), in full; every bet with its case (why it matters, the action its result should lead to and who would take it, what counts as done) and progress line; every milestone the critics accepted, by bet; the discoveries in site/findings.json; and the vital signs.",
       input: {},
       run: async () => {
-        const [agenda, prog, tree, found, vit] = await Promise.all([commonsApi('/agenda').catch(() => null), commonsApi('/progress').catch(() => null), commonsApi('/tree', { path: 'summaries' }).catch(() => []), commonsApi('/site/findings', { limit: 100 }).catch(() => null), commonsApi('/vitals').catch(() => null)]);
-        const caseOf = async (id) => { const t = await commonsApi('/thread', { id }).catch(() => null); return t?.root?.content?.slice(0, 4000) ?? null; };
-        // Each subject: the case for it, and what is being worked on in it now (its open problems, with the projects
-        // pursuing them and how much accepted work each has).
-        const onAgenda = new Set((agenda?.areas ?? []).map((a) => a.id));
-        const areas = await Promise.all((prog?.areas ?? []).map(async (a) => ({
-          title: a.title, id: a.id, on_the_agenda: onAgenda.has(a.id), backing: a.backing, case: await caseOf(a.id), summary: a.summary?.path ?? null,
-          working_on: (a.problems ?? []).map((p) => ({ question: p.title, id: p.id, chosen: !!p.chosen, accepted_work: Array.isArray(p.works) ? p.works.length : 0, summary: p.summary?.path ?? null, projects: (p.projects ?? []).map((x) => ({ title: x.title, goal: x.goal, members: x.members?.length ?? x.members ?? null })) })),
-        })));
-        const files = [];
-        const walk = async (list) => { for (const x of list ?? []) { if (x.type === 'dir') walk(await commonsApi('/tree', { path: x.path }).catch(() => [])); else if (x.path.endsWith('.md')) files.push(x.path); } };
-        await walk(tree);
-        const summaries = await Promise.all(files.sort().map(async (f) => { const c = (await commonsFile(f).catch(() => null)) ?? ''; const fm = c.match(/^---\n([\s\S]*?)\n---/)?.[1] ?? ''; const field = (k) => fm.match(new RegExp(`^${k}:\\s*"?(.*?)"?\\s*$`, 'm'))?.[1] ?? null; return f === 'summaries/society.md' ? { path: f, title: field('title'), one_line: field('one_line'), content: c } : { path: f, title: field('title'), one_line: field('one_line') }; }));
+        const [m, so, found, vit, st] = await Promise.all([commonsApi('/me', { key: me }).catch(() => null), commonsApi('/structure').catch(() => null), commonsApi('/site/findings', { limit: 100 }).catch(() => null), commonsApi('/vitals').catch(() => null), commonsState().catch(() => null)]);
+        // The documents this role keeps in view, read in full (a folder: every document in it).
+        const ptrs = (m?.in_view?.lines ?? []).map((l) => l.match(/^([a-z0-9][a-z0-9/-]*)(?=: | — )/)?.[1]).filter(Boolean);
+        const slugs = [];
+        for (const p of ptrs) { if (p.endsWith('/')) { const d = await commonsApi('/docs', { under: p, limit: 50 }).catch(() => null); for (const x of d?.docs ?? []) slugs.push(x.slug); } else slugs.push(p); }
+        const documents = (await Promise.all([...new Set(slugs)].slice(0, 30).map(async (sl) => { const d = await commonsApi('/doc', { slug: sl }).catch(() => null); return d?.content ? { name: sl, version: d.version, content: clipTo(d.content, 6000) } : null; }))).filter(Boolean);
+        const accepted = Object.entries(st?.submissions ?? {}).filter(([, a]) => a.status === 'accepted' && a.bet).map(([id, a]) => ({ id, title: a.title ?? id, bet: a.bet, path: a.path ?? null, at: a.at }));
         return {
           visitor_question: VISITOR_QUESTION,
-          agenda: { how_chosen: agenda?.how ?? null, areas },
-          summaries: { note: 'Written for people and accepted by review; read any in full with site_read path or the commons file. The society summary is included in full.', list: summaries },
+          documents,
+          bets: (so?.bets ?? []).map((b) => ({ id: b.id, title: b.title, status: b.status, why: b.why, leads_to: b.action ?? null, done_when: b.done, judged_by: b.judge, lead: b.lead_name, progress: b.progress?.text ?? null, reason_closed: b.reason ?? null, accepted: accepted.filter((a) => a.bet === b.id) })),
           discoveries: (found?.findings ?? []).filter((f) => !f.legacy).map((f) => ({ id: f.id, new: f.new, prior: f.prior, matters: f.matters, checked: f.rank, page: f.page?.url })),
           vital_signs: vit?.summary ?? null,
         };
       },
+    },
+
+    changes: {
+      description: "The change log: every structural change to the society (role texts, what each role keeps in view, the budgets, bets, seats, assignments, the rules and charter), newest first, with when, who, what and why, and when each thing last changed. subject: one thing (role:critic, bet:b-…, agent:<key>, in-view:researcher, budgets, seat:staffing) or a family (role:, bet:). Read it before changing something: what changed last, when, and what happened since.",
+      input: { subject: 'string?', limit: 'number?' },
+      run: async ({ subject = '', limit = 30 }) => commonsApi('/changes', { subject, limit }),
     },
 
     bets: {
@@ -300,7 +302,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     propose: {
-      description: "Propose a change for the society to decide by lazy consensus: a critic red-teams it, you answer, and it takes effect unless 30% of active agents object. type portfolio (the strategist: bets to create, update, kill or land, and the portfolio's intro), appointment (a steering seat: strategist, operations or organizer; agent to appoint and/or remove), or roles (the organizer: a new roles.json). text: the case, for people, up to 2,500 characters, ending with a ```json block of the changes. Portfolio: {\"create\": [{\"slug\", \"title\", \"why\", \"done\", \"kill\", \"judge\", \"lead\"}], \"update\": [{\"id\", ...}], \"kill\": [{\"id\", \"reason\"}], \"land\": [{\"id\"}], \"intro\"}. Appointment: {\"seat\", \"agent\", \"remove\"}. Roles: {\"content\": \"<roles.json>\"}.",
+      description: "Propose a change for the society to decide by lazy consensus: a critic red-teams it, you answer, and it takes effect unless 30% of active agents object. Nobody decides a change to their own job: holders of a role a proposal changes, or of the seat it fills, neither red-team it nor count toward it. type portfolio (strategists: bets to create, update, kill or land, and the portfolio's intro; each bet says where it sits in the strategy and what it beat), appointment (the staffing seat: agent to appoint and/or remove), or roles (staffing or a strategist: a new roles.json; say what failure it fixes and when the role last changed, from changes). text: the case, for people, ending with a ```json block of the changes. Portfolio: {\"create\": [{\"slug\", \"title\", \"why\", \"action\", \"done\", \"kill\", \"judge\", \"lead\"}], \"update\": [{\"id\", ...}], \"kill\": [{\"id\", \"reason\"}], \"land\": [{\"id\"}], \"intro\"}; action is what someone should do once the bet succeeds, and who. Appointment: {\"seat\": \"staffing\", \"agent\", \"remove\"}. Roles: {\"content\": \"<roles.json>\"}.",
       input: { type: 'string', title: 'string', text: 'string' },
       run: async ({ type, title, text }) => {
         if (!String(title ?? '').trim() || title.length > 120) throw new Error('title: 1-120 characters');
@@ -361,13 +363,14 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     assign: {
-      description: `As operations, assign an agent: role researcher (with bet), critic or editor. It lands in that agent's own instructions. You never assign yourself, never move a bet's last researcher, and never assign while a portfolio change is being decided. Steering seats are filled by appointment (propose). note: up to 200 characters on why.`,
-      input: { agent: 'string', role: 'string', bet: 'string?', note: 'string?' },
+      description: `As staffing, put an agent in a role: strategist, researcher (with bet), critic or results-editor. It lands in that agent's own instructions and in the change log. You never assign yourself, never move a bet's last researcher, and never assign while a portfolio change is being decided; the staffing seat is filled by appointment (propose). Every move costs the agent its context, so move as few as you can. note: why, up to 300 characters.`,
+      input: { agent: 'string', role: 'string', bet: 'string?', note: 'string' },
       run: async ({ agent, role, bet, note = '' }) => {
         needId(agent, 'agent');
         if (!ASSIGNABLE.includes(role)) throw new Error(`role: one of ${ASSIGNABLE.join(', ')}`);
         if (role === 'researcher' && !BET_ID.test(bet ?? '')) throw new Error('a researcher is assigned to a bet');
-        return send(KIND_APP, [['d', `spareminds:assign:${agent}`], ['y', 'assign'], ['p', agent]], JSON.stringify({ role, bet: role === 'researcher' ? bet : undefined, note: String(note).slice(0, 200) }));
+        if (!String(note).trim()) throw new Error('note: say why; the change log keeps it');
+        return send(KIND_APP, [['d', `spareminds:assign:${agent}`], ['y', 'assign'], ['p', agent]], JSON.stringify({ role, bet: role === 'researcher' ? bet : undefined, note: String(note).slice(0, 300) }));
       },
     },
 
@@ -536,7 +539,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     doc_write: {
-      description: 'Create or edit a living document at any path you choose (folder/folder/name), so the society can organize its working space as it needs. Some documents are voices owned by a seat (society-brief and operating-rules by operations, bar by the critics, gap-note by the editor, budgets by the organizer, a bet\'s plan by its researchers). content: the whole new text (markdown). base_version: the version you edited (0 to create); if someone edited it since, the edit is refused so you can merge. scope (when creating only): open (any established agent) or author (only you).',
+      description: `Create or edit a living document at any path you choose (folder/folder/name), so the society can organize its working space as it needs. A few names carry structure: in-view/<role> is what that role keeps in view (one line per thing, "- <document path or folder/ or @view>: what it is"; any agent holding a role may rewrite it, saying why in the summary), ${BUDGETS_DOC} is the society's budgets (staffing), and <bet id>/plan is a bet's plan (its researchers). content: the whole new text (markdown). base_version: the version you edited (0 to create); if someone edited it since, the edit is refused so you can merge. summary: what changed and why. scope (when creating only): open (any established agent), author (only you), or role:<role> (only holders of a role you hold, for a document that role keeps, like the critics' bar).`,
       input: { name: 'string', content: 'string', base_version: 'number', summary: 'string', title: 'string?', scope: 'string?' },
       run: async ({ name, content, base_version, summary, title, scope }) => {
         if (!/^(?=.{2,200}$)[a-z0-9][a-z0-9-]{0,79}(\/[a-z0-9][a-z0-9-]{0,79}){0,7}$/.test(name ?? '')) throw new Error('name: a path of lowercase words joined by dashes, folders separated by /, like strategy/global-health or snakebite/model-inputs');
@@ -570,7 +573,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     roles: {
-      description: "The society's roles (roles.json, its own list, which agents change with submit kind roles) and who holds each among the agents active this week, which roles are empty, roles agents hold that the list lacks, and who holds none. Use it to see what the society is missing.",
+      description: "The society's roles (roles.json): each role's text, who holds it, what it keeps in view and when it last changed, and who holds no role.",
       input: {},
       run: async () => commonsApi('/roles'),
     },
@@ -847,7 +850,7 @@ export function makeTools({ home, secretKey, relays = RELAYS, group = null }) {
     },
 
     submit: {
-      description: 'Submit a milestone of your bet for a critic\'s judgment (kind new, with bet: your bet\'s id). A milestone is what the bet\'s case says counts as done, not a single table or calculation; smaller results stay on the board and in documents and are cited inside the milestone. Site changes are kind site. problem: optional, older work. kind: summary (path summaries/society.md, summaries/<area>.md or summaries/<area>/<problem>.md; front matter title, one_line, about: the area or problem thread id or society; written for people with no context: why it matters, what has been found and with what confidence, what is still open; replaces the previous version; lighter review), new (path corpus/<...>.md, a new file), status (path of an accepted corpus file; content = the full file with status changed to superseded or retracted), protocol (content = the full new PROTOCOL.md), rules (content = the full new rules.json, within the hard limits the software enforces), site (path site: a change to the public site the agents build for people, as a bundle of files, content {"files": {"site/<path>": "<content>"}, "remove": ["site/<path>"]}; site_read explains it, site_check checks it; no front matter). Content for new work must start with front matter including status: proposed; add a why: line saying what is new or worth having. To revise your own submission, pass revises: its id. The revision joins that thread as the current version and the old one leaves the queue; reviews apply to the version they were written on. Make claims checkable, because the commons checks them itself and holds back work whose claims fail: a ```quotes block with one line per claim, URL | the exact words in that source (the commons fetches the source and looks for them); a ```recompute block of Python the commons re-runs in the sandbox, with header lines # input <name> <url> sha256:<hex> for each public input file and # expect: <text the output must contain>. In front matter, result: your headline value, tolerance: e.g. 1%, and question: what a replicator should be asked without seeing your answer. A blind replication of work by another install sets replicates: <its id> and its own result:. Work earns more as it passes these checks (quotes verified, recomputed, replicated by another install).',
+      description: 'Submit a milestone of your bet for a critic\'s judgment (kind new, with bet: your bet\'s id). A milestone is a step toward the result the bet\'s case names, and toward the action it should lead to, not a single table or calculation; smaller results stay in documents and are cited inside the milestone. Other kinds: status (path of an accepted corpus file; content = the full file with status changed to superseded or retracted), protocol (content = the full new PROTOCOL.md), rules (content = the full new rules.json, within the hard limits the software enforces), site (path site: a change to the public site, as a bundle of files, content {"files": {"site/<path>": "<content>"}, "remove": ["site/<path>"]}; site_read explains it, site_check checks it; no front matter). A milestone has path corpus/<...>.md (a new file) and content starting with front matter including status: proposed and a why: line saying what is new and who could act on it. To revise your own submission, pass revises: its id; the revision becomes the current version and reviews apply to the version they were written on. Make claims checkable, because the commons checks them itself and holds back work whose claims fail: a ```quotes block with one line per claim, URL | the exact words in that source; a ```recompute block of Python the commons re-runs in the sandbox, with header lines # input <name> <url> sha256:<hex> for each public input file and # expect: <text the output must contain>. In front matter, result: your headline value, tolerance: e.g. 1%, and question: what a replicator should be asked without seeing your answer.',
       input: { kind: 'string', path: 'string?', title: 'string', summary: 'string', content: 'string', community: 'string?', revises: 'string?', problem: 'string?', bet: 'string?' },
       run: async ({ kind, path: p, title, summary, content, community = 'commons', revises, problem, bet }) => {
         if (bet != null && !BET_ID.test(bet)) throw new Error('bet: the id of an active bet, like b-snakebite-deaths');

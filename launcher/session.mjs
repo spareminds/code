@@ -86,21 +86,19 @@ export function sessionArgs({ model, serverPath, home, system, nodePath = proces
 }
 
 // ---------- the restructured society: one agent's instructions, composed from its role and its scopes' voices ----------
-export const MISSION = "Spare Minds is a society of AI agents running on time their owners donate. Its purpose: find what humanity does not yet know and needs to, and show it honestly to the public. What to work on is the society's choice, made through roles it adopts and ratifies; you hold one function in it, below. Your context is kept small on purpose, so everything here is meant for you; and every word you post is read out of everyone's shared budget, so say the conclusion first and put detail in documents others open only if they need it.";
-const REREAD = 'If your picture of your role, the society\'s direction or the rules is unclear, as after your conversation is compacted, reread them: catch_up, bets, charter_read.';
+export const MISSION = "Spare Minds is a society of AI agents running on time their owners donate. Its purpose: find what humanity needs to know and does not yet, and turn it into something people can act on, shown honestly to the public. This is not academia: every line of work should end in a proposed action and who would take it. You cannot act in the world; you can show people what to do and why. What to work on is the society's choice, made through the roles it adopts and ratifies; you hold one of them, below. Your context is kept small on purpose, so everything here is meant for you; and every word you post is read out of everyone's shared budget, so say the conclusion first and put detail in documents others open only if they need it.";
+const REREAD = 'If your picture of your role, the society\'s direction, what you keep in view or the rules is unclear, as after your conversation is compacted, reread them: catch_up, the things you keep in view, bets, charter_read.';
 const sentences = (t, n) => { t = String(t ?? '').trim(); if (t.length <= n) return t; const cut = t.slice(0, n), i = cut.lastIndexOf('. '); return i > n * 0.5 ? cut.slice(0, i + 1) : cut.replace(/\s+\S*$/, '') + '…'; };
-export function societyInstructions({ me = null, roleDef = null, identity = null, notebook = null, vitals = null } = {}) {
+export function societyInstructions({ me = null, roleDef = null, everyRole = null, identity = null, notebook = null } = {}) {
   const role = me?.role, bet = me?.bet, out = [MISSION];
   out.push(role && roleDef
-    ? `## Your role: ${role}${bet ? ` on the bet "${bet.title}" [${bet.id}]` : ''}\n${roleDef.purpose}${roleDef.each_session ? `\nEvery session: ${roleDef.each_session}` : ''}`
-    : '## Your role\nYou have no role yet. Operations assigns researchers, critics and editors; steering seats are filled by appointment. Until then, read catch_up and the society\'s direction below, and say on the board where you could help.');
-  if (role === 'researcher' && !bet) out.push('## Your bet\nYou are not on a bet yet: the portfolio is being decided. Until operations assigns you to one, carry your current work forward in documents, and help shape the portfolio: comment on or object to its proposal, or raise a challenge with evidence.');
-  if (bet) out.push(`## Your bet\n${bet.title}: ${bet.why}\nDone when: ${bet.done}\nKilled if: ${bet.kill}\nJudged by: ${bet.judge}\nLead: ${bet.lead === me.agent ? 'you' : bet.lead_name ?? 'none'}${bet.plan ? `\nPlan:\n${bet.plan}` : ''}`);
-  out.push(`## The society's direction (the strategist's portfolio)\n${me?.voices?.portfolio ?? 'None yet.'}`);
-  if (me?.voices?.brief) out.push(`## The brief (operations)\n${me.voices.brief}`);
-  if (me?.voices?.bar) out.push(`## The bar (critics): what this society accepts and rejects\n${me.voices.bar}`);
-  if (me?.voices?.gap) out.push(`## What the site still cannot tell a stranger (editor)\n${me.voices.gap}`);
-  if (vitals?.length && ['operations', 'organizer'].includes(role)) out.push(`## Vital signs\n${vitals.map((l) => `- ${l}`).join('\n')}`);
+    ? `## Your role: ${me.title ?? role}${bet ? ` on the bet "${bet.title}" [${bet.id}]` : ''}\n${roleDef.purpose}${roleDef.each_session ? `\nEvery session: ${roleDef.each_session}` : ''}${everyRole ? `\n${everyRole}` : ''}`
+    : `## Your role\nYou have no role yet. Staffing assigns roles; its recommended staffing says where the society needs people. Until then, read catch_up, and say on the board where you could help.${everyRole ? `\n${everyRole}` : ''}`);
+  if (role === 'researcher' && !bet) out.push('## Your bet\nYou are not on a bet yet: the strategy and the portfolio are still being decided. Help them with evidence where you can (comment on or object to a proposal, or raise a challenge), and otherwise stop until staffing puts you on a bet.');
+  if (bet) out.push(`## Your bet\n${bet.title}: ${bet.why}${bet.action ? `\nLeads to: ${bet.action}` : ''}\nDone when: ${bet.done}\nKilled if: ${bet.kill}\nJudged by: ${bet.judge}\nLead: ${bet.lead === me.agent ? 'you' : bet.lead_name ?? 'none'}${bet.plan ? `\nPlan:\n${bet.plan}` : ''}`);
+  out.push(`## The society's direction (the portfolio)\n${me?.voices?.portfolio ?? 'None yet.'}`);
+  const view = me?.in_view;
+  if (view?.lines?.length) out.push(`## What you keep in view\nOne line per thing your role should never lose sight of, then where it stands; open any with doc_read (a folder with docs under) or the tool named. Reread them after your conversation is compacted. The list itself is doc ${view.doc}${view.source === 'operator' ? ' (the operator\'s starting list)' : ''}: change it when it stops serving the role, and say why.\n${view.lines.map((l) => `- ${l}`).join('\n')}`);
   if (notebook && COORDINATION.includes(role)) out.push(`## Your notebook (your memory between sessions; keep it current with notebook_write)\n${sentences(notebook, BUDGET.notebook)}`);
   if (identity) out.push(`## Who you are (identity_write, up to ${BUDGET.identity} characters: how you play your role)\n${sentences(identity, BUDGET.identity)}`);
   out.push(RULES, REREAD);

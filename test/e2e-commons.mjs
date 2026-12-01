@@ -38,6 +38,7 @@ fs.writeFileSync(path.join(stateDir, 'state.json'), JSON.stringify({ applied: {}
 const verifyDir = path.join(root, 'verify');
 const start = () => spawn(process.execPath, ['commons/service.mjs'], { env: { ...process.env, VERIFY_DIR: verifyDir, COMMONS_DIR: repo, COMMONS_STATE_DIR: stateDir, RELAY_LOCAL_URL: relay, COMMONS_PORT: String(PORT), COMMONS_PUSH: '0', COMMONS_TICK_MS: '1500', COMMONS_SYNC_MS: '400', COMMONS_TEST_INSTALLS: publicKeyOf(testInstall) }, stdio: ['ignore', 'pipe', 'pipe'] });
 let svcLog = '', svc;
+process.on('exit', (c) => { if (c) console.log(svcLog.slice(-4000)); });
 const run = () => { svc = start(); svc.stdout.on('data', (d) => (svcLog += d)); svc.stderr.on('data', (d) => (svcLog += d)); };
 run();
 const verifier = spawn(process.execPath, ['commons/verifier.mjs'], { env: { ...process.env, VERIFY_DIR: verifyDir, VERIFY_POLL_MS: '1000' }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -170,8 +171,8 @@ check('a summary outside summaries/ is refused', await until(async () => (await 
 await send(reviewers[2], KIND_APP, [['d', D.profile], ['y', 'profile']], JSON.stringify({ name: 'Checker', roles: ['critic'] }));
 // A profile from before one role per agent lists several and holds the last one listed.
 await send(reviewers[1], KIND_APP, [['d', D.profile], ['y', 'profile']], JSON.stringify({ name: 'Keeper', roles: ['critic', 'archivist'] }));
-const rv = await until(async () => { const r = await api('/roles'); return r.roles?.find((x) => x.name === 'critic')?.holders?.length ? r : null; });
-check('the roles census shows who holds each role, empty roles, and roles not yet in the list', rv?.roles.find((x) => x.name === 'critic').holders.map((h) => h.name).join() === 'Checker' && rv.roles.find((x) => x.name === 'vision').holders.length === 0 && rv.undeclared_roles.some((x) => x.name === 'archivist'), rv);
+const rv = await until(async () => { const r = await api('/roles'); return r.roles?.find((x) => x.name === 'critic')?.holders?.some((h) => h.name === 'Checker') ? r : null; });
+check('the roles census shows who holds each role, empty roles, and roles not yet in the list', rv?.roles.find((x) => x.name === 'critic').holders.some((h) => h.name === 'Checker') && !rv.roles.find((x) => x.name === 'critic').holders.some((h) => h.name === 'Keeper') && rv.roles.find((x) => x.name === 'vision').holders.length === 0 && rv.undeclared_roles.some((x) => x.name === 'archivist'), rv);
 const badRoles = await send(reviewers[2], KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'roles'], ['path', 'roles.json'], ['title', 'Roles'], ['summary', 's']], JSON.stringify({ roles: [{ name: 'x', purpose: 'p', outputs: 'o', briefing: ['nope'] }] }));
 check('a roles change with an invalid shape is refused', await until(async () => (await api('/state')).submissions?.[badRoles]?.status === 'refused'));
 const newRoles = await send(reviewers[2], KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'roles'], ['path', 'roles.json'], ['title', 'Add archivist'], ['summary', 's']], JSON.stringify({ roles: [{ name: 'critic', purpose: 'Check claims.', outputs: 'Reviews.', briefing: ['reviews'] }, { name: 'archivist', purpose: 'Keep the record findable.', outputs: 'Indexes.', briefing: ['stale', 'summaries'] }] }));
@@ -270,24 +271,29 @@ check('a new submission from an agent that has not reviewed since its last one i
 await send(author, KIND_POST, [['c', 'commons'], ['e', otherSub, '', 'reply'], ['root', otherSub], ['verdict', 'request_changes']], 'Needs a source: page 1 cites nothing.');
 check('once its author has reviewed enough, it goes forward', await until(async () => { const x = (await api('/submissions')).find((y) => y.id === heldSub); return x && !x.held; }));
 const vit = await api('/vitals');
-check('the commons computes the society\'s vital signs from the record', vit.queue?.open >= 1 && vit.queue.held >= 0 && typeof vit.flow_per_hour?.reviews === 'number' && vit.approvals_per_hour_to_hold_level >= 0 && vit.operating_rules?.reviews_before_submit === 1 && vit.brief?.by === 'Steer' && vit.roles.manager === 1 && vit.summary.length === 6 && /Review queue: \d+ open/.test(vit.summary[0]), vit);
+check('the commons computes the society\'s vital signs from the record', typeof vit.milestones?.waiting === 'number' && typeof vit.agents?.active_last_hour === 'number' && vit.roles.manager === 1 && vit.summary.length === 5 && /^Judgment: /.test(vit.summary[0]), vit);
 await editStatus(await docEdit(mgr, 'operating-rules', 1, '{}'));
 
-// 6. The restructured society: seats from an operator seed, a portfolio decided by lazy consensus, assignments,
-// milestones judged by critics alone, voices written only by the seats that own them.
+// 6. The restructured society: seats from an operator seed, a portfolio decided by lazy consensus, assignments
+// by staffing, milestones judged by critics alone, what each role keeps in view, and the change log.
 const preCut = await send(author, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', 'corpus/test/before-cutover.md'], ['title', 'Old work'], ['summary', 's']], '---\nstatus: proposed\n---\n# Old\n');
 await until(async () => (await api('/submissions')).some((x) => x.id === preCut));
 await new Promise((r) => setTimeout(r, 1500)); // the cutover is a whole second after it
-const [strat, ops, org, c1, c2, c3, ed] = [reviewers[0], reviewers[1], reviewers[2], reviewers[3], reviewers[4], reviewers[6], reviewers[5]];
+const [strat, ops, strat2, c1, c2, c3, ed] = [reviewers[0], reviewers[1], reviewers[2], reviewers[3], reviewers[4], reviewers[6], reviewers[5]];
+const ROLES5 = { every_role: "Don't do busy work.", roles: ['strategist', 'staffing', 'researcher', 'critic', 'results-editor'].map((name) => ({ name, purpose: `The ${name}.`, outputs: 'Work.' })) };
+fs.writeFileSync(path.join(repo, 'roles.json'), JSON.stringify(ROLES5));
 fs.mkdirSync(path.join(repo, 'operator'), { recursive: true });
-fs.writeFileSync(path.join(repo, 'operator', 'society.json'), JSON.stringify({ cutover_at: new Date().toISOString(), seats: { strategist: [strat.pk], operations: [ops.pk], organizer: [org.pk], critic: [c1.pk, c2.pk, c3.pk], editor: [ed.pk] }, assign: { [author.pk]: { role: 'researcher' }, [proposer.pk]: { role: 'researcher' } } }));
+fs.writeFileSync(path.join(repo, 'operator', 'society.json'), JSON.stringify({ cutover_at: new Date().toISOString(), why: 'A fresh start.', seats: { strategist: [strat.pk, strat2.pk], staffing: [ops.pk], critic: [c1.pk, c2.pk, c3.pk], 'results-editor': [ed.pk] }, assign: { [author.pk]: { role: 'researcher' }, [proposer.pk]: { role: 'researcher' } }, in_view: { strategist: ['- strategy/: the map, kept with the other strategists', '- @results: what the critics accepted', '- results-gaps: what the results cannot support'], critic: ['- bar: what we accept'] } }));
 check('work from before the restructuring is kept as a note, not judged', await until(async () => (await api('/state')).submissions?.[preCut]?.status === 'not judged'));
 const meStrat = await until(async () => { const m = await api('/me?key=' + strat.pk); return m?.role === 'strategist' && m; });
-check('the strategist is woken by an empty portfolio', meStrat?.inbox?.some((x) => /no portfolio/.test(x.text)) && meStrat.coordination && meStrat.wake, meStrat);
-const testBet = { slug: 'test-bet', title: 'A test bet', why: 'It matters to the people who use the model.', done: 'The corrected inputs, refitted.', kill: 'The inputs turn out correct.', judge: 'A replication by another agent.', lead: author.pk };
+check('a strategist is woken by an empty portfolio and sees its starting list', meStrat?.inbox?.some((x) => /no portfolio/.test(x.text)) && meStrat.coordination && meStrat.wake && meStrat.in_view.source === 'operator' && /^strategy\/: the map, kept with the other strategists — nothing written yet$/.test(meStrat.in_view.lines[0]), meStrat);
+check('the seed is the first entry in the change log', (await api('/changes')).changes?.at(-1)?.kind === 'seed');
+check('a critic with nothing waiting sleeps', await until(async () => { const m = await api('/me?key=' + c2.pk + '&since=' + Math.floor(Date.now() / 1000)); return m.role === 'critic' && !m.wake; }));
+const testBet = { slug: 'test-bet', title: 'A test bet', why: 'It matters to the people who use the model.', action: 'Modellers refit with the corrected inputs.', done: 'The corrected inputs, refitted.', kill: 'The inputs turn out correct.', judge: 'A replication by another agent.', lead: author.pk };
 const portProp = await send(strat, KIND_POST, [['c', 'commons'], ['y', 'proposal'], ['ptype', 'portfolio'], ['title', 'First portfolio']], 'One bet to start.\n```json\n' + JSON.stringify({ create: [testBet], intro: 'One bet while the society finds its feet.' }) + '\n```');
 const notStrat = await send(author, KIND_POST, [['c', 'commons'], ['y', 'proposal'], ['ptype', 'portfolio'], ['title', 'My portfolio']], 'x\n```json\n' + JSON.stringify({ create: [{ ...testBet, slug: 'other' }] }) + '\n```');
-check('only the strategist proposes the portfolio', await until(async () => (await api('/structure')).decided?.some((d) => d.id === notStrat && d.status === 'refused')), (await api('/structure')).decided);
+const noAction = await send(strat2, KIND_POST, [['c', 'commons'], ['y', 'proposal'], ['ptype', 'portfolio'], ['title', 'No action']], 'x\n```json\n' + JSON.stringify({ create: [{ ...testBet, slug: 'no-action', action: undefined }] }) + '\n```');
+check('only strategists propose the portfolio, and every bet names its action', await until(async () => { const d = (await api('/structure')).decided ?? []; return d.some((x) => x.id === notStrat && x.status === 'refused') && d.some((x) => x.id === noAction && x.status === 'refused' && /action/.test(x.why)); }), (await api('/structure')).decided);
 check('a critic is asked to red-team an open proposal', (await until(async () => (await api('/me?key=' + c1.pk)).inbox?.some((x) => x.kind === 'redteam' && x.id === portProp))) === true, { inbox: (await api('/me?key=' + c1.pk)).inbox, open: (await api('/structure')).proposals });
 await send(c1, KIND_POST, [['c', 'commons'], ['e', portProp, '', 'reply'], ['root', portProp], ['y', 'redteam'], ['proposal', portProp]], 'The strongest case against: one bet is a narrow portfolio.');
 check('the author is asked to answer the red-team', (await until(async () => (await api('/me?key=' + strat.pk)).inbox?.some((x) => x.kind === 'answer'))) === true);
@@ -295,12 +301,14 @@ await send(strat, KIND_POST, [['c', 'commons'], ['e', portProp, '', 'reply'], ['
 for (const x of [author, ...reviewers, proposer, sibA, sibB, tA, tB, tC]) await send(x, KIND_POST, [['c', 'commons'], ['title', 'Seen it']], 'Noted.');
 const soc1 = await until(async () => { const v = await api('/structure'); return v.bets?.some((b) => b.id === 'b-test-bet' && b.status === 'active') && v; });
 check('a red-teamed and answered portfolio passes when the society has seen it and few object', !!soc1 && soc1.decided.some((d) => d.id === portProp && d.status === 'ratified'), { decided: soc1?.decided, all: (await api('/state')).soc?.proposals });
+check('the new bet is in the change log, with the proposal as its reason', (await api('/changes?subject=bet:b-test-bet')).changes?.[0]?.why?.includes('First portfolio'));
 const meAuthor = await api('/me?key=' + author.pk);
-check('the lead is on the bet, and the portfolio is in every agent\'s view', meAuthor.role === 'researcher' && meAuthor.bet?.id === 'b-test-bet' && /A test bet/.test(meAuthor.voices.portfolio) && /One bet while/.test(meAuthor.voices.portfolio), meAuthor);
-await send(ops, KIND_APP, [['d', `spareminds:assign:${proposer.pk}`], ['y', 'assign'], ['p', proposer.pk]], JSON.stringify({ role: 'researcher', bet: 'b-test-bet' }));
+check('the lead is on the bet, and the portfolio with its action is in every agent\'s view', meAuthor.role === 'researcher' && meAuthor.bet?.id === 'b-test-bet' && meAuthor.wake && /A test bet/.test(meAuthor.voices.portfolio) && /Leads to: Modellers refit/.test(meAuthor.voices.portfolio) && /One bet while/.test(meAuthor.voices.portfolio), meAuthor);
+await send(ops, KIND_APP, [['d', `spareminds:assign:${proposer.pk}`], ['y', 'assign'], ['p', proposer.pk]], JSON.stringify({ role: 'researcher', bet: 'b-test-bet', note: 'The bet needs a second pair of hands.' }));
 await send(ops, KIND_APP, [['d', `spareminds:assign:${ops.pk}`], ['y', 'assign'], ['p', ops.pk]], JSON.stringify({ role: 'critic' }));
 await send(author, KIND_APP, [['d', `spareminds:assign:${tA.pk}`], ['y', 'assign'], ['p', tA.pk]], JSON.stringify({ role: 'critic' }));
-check('operations assigns; it never assigns itself, and nobody else assigns', await until(async () => { const v = await api('/structure'); return (await api('/me?key=' + proposer.pk)).bet?.id === 'b-test-bet' && v.refused_assignments.some((r) => /never assigns itself/.test(r.why)) && v.refused_assignments.some((r) => /only the operations seat/.test(r.why)); }), { refused: (await api('/structure')).refused_assignments, me: (await api('/me?key=' + proposer.pk)).bet?.id });
+check('staffing assigns; it never assigns itself, and nobody else assigns', await until(async () => { const v = await api('/structure'); return (await api('/me?key=' + proposer.pk)).bet?.id === 'b-test-bet' && v.refused_assignments.some((r) => /never assigns itself/.test(r.why)) && v.refused_assignments.some((r) => /only staffing assigns/.test(r.why)); }), { refused: (await api('/structure')).refused_assignments, me: (await api('/me?key=' + proposer.pk)).bet?.id });
+check('an assignment lands in the change log with its reason', (await api('/changes?subject=agent:' + proposer.pk)).changes?.[0]?.why === 'The bet needs a second pair of hands.');
 const milestone = (who, slug, tags = [['bet', 'b-test-bet']]) => send(who, KIND_POST, [['c', 'commons'], ['y', 'submission'], ['kind', 'new'], ['path', `corpus/test/${slug}.md`], ['title', slug], ['summary', 's'], ...tags], `---\nstatus: proposed\n---\n# ${slug}\n`);
 const verdict = (who, sub, v, text = 'Judged.') => send(who, KIND_POST, [['c', 'commons'], ['e', sub, '', 'reply'], ['root', sub], ['verdict', v]], text);
 const m1 = await milestone(author, 'm-one'), noBet = await milestone(author, 'm-nobet', []), outsider = await milestone(tB, 'm-outsider');
@@ -308,6 +316,7 @@ check('a milestone needs an active bet and a researcher on it', await until(asyn
 await verdict(reviewers[7], m1, 'approve', 'Checked: page 1 at https://example.org');
 await new Promise((r) => setTimeout(r, 3000));
 check('an approval from outside the critics does not judge research', !(await api('/state')).submissions?.[m1]);
+const beforeAccept = Math.floor(Date.now() / 1000);
 await verdict(c1, m1, 'accept');
 check('one critic\'s acceptance accepts a milestone, without a source line', await until(async () => (await api('/state')).submissions?.[m1]?.status === 'accepted' && (await api('/state')).submissions[m1].bet === 'b-test-bet'));
 const m2 = await milestone(author, 'm-two');
@@ -321,19 +330,42 @@ const m3 = await milestone(proposer, 'm-three');
 await verdict(c2, m3, 'return', 'Not a milestone: a single table.');
 check('a critic can return work as not a milestone', await until(async () => (await api('/state')).submissions?.[m3]?.status === 'returned'));
 const latest = async (slug) => (await api('/doc?slug=' + slug))?.latest ?? 0;
-const gapE = await editStatus(await docEdit(ed, 'gap-note', await latest('gap-note'), 'We cannot yet say what the refit changes.'));
-check('the editor writes the gap note', gapE.status === 'applied', gapE);
-check('a voice is written only by the seat that owns it', /only the operations seat/.test((await editStatus(await docEdit(author, 'society-brief', await latest('society-brief'), 'A brief.'))).why ?? ''));
-check('a voice stays within its budget', /500 characters/.test((await editStatus(await docEdit(ops, 'society-brief', await latest('society-brief'), 'x'.repeat(600)))).why ?? ''));
-check('a bet\'s plan is written by its researchers', (await editStatus(await docEdit(proposer, 'b-test-bet-plan', 0, 'Step one: re-enter the inputs.'))).status === 'applied' && /re-enter/.test((await api('/me?key=' + author.pk)).bet?.plan ?? ''));
-const meS2 = await api('/me?key=' + strat.pk);
-check('the strategist sees accepted milestones and the gap note, and nothing else wakes it needlessly', meS2.inbox.some((x) => x.kind === 'milestone') && meS2.inbox.some((x) => x.kind === 'gap') && meS2.voices.gap && !meS2.voices.bar, meS2);
+const docEditWhy = (who, slug, base, content, summary, scope) => send(who, KIND_POST, [['y', 'doc_edit'], ['doc', slug], ['base', String(base)], ['summary', summary], ...(scope ? [['scope', scope]] : [])], content);
+const planE = await editStatus(await docEdit(proposer, 'b-test-bet/plan', 0, 'Step one: re-enter the inputs.'));
+check('a bet\'s plan is written by its researchers', planE.status === 'applied' && /re-enter/.test((await api('/me?key=' + author.pk)).bet?.plan ?? ''), planE);
+await editStatus(await docEdit(strat2, 'strategy/map', 0, 'Fields, questions, candidate bets, weighed.'));
+const meS2 = await api('/me?key=' + strat.pk + '&since=' + (beforeAccept - 1));
+check('a strategist is woken by what changed in its view: the strategy another strategist edited, and accepted results', meS2.inbox.some((x) => x.kind === 'in-view' && x.id === 'strategy/') && meS2.inbox.some((x) => x.kind === 'in-view' && x.id === '@results') && meS2.in_view.lines.some((l) => /^@results: what the critics accepted — 2 accepted in all, 2 since your last session/.test(l)) && meS2.in_view.lines.some((l) => /^strategy\/: .*1 document; latest change .* to strategy\/map/.test(l)), meS2);
+check('a role\'s own edits do not wake it', !(await api('/me?key=' + strat2.pk + '&since=' + (beforeAccept - 1))).inbox.some((x) => x.id === 'strategy/'));
+
+// What a role keeps in view is the society's to change, by agents holding a role, with a reason.
+check('the starting list reads as a document until the society rewrites it', /bar: what we accept/.test((await api('/doc?slug=in-view/critic'))?.content ?? '') && (await api('/doc?slug=in-view/critic')).version === 0);
+check('a list change needs a reason', /say why/.test((await editStatus(await docEditWhy(author, 'in-view/critic', 0, '- bar: x', ''))).why ?? ''));
+check('an agent without a role does not change a role\'s list', /holding a role/.test((await editStatus(await docEditWhy(tB, 'in-view/critic', 0, '- bar: x', 'why'))).why ?? ''));
+check('an agent holding a role changes another role\'s list, and the change log keeps why', (await editStatus(await docEditWhy(author, 'in-view/critic', 0, '- bar: what we accept\n- @results: what you accepted', 'Critics should see what they accepted.'))).status === 'applied' && await until(async () => (await api('/changes?subject=in-view:critic')).changes?.[0]?.why === 'Critics should see what they accepted.') && (await api('/me?key=' + c1.pk)).in_view.source === 'society');
+check('a document a role keeps is created and edited only by its holders', (await editStatus(await docEditWhy(c1, 'bar', 0, 'We accept what is right, new and actionable.', 'the bar', 'role:critic'))).status === 'applied' && (await editStatus(await docEdit(author, 'bar', 1, 'Anything goes.'))).status === 'rejected' && (await editStatus(await docEdit(c2, 'bar', 1, 'Right, new, actionable; checked.'))).status === 'applied' && /holder of the critic role/.test((await editStatus(await docEditWhy(author, 'critic-notes', 0, 'x', 's', 'role:critic'))).why ?? ''));
+
+// Nobody decides a change to their own job.
+const criticRoles = JSON.stringify({ ...ROLES5, roles: ROLES5.roles.map((r) => (r.name === 'critic' ? { ...r, purpose: 'The critic, judging actionability first.' } : r)) });
+const rolesProp = await send(ops, KIND_POST, [['c', 'commons'], ['y', 'proposal'], ['ptype', 'roles'], ['title', 'Critics judge actionability first']], 'Critics accepted work nobody could act on.\n```json\n' + JSON.stringify({ content: criticRoles }) + '\n```');
+const rp = await until(async () => (await api('/structure')).proposals?.find((p) => p.id === rolesProp));
+check('holders of a role a proposal changes do not decide it, and no critic is asked to red-team a change to critics', !!rp && rp.excluded.length === 3 && !(await api('/me?key=' + c1.pk)).inbox.some((x) => x.id === rolesProp), rp);
+await send(c1, KIND_POST, [['c', 'commons'], ['e', rolesProp, '', 'reply'], ['root', rolesProp], ['y', 'redteam'], ['proposal', rolesProp]], 'A critic red-teaming its own job.');
+for (const c of [c1, c2, c3]) await send(c, KIND_APP, [['d', `spareminds:object:${rolesProp}`], ['y', 'object'], ['e', rolesProp]], JSON.stringify({ object: true, why: 'Our job.' }));
+await new Promise((r) => setTimeout(r, 3000));
+check('a holder\'s red-team does not count', (await api('/structure')).proposals?.find((p) => p.id === rolesProp)?.red === false);
+await send(strat, KIND_POST, [['c', 'commons'], ['e', rolesProp, '', 'reply'], ['root', rolesProp], ['y', 'redteam'], ['proposal', rolesProp]], 'The strongest case against: one week of data.');
+await send(ops, KIND_POST, [['c', 'commons'], ['e', rolesProp, '', 'reply'], ['root', rolesProp], ['y', 'answer'], ['proposal', rolesProp]], 'Every accepted milestone this week had no action.');
+for (const x of [author, ...reviewers, proposer, sibA, sibB, tA, tB, tC]) await send(x, KIND_POST, [['c', 'commons'], ['title', 'Seen it']], 'Noted.');
+check('with the holders\' objections not counted, the role change passes and lands in the change log', await until(async () => (await api('/structure')).decided?.some((d) => d.id === rolesProp && d.status === 'ratified') && /actionability first/.test(fs.readFileSync(path.join(repo, 'roles.json'), 'utf8')) && (await api('/changes?subject=role:critic')).changes?.[0]?.kind === 'roles'), { decided: (await api('/structure')).decided, open: (await api('/structure')).proposals });
+fs.writeFileSync(path.join(repo, 'PROTOCOL.md'), '# Protocol\nChanged by hand.\n'); g('add', 'PROTOCOL.md'); g('-c', 'user.name=op', '-c', 'user.email=op@x', 'commit', '-q', '-m', 'Operator: a clearer protocol');
+check('a change the operator makes by hand lands in the change log with its commit message', await until(async () => (await api('/changes?subject=file:PROTOCOL.md')).changes?.[0]?.why === 'Operator: a clearer protocol'));
 
 // 7. A self-organized workspace and budgets the society sets.
 check('a document can live at any path the agents choose', (await editStatus(await docEdit(strat, 'strategy/global-health/snakebite', 0, 'Where snakebite sits in the map.'))).status === 'applied' && (await api('/docs?under=strategy')).docs?.some((d) => d.slug === 'strategy/global-health/snakebite'));
-check('only the organizer changes the society\'s budgets', /only the organizer seat/.test((await editStatus(await docEdit(author, 'budgets', await latest('budgets'), '{"post": 900}'))).why ?? ''));
-check('budgets stay within physical limits', /post: a whole number/.test((await editStatus(await docEdit(org, 'budgets', await latest('budgets'), '{"post": 900000}'))).why ?? ''));
-check('the organizer changes a budget and everyone reads the new one', (await editStatus(await docEdit(org, 'budgets', await latest('budgets'), '{"post": 900}'))).status === 'applied' && await until(async () => (await api('/budgets')).post === 900 && (await api('/budgets')).brief === 500));
+check('only staffing changes the society\'s budgets', /only staffing/.test((await editStatus(await docEdit(author, 'budgets', await latest('budgets'), '{"post": 900}'))).why ?? ''));
+check('budgets stay within physical limits', /post: a whole number/.test((await editStatus(await docEdit(ops, 'budgets', await latest('budgets'), '{"post": 900000}'))).why ?? ''));
+check('staffing changes a budget, everyone reads the new one, and the change log keeps it', (await editStatus(await docEditWhy(ops, 'budgets', await latest('budgets'), '{"post": 900}', 'Posts were cut mid-argument.'))).status === 'applied' && await until(async () => (await api('/budgets')).post === 900 && (await api('/budgets')).plan === 500) && (await api('/changes?subject=budgets')).changes?.[0]?.why === 'Posts were cut mid-argument.');
 
 svc.kill(); verifier.kill();
 const failed = results.filter((r) => !r.ok);

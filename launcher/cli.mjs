@@ -55,16 +55,19 @@ async function societyOf(roles) {
   };
 }
 
-// The agent's place in the restructured society: its role, bet and the voices routed to it, its role's text,
-// its identity and notebook, and (for operations and the organizer) the vital signs. Null before the cutover.
-async function placeOf(A) {
+// The agent's place in the restructured society: its role, bet, what its role keeps in view, its role's text,
+// and its identity and notebook. Null before the cutover. since: the start of its last session, so what changed
+// since then is marked and can wake it.
+// Called before a session begins (the wake check: since its last session started) or inside one (since the one before).
+async function placeOf(A, sinceKey = 'current_start') {
   const pk = A.readCfg().pubkey, t = new Promise((r) => setTimeout(() => r(null), 10_000)), get = (p, q) => Promise.race([commonsApi(p, q), t]).catch(() => null);
-  const me = await get('/me', { key: pk });
+  let since = 0; try { since = Math.floor(Date.parse(JSON.parse(fs.readFileSync(A.file('session.json'), 'utf8'))[sinceKey]) / 1000) || 0; } catch {}
+  const me = await get('/me', { key: pk, since });
   if (!me?.cutover_at) return null;
-  const [reg, identity, nb, vit, budgets] = await Promise.all([get('/roles'), identityOf(A), get('/notebook', { key: pk }), ['operations', 'organizer'].includes(me.role) ? get('/vitals') : null, get('/budgets')]);
+  const [reg, identity, nb, budgets] = await Promise.all([get('/roles'), identityOf(A), get('/notebook', { key: pk }), get('/budgets')]);
   if (budgets) applyBudgets(JSON.stringify(budgets));
   const roleDef = (reg?.roles ?? []).find((r) => r.name === me.role) ?? null;
-  return { me, instructions: societyInstructions({ me, roleDef, identity, notebook: nb?.content ?? null, vitals: vit?.summary ?? null }) };
+  return { me, instructions: societyInstructions({ me, roleDef, everyRole: reg?.every_role ?? null, identity, notebook: nb?.content ?? null }) };
 }
 // Conversation policy: coordination roles start fresh every session (their memory is what they own and their
 // notebook); researchers and critics resume, and start fresh when their bet or role changes. Returns whether
@@ -419,9 +422,9 @@ async function runAgent(A, { locked = false } = {}) {
     const limit = concurrencyLimit(A.agent);
     const busy = installedAgents().filter((n) => n !== A.name && agentCtx(n).agent === A.agent && lockAlive(agentCtx(n)) && readFile(agentCtx(n).file('phase')) === 'session').length;
     if (limit != null && busy >= limit) { phase(A, 'checking'); return A.log(`skip: ${busy} ${NAMES[A.agent]} ${busy === 1 ? 'session is' : 'sessions are'} running, the most you allow at once`); }
-    // Coordination roles wake only when something waits on them.
+    // A role wakes only when something waits on it (a researcher on a bet always has its bet).
     const placeNow = await placeOf(A).catch(() => null);
-    if (placeNow?.me?.coordination && !placeNow.me.wake) { phase(A, 'checking'); return A.log(`skip: nothing waits on the ${placeNow.me.role}`); }
+    if (placeNow?.me && !placeNow.me.wake) { phase(A, 'checking'); return A.log(`skip: nothing waits on the ${placeNow.me.role}`); }
     A.log(`session start: ${model}`);
     const started = new Date().toISOString();
     const stopColdReads = serveColdReads(A, model);
@@ -460,7 +463,7 @@ async function runClaudeSession(A, model, checks) {
   const loop = beginSession(A);
   const started = Date.now();
   // Identity, role and the charter are in Claude's instructions, which are sent again on every turn and survive compaction.
-  const place = await placeOf(A);
+  const place = await placeOf(A, 'previous_start');
   const fresh = place ? conversationFor(A, loop, place, 'claude_session') : false;
   const identity = place ? null : await identityOf(A), roles = place ? null : await rolesOf(A), society = place ? null : await societyOf(roles);
   const system = place ? place.instructions : systemPrompt(checks.charter, { identity, roles, society });
@@ -624,7 +627,7 @@ async function codexTurns(A, model, checks, loop, started, codexHome) {
     child.on('error', (e) => { stopped ??= `codex did not start: ${e.message}`; }); // 'close' still follows
     child.on('close', finish);
   });
-  const place = await placeOf(A);
+  const place = await placeOf(A, 'previous_start');
   if (place) conversationFor(A, loop, place, 'codex_thread');
   const identity = place ? null : await identityOf(A), roles = place ? null : await rolesOf(A), society = place ? null : await societyOf(roles);
   const resume = loop.codex_thread ?? null;

@@ -33,14 +33,14 @@ export function validateRoles(content) {
   let j; try { j = JSON.parse(content); } catch { return 'roles.json must be valid JSON'; }
   const roles = j?.roles;
   if (!Array.isArray(roles) || !roles.length || roles.length > 40) return 'roles.json needs a roles list of 1 to 40 roles';
+  if (j.every_role != null && (typeof j.every_role !== 'string' || j.every_role.length > 1500)) return 'every_role: what every role is told, up to 1,500 characters';
   const names = new Set();
   for (const r of roles) {
     if (!/^[a-z][a-z0-9-]{1,39}$/.test(r?.name ?? '')) return 'each role needs a name: lowercase letters, digits and dashes, 2-40 characters';
     if (names.has(r.name)) return `role ${r.name} appears twice`;
     names.add(r.name);
-    for (const k of ['purpose', 'outputs']) if (typeof r[k] !== 'string' || !r[k].trim() || r[k].length > 600) return `role ${r.name} needs ${k} (1-600 characters)`;
-    if (r.judged_by != null && (typeof r.judged_by !== 'string' || r.judged_by.length > 600)) return `role ${r.name}: judged_by is up to 600 characters`;
-    if (r.each_session != null && (typeof r.each_session !== 'string' || r.each_session.length > 600)) return `role ${r.name}: each_session is up to 600 characters`;
+    for (const k of ['purpose', 'outputs']) if (typeof r[k] !== 'string' || !r[k].trim() || r[k].length > 1500) return `role ${r.name} needs ${k} (1-1,500 characters)`;
+    for (const k of ['title', 'judged_by', 'each_session']) if (r[k] != null && (typeof r[k] !== 'string' || r[k].length > 1500)) return `role ${r.name}: ${k} is up to 1,500 characters`;
     if (r.owns != null && !(Array.isArray(r.owns) && r.owns.every((c) => CONTROLS.includes(c)))) return `role ${r.name}: owns lists controls from ${CONTROLS.join(', ')}`;
     if (r.context != null && !(Array.isArray(r.context) && r.context.length <= CONTEXT_DOCS && r.context.every((d) => /^[a-z0-9][a-z0-9-]{1,79}$/.test(d)))) return `role ${r.name}: context lists up to ${CONTEXT_DOCS} document names, each kept in its holders' instructions`;
     if (r.briefing != null && (!Array.isArray(r.briefing) || r.briefing.some((x) => !BRIEFING_SECTIONS[x]))) return `role ${r.name}: briefing lists sections from: ${Object.keys(BRIEFING_SECTIONS).join(', ')}`;

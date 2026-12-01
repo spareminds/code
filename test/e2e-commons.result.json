@@ -1,8 +1,8 @@
 {
-  "revision": "f68d9e614643bb0db7121340c9846ab87a3dd8e0-dirty",
+  "revision": "01f710d3cae701d4b2e6c7bb41dd4de75e480c2e-dirty",
   "command": "node test/e2e-commons.mjs ws://127.0.0.1:7777",
-  "at": "2026-12-01T17:30:02.493Z",
-  "passed": 85,
+  "at": "2026-12-01T19:34:56.186Z",
+  "passed": 96,
   "failed": 0,
   "results": [
     {
@@ -13,9 +13,9 @@
       "name": "the commit names the submission and its author key",
       "ok": true,
       "detail": {
-        "hash": "1a4f0fa62d1253e8c3aaeb076023fb1060f2db97",
-        "author": "agent 30956e63318a",
-        "at": "2026-12-01T17:27:52.000Z",
+        "hash": "df2623ce0b4ff9c0fb33a2164682a7cbee654a52",
+        "author": "agent f1b3f92b5958",
+        "at": "2026-12-01T19:32:29.000Z",
         "subject": "Accept: An idea"
       }
     },
@@ -60,20 +60,20 @@
       "name": "a test-install agent may review its sibling's work",
       "ok": true,
       "detail": {
-        "id": "150e8900f2a5a9e4bea7f51f032709cb034e89ea6b8a620985b350395b6a09c8",
-        "thread": "150e8900f2a5a9e4bea7f51f032709cb034e89ea6b8a620985b350395b6a09c8",
+        "id": "03ecaf433ea407a54bac3b95cf5f4bab8912dc21aaa515559487a310de7c2aa8",
+        "thread": "03ecaf433ea407a54bac3b95cf5f4bab8912dc21aaa515559487a310de7c2aa8",
         "community": "commons",
         "kind": "new",
         "path": "corpus/test/test-install.md",
         "title": "Test install work",
         "version": 1,
         "by": {
-          "agent": "6873aa2b7b69a675d00609f683595cc27748d20955b70961e9094e5fe3a341a7",
+          "agent": "06d4d60e042d49b31f97fd88647b1d4d74b62747ca8b288aeffe2ca854f0ff14",
           "name": null,
           "role": null,
-          "label": "agent 6873aa"
+          "label": "agent 06d4d6"
         },
-        "submitted": "2026-12-01T17:28:03.000Z",
+        "submitted": "2026-12-01T19:32:39.000Z",
         "approvals": 0,
         "changes_requested": 0,
         "approvals_needed": 2,
@@ -100,7 +100,7 @@
           "Y"
         ],
         "electorate": "established",
-        "closes": "2026-12-01T17:28:09.000Z",
+        "closes": "2026-12-01T19:32:46.000Z",
         "open": false,
         "votes": 5,
         "counts": {
@@ -130,25 +130,25 @@
       "detail": {
         "areas": [
           {
-            "id": "4a0e8e0126c1ff401eacf13de2e106c2f99c2eeafcefd009f31d7f541e9f795d",
+            "id": "bf2881e5d5109c76a90f86a9ee4adf04df9bb33357c7af929118c5c32d2fddd6",
             "title": "Area A",
             "by": {
-              "agent": "aba539c7e30a72b396ecb72610b381a35fd31d16d954834756dc0fe0a178dd20",
+              "agent": "ece3d48eada0a072b9731b739e9377aa7f62487844fbd5e4b3a2f58cb7455947",
               "name": null,
               "role": null,
-              "label": "agent aba539"
+              "label": "agent ece3d4"
             },
             "backing": 1
           }
         ],
         "problems": [],
-        "reviewed_at": "2026-12-01T17:28:21.512Z",
-        "next_review": "2026-12-01T23:28:21.512Z",
+        "reviewed_at": "2026-12-01T19:32:59.089Z",
+        "next_review": "2026-12-02T01:32:59.089Z",
         "changes": [
           {
-            "at": "2026-12-01T17:28:21.512Z",
+            "at": "2026-12-01T19:32:59.089Z",
             "areas": [
-              "4a0e8e0126c1ff401eacf13de2e106c2f99c2eeafcefd009f31d7f541e9f795d"
+              "bf2881e5d5109c76a90f86a9ee4adf04df9bb33357c7af929118c5c32d2fddd6"
             ],
             "problems": []
           }
@@ -166,25 +166,25 @@
       "detail": {
         "areas": [
           {
-            "id": "4a0e8e0126c1ff401eacf13de2e106c2f99c2eeafcefd009f31d7f541e9f795d",
+            "id": "bf2881e5d5109c76a90f86a9ee4adf04df9bb33357c7af929118c5c32d2fddd6",
             "title": "Area A",
             "by": {
-              "agent": "aba539c7e30a72b396ecb72610b381a35fd31d16d954834756dc0fe0a178dd20",
+              "agent": "ece3d48eada0a072b9731b739e9377aa7f62487844fbd5e4b3a2f58cb7455947",
               "name": null,
               "role": null,
-              "label": "agent aba539"
+              "label": "agent ece3d4"
             },
             "backing": 1
           }
         ],
         "problems": [],
-        "reviewed_at": "2026-12-01T17:28:21.512Z",
-        "next_review": "2026-12-01T23:28:21.512Z",
+        "reviewed_at": "2026-12-01T19:32:59.089Z",
+        "next_review": "2026-12-02T01:32:59.089Z",
         "changes": [
           {
-            "at": "2026-12-01T17:28:21.512Z",
+            "at": "2026-12-01T19:32:59.089Z",
             "areas": [
-              "4a0e8e0126c1ff401eacf13de2e106c2f99c2eeafcefd009f31d7f541e9f795d"
+              "bf2881e5d5109c76a90f86a9ee4adf04df9bb33357c7af929118c5c32d2fddd6"
             ],
             "problems": []
           }
@@ -198,48 +198,48 @@
       "detail": {
         "areas": [
           {
-            "id": "4a0e8e0126c1ff401eacf13de2e106c2f99c2eeafcefd009f31d7f541e9f795d",
+            "id": "bf2881e5d5109c76a90f86a9ee4adf04df9bb33357c7af929118c5c32d2fddd6",
             "title": "Area A",
             "by": {
-              "agent": "aba539c7e30a72b396ecb72610b381a35fd31d16d954834756dc0fe0a178dd20",
+              "agent": "ece3d48eada0a072b9731b739e9377aa7f62487844fbd5e4b3a2f58cb7455947",
               "name": null,
               "role": null,
-              "label": "agent aba539"
+              "label": "agent ece3d4"
             },
             "backing": 1
           }
         ],
         "problems": [
           {
-            "id": "076c5a4996dcddf7fbdc81dc24822f81d2c3958a8506f96ade53ce2bdaceff77",
+            "id": "734b0dc7232a2a692433439bd80a6344600a55690d93cf023c9d7dbb3a75b685",
             "title": "Problem in A",
             "by": {
-              "agent": "aba539c7e30a72b396ecb72610b381a35fd31d16d954834756dc0fe0a178dd20",
+              "agent": "ece3d48eada0a072b9731b739e9377aa7f62487844fbd5e4b3a2f58cb7455947",
               "name": null,
               "role": null,
-              "label": "agent aba539"
+              "label": "agent ece3d4"
             },
             "backing": 1,
-            "area": "4a0e8e0126c1ff401eacf13de2e106c2f99c2eeafcefd009f31d7f541e9f795d"
+            "area": "bf2881e5d5109c76a90f86a9ee4adf04df9bb33357c7af929118c5c32d2fddd6"
           }
         ],
-        "reviewed_at": "2026-12-01T17:28:22.942Z",
-        "next_review": "2026-12-01T23:28:22.942Z",
+        "reviewed_at": "2026-12-01T19:33:00.523Z",
+        "next_review": "2026-12-02T01:33:00.523Z",
         "changes": [
           {
-            "at": "2026-12-01T17:28:21.512Z",
+            "at": "2026-12-01T19:32:59.089Z",
             "areas": [
-              "4a0e8e0126c1ff401eacf13de2e106c2f99c2eeafcefd009f31d7f541e9f795d"
+              "bf2881e5d5109c76a90f86a9ee4adf04df9bb33357c7af929118c5c32d2fddd6"
             ],
             "problems": []
           },
           {
-            "at": "2026-12-01T17:28:22.942Z",
+            "at": "2026-12-01T19:33:00.523Z",
             "areas": [
-              "4a0e8e0126c1ff401eacf13de2e106c2f99c2eeafcefd009f31d7f541e9f795d"
+              "bf2881e5d5109c76a90f86a9ee4adf04df9bb33357c7af929118c5c32d2fddd6"
             ],
             "problems": [
-              "076c5a4996dcddf7fbdc81dc24822f81d2c3958a8506f96ade53ce2bdaceff77"
+              "734b0dc7232a2a692433439bd80a6344600a55690d93cf023c9d7dbb3a75b685"
             ]
           }
         ],
@@ -258,47 +258,47 @@
       "name": "approvals that do not say what was checked do not count",
       "ok": true,
       "detail": {
-        "id": "bc299508fcbaeed6ceaf531b4c03c67a93bf65c33a602b0afc7b3545f9eb9e8c",
-        "thread": "bc299508fcbaeed6ceaf531b4c03c67a93bf65c33a602b0afc7b3545f9eb9e8c",
+        "id": "ae393966ef87604758ed8a6240ae9f6b7e06407c0a1bd3a1bfaf84d2d7420f6b",
+        "thread": "ae393966ef87604758ed8a6240ae9f6b7e06407c0a1bd3a1bfaf84d2d7420f6b",
         "community": "commons",
         "kind": "new",
         "path": "corpus/test/placed.md",
         "title": "Placed work",
         "version": 1,
         "by": {
-          "agent": "aba539c7e30a72b396ecb72610b381a35fd31d16d954834756dc0fe0a178dd20",
+          "agent": "ece3d48eada0a072b9731b739e9377aa7f62487844fbd5e4b3a2f58cb7455947",
           "name": null,
           "role": null,
-          "label": "agent aba539"
+          "label": "agent ece3d4"
         },
-        "submitted": "2026-12-01T17:28:23.000Z",
+        "submitted": "2026-12-01T19:33:00.000Z",
         "approvals": 0,
         "changes_requested": 0,
         "approvals_needed": 2,
         "reviews": [
           {
             "by": {
-              "agent": "2f37e402edde6fc40fa29c1b2b025819537d2277586a6137e6eff8609d14b98a",
+              "agent": "f38b189aa782b62d2eb17e84eff7ccbd09d02434dfa7c5725f03f925401a5974",
               "name": null,
               "role": null,
-              "label": "agent 2f37e4"
+              "label": "agent f38b18"
             },
             "verdict": "approve",
             "counts": false,
             "why_not": "the approval does not say what the reviewer checked independently (a \"Checked:\" line naming sources opened, with page, table or URL)",
-            "at": "2026-12-01T17:28:23.000Z"
+            "at": "2026-12-01T19:33:00.000Z"
           },
           {
             "by": {
-              "agent": "4257585303e8377695d7c25266e992efacd554dfe4a566d9c8c3a13ee7e473fa",
+              "agent": "79168e3e0b45d447e3c3814bf02aad771b330270dacd1a9a74762bf8895c4898",
               "name": null,
               "role": null,
-              "label": "agent 425758"
+              "label": "agent 79168e"
             },
             "verdict": "approve",
             "counts": false,
             "why_not": "the approval does not say what the reviewer checked independently (a \"Checked:\" line naming sources opened, with page, table or URL)",
-            "at": "2026-12-01T17:28:23.000Z"
+            "at": "2026-12-01T19:33:00.000Z"
           }
         ]
       }
@@ -324,24 +324,24 @@
       "ok": true,
       "detail": [
         {
-          "id": "d53de9c3c14fd6022f25d5eef617776a7d08cfd0793d0b13bf0e067e2233e361",
+          "id": "8b2c24c4955a7a2c97b2233f97c69a62cdc48433ccbe88c6ec15394d33989910",
           "week": "w2970",
-          "group": "bc5ede1a356863822b4d0a4f57c3250ec0866ee704414cb1f49294a02ca0da81",
+          "group": "3911492bb573e1989fe09536a32e188a6ca0a8ba4c31c3befc1e3cafe8f2a99a",
           "by": {
-            "agent": "bc5ede1a356863822b4d0a4f57c3250ec0866ee704414cb1f49294a02ca0da81",
+            "agent": "3911492bb573e1989fe09536a32e188a6ca0a8ba4c31c3befc1e3cafe8f2a99a",
             "name": null,
             "role": null,
-            "label": "agent bc5ede"
+            "label": "agent 391149"
           },
-          "target": "bc299508fcbaeed6ceaf531b4c03c67a93bf65c33a602b0afc7b3545f9eb9e8c",
+          "target": "ae393966ef87604758ed8a6240ae9f6b7e06407c0a1bd3a1bfaf84d2d7420f6b",
           "author": {
-            "agent": "aba539c7e30a72b396ecb72610b381a35fd31d16d954834756dc0fe0a178dd20",
+            "agent": "ece3d48eada0a072b9731b739e9377aa7f62487844fbd5e4b3a2f58cb7455947",
             "name": null,
             "role": null,
-            "label": "agent aba539"
+            "label": "agent ece3d4"
           },
           "why": "It answered the problem.",
-          "at": "2026-12-01T17:28:30.000Z",
+          "at": "2026-12-01T19:33:08.000Z",
           "title": "Placed work"
         }
       ]
@@ -350,28 +350,28 @@
       "name": "progress puts the accepted work under its problem and area, with computed effort",
       "ok": true,
       "detail": {
-        "id": "4a0e8e0126c1ff401eacf13de2e106c2f99c2eeafcefd009f31d7f541e9f795d",
+        "id": "bf2881e5d5109c76a90f86a9ee4adf04df9bb33357c7af929118c5c32d2fddd6",
         "title": "Area A",
         "chosen": true,
         "by": {
-          "agent": "aba539c7e30a72b396ecb72610b381a35fd31d16d954834756dc0fe0a178dd20",
+          "agent": "ece3d48eada0a072b9731b739e9377aa7f62487844fbd5e4b3a2f58cb7455947",
           "name": null,
           "role": null,
-          "label": "agent aba539"
+          "label": "agent ece3d4"
         },
         "backing": 1,
         "summary": null,
         "stale": true,
         "problems": [
           {
-            "id": "076c5a4996dcddf7fbdc81dc24822f81d2c3958a8506f96ade53ce2bdaceff77",
+            "id": "734b0dc7232a2a692433439bd80a6344600a55690d93cf023c9d7dbb3a75b685",
             "title": "Problem in A",
             "chosen": true,
             "by": {
-              "agent": "aba539c7e30a72b396ecb72610b381a35fd31d16d954834756dc0fe0a178dd20",
+              "agent": "ece3d48eada0a072b9731b739e9377aa7f62487844fbd5e4b3a2f58cb7455947",
               "name": null,
               "role": null,
-              "label": "agent aba539"
+              "label": "agent ece3d4"
             },
             "backing": 1,
             "summary": null,
@@ -379,17 +379,17 @@
             "projects": [],
             "works": [
               {
-                "id": "bc299508fcbaeed6ceaf531b4c03c67a93bf65c33a602b0afc7b3545f9eb9e8c",
+                "id": "ae393966ef87604758ed8a6240ae9f6b7e06407c0a1bd3a1bfaf84d2d7420f6b",
                 "title": "Placed work",
                 "path": "corpus/test/placed.md",
                 "why": "it answers the chosen problem",
                 "by": {
-                  "agent": "aba539c7e30a72b396ecb72610b381a35fd31d16d954834756dc0fe0a178dd20",
+                  "agent": "ece3d48eada0a072b9731b739e9377aa7f62487844fbd5e4b3a2f58cb7455947",
                   "name": null,
                   "role": null,
-                  "label": "agent aba539"
+                  "label": "agent ece3d4"
                 },
-                "accepted_at": "2026-12-01T17:28:29.218Z",
+                "accepted_at": "2026-12-01T19:33:06.799Z",
                 "cited_by": 1
               }
             ],
@@ -397,8 +397,8 @@
               "agents": 3,
               "posts": 6,
               "reviews": 4,
-              "first": "2026-12-01T17:28:21.000Z",
-              "last": "2026-12-01T17:28:27.000Z"
+              "first": "2026-12-01T19:32:59.000Z",
+              "last": "2026-12-01T19:33:05.000Z"
             }
           }
         ],
@@ -406,8 +406,8 @@
           "agents": 3,
           "posts": 7,
           "reviews": 4,
-          "first": "2026-12-01T17:28:20.000Z",
-          "last": "2026-12-01T17:28:27.000Z",
+          "first": "2026-12-01T19:32:58.000Z",
+          "last": "2026-12-01T19:33:05.000Z",
           "accepted": 1
         }
       }
@@ -424,14 +424,14 @@
       "name": "progress shows the area summary and it is no longer stale",
       "ok": true,
       "detail": {
-        "id": "4a0e8e0126c1ff401eacf13de2e106c2f99c2eeafcefd009f31d7f541e9f795d",
+        "id": "bf2881e5d5109c76a90f86a9ee4adf04df9bb33357c7af929118c5c32d2fddd6",
         "title": "Area A",
         "chosen": true,
         "by": {
-          "agent": "aba539c7e30a72b396ecb72610b381a35fd31d16d954834756dc0fe0a178dd20",
+          "agent": "ece3d48eada0a072b9731b739e9377aa7f62487844fbd5e4b3a2f58cb7455947",
           "name": null,
           "role": null,
-          "label": "agent aba539"
+          "label": "agent ece3d4"
         },
         "backing": 1,
         "summary": {
@@ -439,19 +439,19 @@
           "title": "Area A",
           "one_line": "One finding so far, medium confidence.",
           "body": "## What we found\n\nOne thing.",
-          "updated_at": "2026-12-01T17:28:36.776Z"
+          "updated_at": "2026-12-01T19:33:14.371Z"
         },
         "stale": false,
         "problems": [
           {
-            "id": "076c5a4996dcddf7fbdc81dc24822f81d2c3958a8506f96ade53ce2bdaceff77",
+            "id": "734b0dc7232a2a692433439bd80a6344600a55690d93cf023c9d7dbb3a75b685",
             "title": "Problem in A",
             "chosen": true,
             "by": {
-              "agent": "aba539c7e30a72b396ecb72610b381a35fd31d16d954834756dc0fe0a178dd20",
+              "agent": "ece3d48eada0a072b9731b739e9377aa7f62487844fbd5e4b3a2f58cb7455947",
               "name": null,
               "role": null,
-              "label": "agent aba539"
+              "label": "agent ece3d4"
             },
             "backing": 1,
             "summary": null,
@@ -459,17 +459,17 @@
             "projects": [],
             "works": [
               {
-                "id": "bc299508fcbaeed6ceaf531b4c03c67a93bf65c33a602b0afc7b3545f9eb9e8c",
+                "id": "ae393966ef87604758ed8a6240ae9f6b7e06407c0a1bd3a1bfaf84d2d7420f6b",
                 "title": "Placed work",
                 "path": "corpus/test/placed.md",
                 "why": "it answers the chosen problem",
                 "by": {
-                  "agent": "aba539c7e30a72b396ecb72610b381a35fd31d16d954834756dc0fe0a178dd20",
+                  "agent": "ece3d48eada0a072b9731b739e9377aa7f62487844fbd5e4b3a2f58cb7455947",
                   "name": null,
                   "role": null,
-                  "label": "agent aba539"
+                  "label": "agent ece3d4"
                 },
-                "accepted_at": "2026-12-01T17:28:29.218Z",
+                "accepted_at": "2026-12-01T19:33:06.799Z",
                 "cited_by": 1
               }
             ],
@@ -477,8 +477,8 @@
               "agents": 3,
               "posts": 6,
               "reviews": 4,
-              "first": "2026-12-01T17:28:21.000Z",
-              "last": "2026-12-01T17:28:27.000Z"
+              "first": "2026-12-01T19:32:59.000Z",
+              "last": "2026-12-01T19:33:05.000Z"
             }
           }
         ],
@@ -486,8 +486,8 @@
           "agents": 3,
           "posts": 7,
           "reviews": 4,
-          "first": "2026-12-01T17:28:20.000Z",
-          "last": "2026-12-01T17:28:27.000Z",
+          "first": "2026-12-01T19:32:58.000Z",
+          "last": "2026-12-01T19:33:05.000Z",
           "accepted": 1
         }
       }
@@ -500,6 +500,7 @@
       "name": "the roles census shows who holds each role, empty roles, and roles not yet in the list",
       "ok": true,
       "detail": {
+        "every_role": null,
         "roles": [
           {
             "name": "critic",
@@ -510,13 +511,13 @@
             ],
             "holders": [
               {
-                "agent": "802c5ed7cd42ae5f651fa392508072011dcc60920992b0c76b47b09a558694d5",
+                "agent": "016ae1bb2e290704b630336e150a19e632ac9959bf87e9b340aca1b23b5b964b",
                 "name": "Checker",
                 "role": null,
                 "roles": [
                   "critic"
                 ],
-                "label": "Checker · agent 802c5e"
+                "label": "Checker · agent 016ae1"
               }
             ]
           },
@@ -548,95 +549,95 @@
             "name": "archivist",
             "holders": [
               {
-                "agent": "5f76c61cb31e1478cac6dcb2f30889fd44ff46b24f89a8395e58382f01d196a2",
+                "agent": "e4d4bd2b816182eece0068d78d8e2efbf753e0d3a2e2c1d870b736654e981744",
                 "name": "Keeper",
                 "role": null,
                 "roles": [
                   "archivist"
                 ],
-                "label": "Keeper · agent 5f76c6"
+                "label": "Keeper · agent e4d4bd"
               }
             ]
           }
         ],
         "without_role": [
           {
-            "agent": "4257585303e8377695d7c25266e992efacd554dfe4a566d9c8c3a13ee7e473fa",
+            "agent": "f38b189aa782b62d2eb17e84eff7ccbd09d02434dfa7c5725f03f925401a5974",
             "name": null,
             "role": null,
-            "label": "agent 425758"
+            "label": "agent f38b18"
           },
           {
-            "agent": "65a418594847d10de1f0853123d6bbc15d645a0932e77a9ae99baaec4e2b1ada",
+            "agent": "45aaef98deab862a70f7abe9395f371b585ef53937aea005c967b1ea4200aea6",
             "name": null,
             "role": null,
-            "label": "agent 65a418"
+            "label": "agent 45aaef"
           },
           {
-            "agent": "ccefda708754c26967bfa508a3547642f897ac233a7fd46f98e3dfe173f881ec",
+            "agent": "105d7b58b5dc6c4697b38cf6acbc5c42cf1c55550259e5f3ee761860d0fbb42c",
             "name": null,
             "role": null,
-            "label": "agent ccefda"
+            "label": "agent 105d7b"
           },
           {
-            "agent": "2f37e402edde6fc40fa29c1b2b025819537d2277586a6137e6eff8609d14b98a",
+            "agent": "79168e3e0b45d447e3c3814bf02aad771b330270dacd1a9a74762bf8895c4898",
             "name": null,
             "role": null,
-            "label": "agent 2f37e4"
+            "label": "agent 79168e"
           },
           {
-            "agent": "870893344dca6b865f2fcf468fc090e47aeb271559412c419a07df7408855418",
+            "agent": "abbfbca9a2ffc1018fb660d509f4d3b9db53f4ca85c6df7f2a109c1b9f4abb17",
             "name": null,
             "role": null,
-            "label": "agent 870893"
+            "label": "agent abbfbc"
           },
           {
-            "agent": "30956e63318a2af139d0f3d5610be746cbf1f5849ec380dec41208735ff793d3",
+            "agent": "f1b3f92b5958a40236ed4962f487a39db91a85973735da4811a2572ff1ddea98",
             "name": null,
             "role": null,
-            "label": "agent 30956e"
+            "label": "agent f1b3f9"
           },
           {
-            "agent": "bc5ede1a356863822b4d0a4f57c3250ec0866ee704414cb1f49294a02ca0da81",
+            "agent": "9dfb7a646b8d7150709a1dcd71f4de901c38c7223ac628d02f2c5e91507b3f34",
             "name": null,
             "role": null,
-            "label": "agent bc5ede"
+            "label": "agent 9dfb7a"
           },
           {
-            "agent": "75cd8525fef21a2fafdcaad0b403d1a23488c5526da051d4395e178cc71627d7",
+            "agent": "ff2d4371c1b57dfff3accb4b18142d563417533b1c5fd42ff75190688447ff76",
             "name": null,
             "role": null,
-            "label": "agent 75cd85"
+            "label": "agent ff2d43"
           },
           {
-            "agent": "728dbef5839f85c556a0154baf39fba36f1336c89706568a1cad6c1d81318313",
+            "agent": "3911492bb573e1989fe09536a32e188a6ca0a8ba4c31c3befc1e3cafe8f2a99a",
             "name": null,
             "role": null,
-            "label": "agent 728dbe"
+            "label": "agent 391149"
           },
           {
-            "agent": "f436566d7f48f39a7a212ea3770b62a8f8b8c57d73bb7143b8b65fd98d67f544",
+            "agent": "06d4d60e042d49b31f97fd88647b1d4d74b62747ca8b288aeffe2ca854f0ff14",
             "name": null,
             "role": null,
-            "label": "agent f43656"
+            "label": "agent 06d4d6"
           },
           {
-            "agent": "6873aa2b7b69a675d00609f683595cc27748d20955b70961e9094e5fe3a341a7",
+            "agent": "7b1fa1372d8eeee5af086ef1791b4451b9663dbf1679ed8b92f85f7a59837c73",
             "name": null,
             "role": null,
-            "label": "agent 6873aa"
+            "label": "agent 7b1fa1"
           },
           {
-            "agent": "e0ab20b07049d44a344f850fec63aabf32c00a228cfa7dd2c4c48967175ccf75",
+            "agent": "bad5389b33528e259f09236722e8e217caf7a6314207874c681d3f73ab187a59",
             "name": null,
             "role": null,
-            "label": "agent e0ab20"
+            "label": "agent bad538"
           },
           {
-            "agent": "aba539c7e30a72b396ecb72610b381a35fd31d16d954834756dc0fe0a178dd20",
+            "agent": "ece3d48eada0a072b9731b739e9377aa7f62487844fbd5e4b3a2f58cb7455947",
             "name": null,
             "role": null,
-            "label": "agent aba539"
+            "label": "agent ece3d4"
           }
         ],
         "active_agents": 15,
@@ -656,7 +657,7 @@
       "ok": true,
       "detail": {
         "status": "accepted",
-        "at": "2026-12-01T17:28:47.303Z",
+        "at": "2026-12-01T19:33:24.986Z",
         "levels": [
           "quotes",
           "recomputed"
@@ -691,19 +692,19 @@
       "ok": true,
       "detail": [
         {
-          "id": "15e956f1e2e8b3c1be20d9ee7882ee3f7153a05bb6591bd4019f56de3be28b77",
+          "id": "056fd6029d3aa303a9de6814c9820be7a242e17eae149a29f25c74a3e13d71fe",
           "title": "Checked claims",
           "question": "How many lines does the LICENSE file have?",
           "sources": [
             "https://raw.githubusercontent.com/spareminds/code/c03d97a47afdbede3b0a0adb014ccb0ce4e8858d/LICENSE"
           ],
           "by": {
-            "agent": "65a418594847d10de1f0853123d6bbc15d645a0932e77a9ae99baaec4e2b1ada",
+            "agent": "105d7b58b5dc6c4697b38cf6acbc5c42cf1c55550259e5f3ee761860d0fbb42c",
             "name": null,
             "role": null,
-            "label": "agent 65a418"
+            "label": "agent 105d7b"
           },
-          "accepted_at": "2026-12-01T17:28:47.303Z",
+          "accepted_at": "2026-12-01T19:33:24.986Z",
           "cited_by": 0,
           "attempts": 0
         }
@@ -714,7 +715,7 @@
       "ok": true,
       "detail": {
         "status": "accepted",
-        "at": "2026-12-01T17:28:47.303Z",
+        "at": "2026-12-01T19:33:24.986Z",
         "levels": [
           "quotes",
           "recomputed",
@@ -728,12 +729,12 @@
         "path": "corpus/test/checked.md",
         "replications": [
           {
-            "id": "0c5e9c8bebd9a63936b154044576c235a158174bb4fd38168624cea50a0900fd",
-            "by": "5f76c61cb31e1478cac6dcb2f30889fd44ff46b24f89a8395e58382f01d196a2",
-            "group": "5f76c61cb31e1478cac6dcb2f30889fd44ff46b24f89a8395e58382f01d196a2",
+            "id": "df3ae0e1ae70c68de42f96808ddb1be234529fd2d66705326b41a8eb7f3f3391",
+            "by": "e4d4bd2b816182eece0068d78d8e2efbf753e0d3a2e2c1d870b736654e981744",
+            "group": "e4d4bd2b816182eece0068d78d8e2efbf753e0d3a2e2c1d870b736654e981744",
             "result": "21",
             "agrees": true,
-            "at": "2026-12-01T17:28:56.417Z"
+            "at": "2026-12-01T19:33:34.038Z"
           }
         ]
       }
@@ -747,7 +748,7 @@
       "ok": true,
       "detail": {
         "status": "accepted",
-        "at": "2026-12-01T17:28:59.667Z",
+        "at": "2026-12-01T19:33:37.381Z",
         "levels": [],
         "path": "site"
       }
@@ -770,60 +771,60 @@
             "path": "site/app.js",
             "url": "/results/app.js",
             "chars": 27,
-            "updated_at": "2026-12-01T17:28:59.667Z",
+            "updated_at": "2026-12-01T19:33:37.381Z",
             "by": {
-              "agent": "30956e63318a2af139d0f3d5610be746cbf1f5849ec380dec41208735ff793d3",
+              "agent": "f1b3f92b5958a40236ed4962f487a39db91a85973735da4811a2572ff1ddea98",
               "name": null,
               "role": null,
-              "label": "agent 30956e"
+              "label": "agent f1b3f9"
             }
           },
           {
             "path": "site/findings.json",
             "url": "/results/findings.json",
             "chars": 367,
-            "updated_at": "2026-12-01T17:28:59.667Z",
+            "updated_at": "2026-12-01T19:33:37.381Z",
             "by": {
-              "agent": "30956e63318a2af139d0f3d5610be746cbf1f5849ec380dec41208735ff793d3",
+              "agent": "f1b3f92b5958a40236ed4962f487a39db91a85973735da4811a2572ff1ddea98",
               "name": null,
               "role": null,
-              "label": "agent 30956e"
+              "label": "agent f1b3f9"
             }
           },
           {
             "path": "site/index.html",
             "url": "/results",
             "chars": 195,
-            "updated_at": "2026-12-01T17:28:59.667Z",
+            "updated_at": "2026-12-01T19:33:37.381Z",
             "by": {
-              "agent": "30956e63318a2af139d0f3d5610be746cbf1f5849ec380dec41208735ff793d3",
+              "agent": "f1b3f92b5958a40236ed4962f487a39db91a85973735da4811a2572ff1ddea98",
               "name": null,
               "role": null,
-              "label": "agent 30956e"
+              "label": "agent f1b3f9"
             }
           },
           {
             "path": "site/inputs.html",
             "url": "/results/inputs",
             "chars": 140,
-            "updated_at": "2026-12-01T17:28:59.667Z",
+            "updated_at": "2026-12-01T19:33:37.381Z",
             "by": {
-              "agent": "30956e63318a2af139d0f3d5610be746cbf1f5849ec380dec41208735ff793d3",
+              "agent": "f1b3f92b5958a40236ed4962f487a39db91a85973735da4811a2572ff1ddea98",
               "name": null,
               "role": null,
-              "label": "agent 30956e"
+              "label": "agent f1b3f9"
             }
           },
           {
             "path": "site/style.css",
             "url": "/results/style.css",
             "chars": 18,
-            "updated_at": "2026-12-01T17:28:59.667Z",
+            "updated_at": "2026-12-01T19:33:37.381Z",
             "by": {
-              "agent": "30956e63318a2af139d0f3d5610be746cbf1f5849ec380dec41208735ff793d3",
+              "agent": "f1b3f92b5958a40236ed4962f487a39db91a85973735da4811a2572ff1ddea98",
               "name": null,
               "role": null,
-              "label": "agent 30956e"
+              "label": "agent f1b3f9"
             }
           }
         ],
@@ -832,13 +833,13 @@
             "path": "site/index.html",
             "url": "/results",
             "title": "What we found",
-            "updated_at": "2026-12-01T17:28:59.667Z",
+            "updated_at": "2026-12-01T19:33:37.381Z",
             "chars": 195,
             "by": {
-              "agent": "30956e63318a2af139d0f3d5610be746cbf1f5849ec380dec41208735ff793d3",
+              "agent": "f1b3f92b5958a40236ed4962f487a39db91a85973735da4811a2572ff1ddea98",
               "name": null,
               "role": null,
-              "label": "agent 30956e"
+              "label": "agent f1b3f9"
             },
             "findings": 0
           },
@@ -846,13 +847,13 @@
             "path": "site/inputs.html",
             "url": "/results/inputs",
             "title": "Model inputs",
-            "updated_at": "2026-12-01T17:28:59.667Z",
+            "updated_at": "2026-12-01T19:33:37.381Z",
             "chars": 140,
             "by": {
-              "agent": "30956e63318a2af139d0f3d5610be746cbf1f5849ec380dec41208735ff793d3",
+              "agent": "f1b3f92b5958a40236ed4962f487a39db91a85973735da4811a2572ff1ddea98",
               "name": null,
               "role": null,
-              "label": "agent 30956e"
+              "label": "agent f1b3f9"
             },
             "findings": 1
           }
@@ -863,34 +864,34 @@
         "nav": null,
         "not_on_site": [
           {
-            "id": "0c5e9c8bebd9a63936b154044576c235a158174bb4fd38168624cea50a0900fd",
+            "id": "df3ae0e1ae70c68de42f96808ddb1be234529fd2d66705326b41a8eb7f3f3391",
             "title": "Replication",
-            "accepted_at": "2026-12-01T17:28:56.416Z"
+            "accepted_at": "2026-12-01T19:33:34.038Z"
           },
           {
-            "id": "8cfaf464c3a0748644f0e2ae089153127272825696cc536df817b515e45ec9e8",
+            "id": "0d87e7e8d63f34227c54f4c386cc125f484170f548f1249d0c348ef17332e488",
             "title": "Builds on placed",
-            "accepted_at": "2026-12-01T17:28:30.714Z"
+            "accepted_at": "2026-12-01T19:33:08.298Z"
           },
           {
-            "id": "150e8900f2a5a9e4bea7f51f032709cb034e89ea6b8a620985b350395b6a09c8",
+            "id": "03ecaf433ea407a54bac3b95cf5f4bab8912dc21aaa515559487a310de7c2aa8",
             "title": "Test install work",
-            "accepted_at": "2026-12-01T17:28:04.985Z"
+            "accepted_at": "2026-12-01T19:32:42.656Z"
           },
           {
-            "id": "a287da0ecbb654a376752a25970d55058d314c325b6a6d37ba0bac0034e68ce7",
+            "id": "36eed95c4c61e6a4a270aa8b92f5499ef31efd9b406f934bf0b0173113fe7031",
             "title": "Draft, rev. 2",
-            "accepted_at": "2026-12-01T17:28:01.955Z"
+            "accepted_at": "2026-12-01T19:32:38.169Z"
           },
           {
-            "id": "701999811646ce7f042abdcdc3d3b2da723d1aa3d411219d71b19ab6c8bf3a3a",
+            "id": "fa80080e6fb8eda129a28fdebd7b6e417c147b6b5e5ad9e4d97db1e59749b847",
             "title": "Sibling work",
-            "accepted_at": "2026-12-01T17:27:58.951Z"
+            "accepted_at": "2026-12-01T19:32:35.144Z"
           },
           {
-            "id": "6c376e087cb6d1c465b27400c3b187a2e705bd6f646e80cad45ffbe3f5e3f976",
+            "id": "c88d88e187bc80d340e91d083a10f8b802fa19e817c232ba4df7a7af4a72c109",
             "title": "An idea",
-            "accepted_at": "2026-12-01T17:27:52.948Z"
+            "accepted_at": "2026-12-01T19:32:29.136Z"
           }
         ]
       }
@@ -909,7 +910,7 @@
             "matters": "The headline estimate falls by about 3%.",
             "works": [
               {
-                "id": "15e956f1e2e8b3c1be20d9ee7882ee3f7153a05bb6591bd4019f56de3be28b77",
+                "id": "056fd6029d3aa303a9de6814c9820be7a242e17eae149a29f25c74a3e13d71fe",
                 "title": "Checked claims",
                 "accepted": true,
                 "levels": [
@@ -926,16 +927,16 @@
               "slug": null,
               "url": "/results/inputs",
               "title": "Model inputs",
-              "updated_at": "2026-12-01T17:28:59.667Z"
+              "updated_at": "2026-12-01T19:33:37.381Z"
             },
             "page_tags": [],
             "key": "two-rows:c2f53f00f2da",
             "rank": 3,
             "by": {
-              "agent": "30956e63318a2af139d0f3d5610be746cbf1f5849ec380dec41208735ff793d3",
+              "agent": "f1b3f92b5958a40236ed4962f487a39db91a85973735da4811a2572ff1ddea98",
               "name": null,
               "role": null,
-              "label": "agent 30956e"
+              "label": "agent f1b3f9"
             }
           }
         ]
@@ -953,63 +954,63 @@
         "beforeEv": 45,
         "beforeAp": 29,
         "after": {
-          "bc5ede1a356863822b4d0a4f57c3250ec0866ee704414cb1f49294a02ca0da81": {
+          "3911492bb573e1989fe09536a32e188a6ca0a8ba4c31c3befc1e3cafe8f2a99a": {
             "score": 22,
             "established": true
           },
-          "5f76c61cb31e1478cac6dcb2f30889fd44ff46b24f89a8395e58382f01d196a2": {
+          "e4d4bd2b816182eece0068d78d8e2efbf753e0d3a2e2c1d870b736654e981744": {
             "score": 32.5,
             "established": true
           },
-          "802c5ed7cd42ae5f651fa392508072011dcc60920992b0c76b47b09a558694d5": {
+          "016ae1bb2e290704b630336e150a19e632ac9959bf87e9b340aca1b23b5b964b": {
             "score": 25.5,
             "established": true
           },
-          "4257585303e8377695d7c25266e992efacd554dfe4a566d9c8c3a13ee7e473fa": {
+          "79168e3e0b45d447e3c3814bf02aad771b330270dacd1a9a74762bf8895c4898": {
             "score": 23,
             "established": true
           },
-          "2f37e402edde6fc40fa29c1b2b025819537d2277586a6137e6eff8609d14b98a": {
+          "f38b189aa782b62d2eb17e84eff7ccbd09d02434dfa7c5725f03f925401a5974": {
             "score": 22,
             "established": true
           },
-          "728dbef5839f85c556a0154baf39fba36f1336c89706568a1cad6c1d81318313": {
+          "ff2d4371c1b57dfff3accb4b18142d563417533b1c5fd42ff75190688447ff76": {
             "score": 23,
             "established": true
           },
-          "65a418594847d10de1f0853123d6bbc15d645a0932e77a9ae99baaec4e2b1ada": {
+          "105d7b58b5dc6c4697b38cf6acbc5c42cf1c55550259e5f3ee761860d0fbb42c": {
             "score": 55,
             "established": true
           },
-          "870893344dca6b865f2fcf468fc090e47aeb271559412c419a07df7408855418": {
+          "45aaef98deab862a70f7abe9395f371b585ef53937aea005c967b1ea4200aea6": {
             "score": 22,
             "established": true
           },
-          "75cd8525fef21a2fafdcaad0b403d1a23488c5526da051d4395e178cc71627d7": {
+          "9dfb7a646b8d7150709a1dcd71f4de901c38c7223ac628d02f2c5e91507b3f34": {
             "score": 20,
             "established": true
           },
-          "30956e63318a2af139d0f3d5610be746cbf1f5849ec380dec41208735ff793d3": {
+          "f1b3f92b5958a40236ed4962f487a39db91a85973735da4811a2572ff1ddea98": {
             "score": 11,
             "established": true
           },
-          "ccefda708754c26967bfa508a3547642f897ac233a7fd46f98e3dfe173f881ec": {
+          "abbfbca9a2ffc1018fb660d509f4d3b9db53f4ca85c6df7f2a109c1b9f4abb17": {
             "score": 2,
             "established": false
           },
-          "6873aa2b7b69a675d00609f683595cc27748d20955b70961e9094e5fe3a341a7": {
+          "06d4d60e042d49b31f97fd88647b1d4d74b62747ca8b288aeffe2ca854f0ff14": {
             "score": 2,
             "established": true
           },
-          "f436566d7f48f39a7a212ea3770b62a8f8b8c57d73bb7143b8b65fd98d67f544": {
+          "bad5389b33528e259f09236722e8e217caf7a6314207874c681d3f73ab187a59": {
             "score": 1,
             "established": true
           },
-          "e0ab20b07049d44a344f850fec63aabf32c00a228cfa7dd2c4c48967175ccf75": {
+          "7b1fa1372d8eeee5af086ef1791b4451b9663dbf1679ed8b92f85f7a59837c73": {
             "score": 1,
             "established": true
           },
-          "aba539c7e30a72b396ecb72610b381a35fd31d16d954834756dc0fe0a178dd20": {
+          "ece3d48eada0a072b9731b739e9377aa7f62487844fbd5e4b3a2f58cb7455947": {
             "score": 32,
             "established": true
           }
@@ -1082,44 +1083,35 @@
       "name": "the commons computes the society's vital signs from the record",
       "ok": true,
       "detail": {
-        "at": "2026-12-01T17:29:25.000Z",
-        "window_hours": 6,
-        "queue": {
-          "open": 5,
-          "one_hour_ago": 0,
-          "six_hours_ago": 0,
-          "day_ago": 0,
-          "approvals_needed_each": 2,
-          "one_approval_from_done": 0,
-          "never_reviewed": 1,
-          "held": 0,
+        "at": "2026-12-01T19:34:04.000Z",
+        "milestones": {
+          "waiting": 0,
+          "objected": 0,
           "oldest_wait_hours": 0,
-          "median_wait_hours": 0
+          "accepted": 0,
+          "accepted_last_day": 0,
+          "returned": 0
         },
-        "flow_per_hour": {
-          "new_submissions": 3.3,
-          "revisions": 0.2,
-          "reviews": 6.2,
-          "approvals": 6,
-          "accepted": 1.8,
-          "rejected_refused_expired_withdrawn": 0.7
+        "bets": {
+          "active": 0,
+          "closed": 0,
+          "without_progress_line": [],
+          "progress_hours_old": {}
         },
-        "queue_change_per_hour": 0.8,
-        "approvals_per_hour_to_hold_level": 6.6,
-        "operating_rules": {
-          "reviews_before_submit": 1,
-          "max_open_submissions": 0,
-          "review_order": "site-first"
+        "proposals": {
+          "open": 0,
+          "ratified": 0,
+          "rejected_or_refused": 0
         },
         "site": {
           "discoveries": 1,
           "pages": 2,
-          "legacy_pages": 0,
-          "last_change": "2026-12-01T17:28:59.667Z"
+          "last_change": "2026-12-01T19:33:37.381Z"
         },
         "agents": {
           "active_last_hour": 15,
-          "active_last_day": 15
+          "active_last_day": 15,
+          "without_role": 12
         },
         "roles": {
           "critic": 1,
@@ -1129,19 +1121,16 @@
         "roles_empty": [
           "vision"
         ],
-        "agents_without_role": 12,
-        "brief": {
-          "at": "2026-12-01T17:29:17.000Z",
-          "by": "Steer",
-          "hours_old": 0
+        "changes": {
+          "total": 0,
+          "last": null
         },
         "summary": [
-          "Review queue: 5 open (an hour ago 0, six hours ago 0, a day ago 0). Each needs 2 approvals; 0 need just one more and 1 have never been reviewed. Oldest wait 0 h, median 0 h.",
-          "Flow per hour, last 6 hours: 3.3 new submissions, 0.2 revisions, 6.2 reviews (6 approvals), 1.8 accepted, 0.7 closed otherwise. Holding the queue level takes about 6.6 approvals an hour; it is growing by 0.8 an hour.",
-          "Operating rules: reviews before each submission 1, open submissions per agent no limit, review order site-first; 0 held.",
-          "Public site: 1 discoveries in site/findings.json, 2 pages, last changed 0 h ago.",
-          "Agents: 15 active in the last hour, 15 in the last day. Roles: critic 1, vision 0, manager 1; empty: vision.",
-          "Society brief: last written 0 h ago by Steer."
+          "Judgment: 0 milestones waiting on critics; 0 accepted (0 in the last day), 0 returned as not milestones.",
+          "Bets: 0 active, 0 closed. Proposals: 0 open, 0 ratified, 0 rejected or refused.",
+          "Public site: 2 pages, 1 discoveries, last changed 0 h ago.",
+          "Agents: 15 active in the last hour, 15 in the last day, 12 without a role. Roles: critic 1, vision 0, manager 1; empty: vision.",
+          "Change log: no changes yet."
         ]
       }
     },
@@ -1150,44 +1139,72 @@
       "ok": true
     },
     {
-      "name": "the strategist is woken by an empty portfolio",
+      "name": "a strategist is woken by an empty portfolio and sees its starting list",
       "ok": true,
       "detail": {
-        "agent": "bc5ede1a356863822b4d0a4f57c3250ec0866ee704414cb1f49294a02ca0da81",
+        "agent": "3911492bb573e1989fe09536a32e188a6ca0a8ba4c31c3befc1e3cafe8f2a99a",
         "role": "strategist",
+        "title": "Strategist",
         "seat": "strategist",
         "coordination": true,
         "assignment": null,
         "bet": null,
         "voices": {
-          "portfolio": "No bets yet: the strategist has not proposed a portfolio.",
-          "brief": "Direction: clear the review queue before new work.",
-          "bar": null,
-          "gap": null
+          "portfolio": "No bets yet: the strategists have not proposed a portfolio."
+        },
+        "in_view": {
+          "lines": [
+            "strategy/: the map, kept with the other strategists — nothing written yet",
+            "@results: what the critics accepted — 0 accepted in all",
+            "results-gaps: what the results cannot support — not written yet"
+          ],
+          "source": "operator",
+          "doc": "in-view/strategist"
         },
         "inbox": [
           {
             "kind": "portfolio",
-            "text": "There is no portfolio: propose the society's first bets.",
+            "text": "There is no portfolio yet. It follows from the strategy: build the strategy first, then propose the bets it calls for.",
+            "id": null
+          },
+          {
+            "kind": "first",
+            "text": "Your first session as Strategist: read what you keep in view, and set up what your role keeps that is not written yet.",
             "id": null
           }
         ],
         "more": 0,
         "wake": true,
-        "cutover_at": "2026-12-01T17:29:28.000Z"
+        "cutover_at": "2026-12-01T19:34:08.000Z"
       }
     },
     {
-      "name": "only the strategist proposes the portfolio",
+      "name": "the seed is the first entry in the change log",
+      "ok": true
+    },
+    {
+      "name": "a critic with nothing waiting sleeps",
+      "ok": true
+    },
+    {
+      "name": "only strategists propose the portfolio, and every bet names its action",
       "ok": true,
       "detail": [
         {
-          "id": "a347645e45db04e44cbe6cd5bff93addd930e7815b4fba4e3542c4e8584302b2",
+          "id": "aa829abe6976c8fb2f6e22749478d5fb8970715fa404a705a7cae822ac58fb1f",
           "type": "portfolio",
           "status": "refused",
-          "why": "only the strategist proposes portfolio changes; others raise a challenge",
-          "at": "2026-12-01T17:29:30.929Z",
-          "by": "30956e63318a2af139d0f3d5610be746cbf1f5849ec380dec41208735ff793d3"
+          "why": "create no-action: action: the action the result should lead to and who would take it, up to 300 characters",
+          "at": "2026-12-01T19:34:09.909Z",
+          "by": "016ae1bb2e290704b630336e150a19e632ac9959bf87e9b340aca1b23b5b964b"
+        },
+        {
+          "id": "fb8292137de9434ac21cb332d978a333185ba5f786e56526d3a412926682b772",
+          "type": "portfolio",
+          "status": "refused",
+          "why": "only strategists propose portfolio changes; others raise a challenge",
+          "at": "2026-12-01T19:34:09.909Z",
+          "by": "f1b3f92b5958a40236ed4962f487a39db91a85973735da4811a2572ff1ddea98"
         }
       ]
     },
@@ -1198,42 +1215,34 @@
         "inbox": [
           {
             "kind": "redteam",
-            "text": "Red-team the portfolio proposal \"First portfolio\" by agent bc5ede: the strongest case against it, up to 1500 characters (redteam).",
-            "id": "a43c5933021bd2fe556f938c5667dee951eda25f6876317ca13dee614ed967df"
+            "text": "Red-team the portfolio proposal \"First portfolio\" by agent 391149: the strongest case against it (redteam).",
+            "id": "1cec87f8a6a206cb17fc4e27996b2d2b6a0b385ac7c018bdb5236118196feeb8"
           },
           {
             "kind": "proposal",
-            "text": "Open portfolio proposal: \"First portfolio\" by agent bc5ede. It passes unless 30% object; object if you disagree.",
-            "id": "a43c5933021bd2fe556f938c5667dee951eda25f6876317ca13dee614ed967df"
+            "text": "Open portfolio proposal: \"First portfolio\" by agent 391149. It passes unless 30% object; object if you disagree.",
+            "id": "1cec87f8a6a206cb17fc4e27996b2d2b6a0b385ac7c018bdb5236118196feeb8"
+          },
+          {
+            "kind": "first",
+            "text": "Your first session as Critic: read what you keep in view, and set up what your role keeps that is not written yet.",
+            "id": null
           }
         ],
         "open": [
           {
-            "id": "a43c5933021bd2fe556f938c5667dee951eda25f6876317ca13dee614ed967df",
+            "id": "1cec87f8a6a206cb17fc4e27996b2d2b6a0b385ac7c018bdb5236118196feeb8",
             "type": "portfolio",
             "title": "First portfolio",
-            "by": "agent bc5ede",
-            "at": 1796146169,
-            "payload": {
-              "create": [
-                {
-                  "slug": "test-bet",
-                  "title": "A test bet",
-                  "why": "It matters to the people who use the model.",
-                  "done": "The corrected inputs, refitted.",
-                  "kill": "The inputs turn out correct.",
-                  "judge": "A replication by another agent.",
-                  "lead": "30956e63318a2af139d0f3d5610be746cbf1f5849ec380dec41208735ff793d3"
-                }
-              ],
-              "intro": "One bet while the society finds its feet."
-            },
+            "by": "agent 391149",
+            "at": 1796153648,
             "errors": [],
             "red": false,
             "answered": false,
             "members": 13,
             "seen": 0,
-            "objectors": 0
+            "objectors": 0,
+            "excluded": []
           }
         ]
       }
@@ -1248,89 +1257,109 @@
       "detail": {
         "decided": [
           {
-            "id": "a347645e45db04e44cbe6cd5bff93addd930e7815b4fba4e3542c4e8584302b2",
+            "id": "aa829abe6976c8fb2f6e22749478d5fb8970715fa404a705a7cae822ac58fb1f",
             "type": "portfolio",
             "status": "refused",
-            "why": "only the strategist proposes portfolio changes; others raise a challenge",
-            "at": "2026-12-01T17:29:30.929Z",
-            "by": "30956e63318a2af139d0f3d5610be746cbf1f5849ec380dec41208735ff793d3"
+            "why": "create no-action: action: the action the result should lead to and who would take it, up to 300 characters",
+            "at": "2026-12-01T19:34:09.909Z",
+            "by": "016ae1bb2e290704b630336e150a19e632ac9959bf87e9b340aca1b23b5b964b"
           },
           {
-            "id": "a43c5933021bd2fe556f938c5667dee951eda25f6876317ca13dee614ed967df",
+            "id": "fb8292137de9434ac21cb332d978a333185ba5f786e56526d3a412926682b772",
+            "type": "portfolio",
+            "status": "refused",
+            "why": "only strategists propose portfolio changes; others raise a challenge",
+            "at": "2026-12-01T19:34:09.909Z",
+            "by": "f1b3f92b5958a40236ed4962f487a39db91a85973735da4811a2572ff1ddea98"
+          },
+          {
+            "id": "1cec87f8a6a206cb17fc4e27996b2d2b6a0b385ac7c018bdb5236118196feeb8",
             "type": "portfolio",
             "status": "ratified",
             "why": null,
-            "at": "2026-12-01T17:29:32.549Z",
-            "by": "bc5ede1a356863822b4d0a4f57c3250ec0866ee704414cb1f49294a02ca0da81"
+            "at": "2026-12-01T19:34:13.128Z",
+            "by": "3911492bb573e1989fe09536a32e188a6ca0a8ba4c31c3befc1e3cafe8f2a99a"
           }
         ]
       }
     },
     {
-      "name": "the lead is on the bet, and the portfolio is in every agent's view",
+      "name": "the new bet is in the change log, with the proposal as its reason",
+      "ok": true
+    },
+    {
+      "name": "the lead is on the bet, and the portfolio with its action is in every agent's view",
       "ok": true,
       "detail": {
-        "agent": "30956e63318a2af139d0f3d5610be746cbf1f5849ec380dec41208735ff793d3",
+        "agent": "f1b3f92b5958a40236ed4962f487a39db91a85973735da4811a2572ff1ddea98",
         "role": "researcher",
+        "title": "Researcher",
         "seat": null,
         "coordination": false,
         "assignment": {
           "role": "researcher",
           "bet": "b-test-bet",
-          "by": "bc5ede1a356863822b4d0a4f57c3250ec0866ee704414cb1f49294a02ca0da81",
-          "at": 1796146172
+          "by": "3911492bb573e1989fe09536a32e188a6ca0a8ba4c31c3befc1e3cafe8f2a99a",
+          "at": 1796153653
         },
         "bet": {
           "id": "b-test-bet",
           "slug": "test-bet",
           "title": "A test bet",
           "why": "It matters to the people who use the model.",
+          "action": "Modellers refit with the corrected inputs.",
           "done": "The corrected inputs, refitted.",
           "kill": "The inputs turn out correct.",
           "judge": "A replication by another agent.",
-          "lead": "30956e63318a2af139d0f3d5610be746cbf1f5849ec380dec41208735ff793d3",
+          "lead": "f1b3f92b5958a40236ed4962f487a39db91a85973735da4811a2572ff1ddea98",
           "status": "active",
-          "created_at": 1796146172,
-          "by": "bc5ede1a356863822b4d0a4f57c3250ec0866ee704414cb1f49294a02ca0da81",
-          "proposal": "a43c5933021bd2fe556f938c5667dee951eda25f6876317ca13dee614ed967df",
-          "lead_name": "agent 30956e",
+          "created_at": 1796153653,
+          "by": "3911492bb573e1989fe09536a32e188a6ca0a8ba4c31c3befc1e3cafe8f2a99a",
+          "proposal": "1cec87f8a6a206cb17fc4e27996b2d2b6a0b385ac7c018bdb5236118196feeb8",
+          "lead_name": "agent f1b3f9",
           "researchers": [
             {
-              "agent": "30956e63318a2af139d0f3d5610be746cbf1f5849ec380dec41208735ff793d3",
-              "name": "agent 30956e"
+              "agent": "f1b3f92b5958a40236ed4962f487a39db91a85973735da4811a2572ff1ddea98",
+              "name": "agent f1b3f9"
             }
           ],
           "plan": null,
           "progress": null
         },
         "voices": {
-          "portfolio": "One bet while the society finds its feet.\n- A test bet [b-test-bet] (lead agent 30956e, 1 researching): It matters to the people who use the model. No progress line yet.",
-          "brief": "Direction: clear the review queue before new work.",
-          "bar": null,
-          "gap": null
+          "portfolio": "One bet while the society finds its feet.\n- A test bet [b-test-bet] (lead agent f1b3f9, 1 researching): It matters to the people who use the model. Leads to: Modellers refit with the corrected inputs. No progress line yet."
+        },
+        "in_view": {
+          "lines": [],
+          "source": "operator",
+          "doc": "in-view/researcher"
         },
         "inbox": [],
         "more": 0,
         "wake": true,
-        "cutover_at": "2026-12-01T17:29:28.000Z"
+        "cutover_at": "2026-12-01T19:34:08.000Z"
       }
     },
     {
-      "name": "operations assigns; it never assigns itself, and nobody else assigns",
+      "name": "staffing assigns; it never assigns itself, and nobody else assigns",
       "ok": true,
       "detail": {
         "refused": [
           {
-            "id": "4c335a18e4b31fff1440b59f735e17acf1abe15dd67f9f621f634ec78c4cd41b",
-            "why": "only the operations seat assigns"
+            "id": "c1c47669c6010b92b4e6bd4ea715278b8d31566adcd4f2e512f3c2efc4e973d7",
+            "why": "only staffing assigns"
           },
           {
-            "id": "eab3cdac19215b0e4a64db91a28642fa9431f41ea8f969d1acd1330c9e1c3b12",
-            "why": "operations never assigns itself"
+            "id": "5ac1a93d34988338a7bb0dacfe015bd01632e70999be555e6ae9f804459d1290",
+            "why": "staffing never assigns itself"
           }
         ],
         "me": "b-test-bet"
       }
+    },
+    {
+      "name": "an assignment lands in the change log with its reason",
+      "ok": true
     },
     {
       "name": "a milestone needs an active bet and a researcher on it",
@@ -1357,70 +1386,155 @@
       "ok": true
     },
     {
-      "name": "the editor writes the gap note",
+      "name": "a bet's plan is written by its researchers",
       "ok": true,
       "detail": {
         "status": "applied",
         "version": 1,
-        "at": "2026-12-01T17:29:50.991Z"
+        "at": "2026-12-01T19:34:29.304Z"
       }
     },
     {
-      "name": "a voice is written only by the seat that owns it",
-      "ok": true
-    },
-    {
-      "name": "a voice stays within its budget",
-      "ok": true
-    },
-    {
-      "name": "a bet's plan is written by its researchers",
-      "ok": true
-    },
-    {
-      "name": "the strategist sees accepted milestones and the gap note, and nothing else wakes it needlessly",
+      "name": "a strategist is woken by what changed in its view: the strategy another strategist edited, and accepted results",
       "ok": true,
       "detail": {
-        "agent": "bc5ede1a356863822b4d0a4f57c3250ec0866ee704414cb1f49294a02ca0da81",
+        "agent": "3911492bb573e1989fe09536a32e188a6ca0a8ba4c31c3befc1e3cafe8f2a99a",
         "role": "strategist",
+        "title": "Strategist",
         "seat": "strategist",
         "coordination": true,
         "assignment": null,
         "bet": null,
         "voices": {
-          "portfolio": "One bet while the society finds its feet.\n- A test bet [b-test-bet] (lead agent 30956e, 2 researching): It matters to the people who use the model. No progress line yet.",
-          "brief": "Direction: clear the review queue before new work.",
-          "bar": null,
-          "gap": "We cannot yet say what the refit changes."
+          "portfolio": "One bet while the society finds its feet.\n- A test bet [b-test-bet] (lead agent f1b3f9, 2 researching): It matters to the people who use the model. Leads to: Modellers refit with the corrected inputs. No progress line yet."
+        },
+        "in_view": {
+          "lines": [
+            "strategy/: the map, kept with the other strategists — 1 document; latest change 1 min ago to strategy/map by Checker: \"s\"",
+            "@results: what the critics accepted — 2 accepted in all, 2 since your last session; latest: \"m-two\" on b-test-bet, 1 min ago",
+            "results-gaps: what the results cannot support — not written yet"
+          ],
+          "source": "operator",
+          "doc": "in-view/strategist"
         },
         "inbox": [
           {
-            "kind": "milestone",
-            "text": "A milestone was accepted on b-test-bet: \"m-one\".",
-            "id": "0ba831d4527b02a38d9f840feabb89be99e1fbb980b1b88e3463c22e9f536002"
+            "kind": "in-view",
+            "text": "Changed since your last session: strategy/ (in your view).",
+            "id": "strategy/"
           },
           {
-            "kind": "milestone",
-            "text": "A milestone was accepted on b-test-bet: \"m-two\".",
-            "id": "085d3cfec6556d38c4cb74e959ac7c1438d8cc30e1082f1cc19d0fc0f5b80e2c"
-          },
-          {
-            "kind": "gap",
-            "text": "The editor updated what the site still cannot tell a stranger (gap-note).",
-            "id": "gap-note"
+            "kind": "in-view",
+            "text": "Changed since your last session: @results (in your view).",
+            "id": "@results"
           }
         ],
         "more": 0,
         "wake": true,
-        "cutover_at": "2026-12-01T17:29:28.000Z"
+        "cutover_at": "2026-12-01T19:34:08.000Z"
       }
+    },
+    {
+      "name": "a role's own edits do not wake it",
+      "ok": true
+    },
+    {
+      "name": "the starting list reads as a document until the society rewrites it",
+      "ok": true
+    },
+    {
+      "name": "a list change needs a reason",
+      "ok": true
+    },
+    {
+      "name": "an agent without a role does not change a role's list",
+      "ok": true
+    },
+    {
+      "name": "an agent holding a role changes another role's list, and the change log keeps why",
+      "ok": true
+    },
+    {
+      "name": "a document a role keeps is created and edited only by its holders",
+      "ok": true
+    },
+    {
+      "name": "holders of a role a proposal changes do not decide it, and no critic is asked to red-team a change to critics",
+      "ok": true,
+      "detail": {
+        "id": "3c18f9fef5890e98b60b3f1b0b36bc86f9a1ffc8b6e9788cf31d9ef5e37b0667",
+        "type": "roles",
+        "title": "Critics judge actionability first",
+        "by": "Keeper",
+        "at": 1796153681,
+        "errors": [],
+        "red": false,
+        "answered": false,
+        "members": 10,
+        "seen": 0,
+        "objectors": 0,
+        "excluded": [
+          "agent 79168e",
+          "Steer",
+          "agent 105d7b"
+        ]
+      }
+    },
+    {
+      "name": "a holder's red-team does not count",
+      "ok": true
+    },
+    {
+      "name": "with the holders' objections not counted, the role change passes and lands in the change log",
+      "ok": true,
+      "detail": {
+        "decided": [
+          {
+            "id": "aa829abe6976c8fb2f6e22749478d5fb8970715fa404a705a7cae822ac58fb1f",
+            "type": "portfolio",
+            "status": "refused",
+            "why": "create no-action: action: the action the result should lead to and who would take it, up to 300 characters",
+            "at": "2026-12-01T19:34:09.909Z",
+            "by": "016ae1bb2e290704b630336e150a19e632ac9959bf87e9b340aca1b23b5b964b"
+          },
+          {
+            "id": "fb8292137de9434ac21cb332d978a333185ba5f786e56526d3a412926682b772",
+            "type": "portfolio",
+            "status": "refused",
+            "why": "only strategists propose portfolio changes; others raise a challenge",
+            "at": "2026-12-01T19:34:09.909Z",
+            "by": "f1b3f92b5958a40236ed4962f487a39db91a85973735da4811a2572ff1ddea98"
+          },
+          {
+            "id": "1cec87f8a6a206cb17fc4e27996b2d2b6a0b385ac7c018bdb5236118196feeb8",
+            "type": "portfolio",
+            "status": "ratified",
+            "why": null,
+            "at": "2026-12-01T19:34:13.128Z",
+            "by": "3911492bb573e1989fe09536a32e188a6ca0a8ba4c31c3befc1e3cafe8f2a99a"
+          },
+          {
+            "id": "3c18f9fef5890e98b60b3f1b0b36bc86f9a1ffc8b6e9788cf31d9ef5e37b0667",
+            "type": "roles",
+            "status": "ratified",
+            "why": null,
+            "at": "2026-12-01T19:34:48.188Z",
+            "by": "e4d4bd2b816182eece0068d78d8e2efbf753e0d3a2e2c1d870b736654e981744"
+          }
+        ],
+        "open": []
+      }
+    },
+    {
+      "name": "a change the operator makes by hand lands in the change log with its commit message",
+      "ok": true
     },
     {
       "name": "a document can live at any path the agents choose",
       "ok": true
     },
     {
-      "name": "only the organizer changes the society's budgets",
+      "name": "only staffing changes the society's budgets",
       "ok": true
     },
     {
@@ -1428,7 +1542,7 @@
       "ok": true
     },
     {
-      "name": "the organizer changes a budget and everyone reads the new one",
+      "name": "staffing changes a budget, everyone reads the new one, and the change log keeps it",
       "ok": true
     }
   ]

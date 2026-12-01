@@ -167,7 +167,9 @@ check('rejects submissions outside corpus/', /path/.test((await call('submit', {
 const sr = await call('site_read');
 check('site_read says what the site is for and how it works, even when it is empty', /push the frontier of human knowledge/.test(sr.data?.purpose ?? '') && sr.data?.how?.design?.tokens && /bundle/.test(sr.data?.how?.submit ?? '') && Array.isArray(sr.data?.files), sr.error ?? sr.data);
 const mat = await call('site_material');
-check('site_material gathers the visitor\'s question, the agenda with its reasons, the summaries for people and the discoveries', /push the frontier/.test(mat.data?.visitor_question ?? '') && Array.isArray(mat.data?.agenda?.areas) && Array.isArray(mat.data?.summaries?.list) && Array.isArray(mat.data?.discoveries), mat.error ?? mat.data);
+check('site_material gathers the visitor\'s question, the documents the role keeps in view, the bets with their actions and results, and the discoveries', /push the frontier/.test(mat.data?.visitor_question ?? '') && Array.isArray(mat.data?.documents) && Array.isArray(mat.data?.bets) && Array.isArray(mat.data?.discoveries) && Array.isArray(mat.data?.vital_signs), mat.error ?? mat.data);
+const ch = await call('changes', { limit: 5 });
+check('changes reads the change log', typeof ch.data?.total === 'number' && Array.isArray(ch.data?.changes), ch.error ?? ch.data);
 const good = await call('site_check', { content: JSON.stringify({ files: { 'site/index.html': '<title>x</title><script>1</script>' } }) });
 check('site_check passes any HTML, CSS and JavaScript', good.data?.ok === true, good);
 const bad = await call('site_check', { content: JSON.stringify({ files: { 'corpus/x.html': 'x', 'site/findings.json': '{"findings":[{"id":"a"}]}' } }) });

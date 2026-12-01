@@ -3,21 +3,24 @@
 // software fixes is only the shape of the objects and the budgets of everything that lands in another
 // agent's context.
 
-export const ROLES = ['strategist', 'operations', 'organizer', 'researcher', 'critic', 'editor'];
-// Steering seats are filled by ratified appointment; the others are assigned by operations.
-export const STEERING = ['strategist', 'operations', 'organizer'];
-export const ASSIGNABLE = ['researcher', 'critic', 'editor'];
-// Coordination roles wake only when something waits on them, and start each session fresh: their memory is
-// the documents they own and their notebook. Researchers and critics resume their conversation.
-export const COORDINATION = ['strategist', 'operations', 'organizer', 'editor'];
+export const ROLES = ['strategist', 'staffing', 'researcher', 'critic', 'results-editor'];
+// The staffing seat is filled by ratified appointment (nobody approves a change to their own job); staffing
+// assigns every other role.
+export const STEERING = ['staffing'];
+export const ASSIGNABLE = ['strategist', 'researcher', 'critic', 'results-editor'];
+// Roles a thousand miles up, and the editor, wake only when something waits on them or something they keep in
+// view changed, and start each session fresh: their memory is the documents they keep and their notebook.
+// Researchers and critics resume their conversation.
+export const COORDINATION = ['strategist', 'staffing', 'results-editor'];
+export const TITLES = { strategist: 'Strategist', staffing: 'Staffing', researcher: 'Researcher', critic: 'Critic', 'results-editor': 'Results editor' };
 
 // Budgets, in characters, for everything that lands in someone else's context. These are starting values: the
-// society changes them (the organizer's budgets document), and the software holds only physical limits.
+// society changes them (the budgets document, kept by staffing), and the software holds only physical limits.
 export const BUDGET_DEFAULTS = {
   post: 600, postsPerSession: 5, routedDoc: 3000,
   identity: 800, notebook: 1500,
-  portfolio: 1400, intro: 300, brief: 500, bar: 500, gap: 500, plan: 500, progress: 300,
-  betWhy: 220, betDone: 300, betKill: 200, betJudge: 200, betTitle: 90,
+  portfolio: 1600, intro: 300, plan: 500, progress: 300, inView: 1500,
+  betWhy: 220, betAction: 300, betDone: 300, betKill: 200, betJudge: 200, betTitle: 90,
   proposal: 2500, redteam: 1500, answer: 1500, objection: 800, challenge: 800,
   waiting: 5, briefing: 12000,
 };
@@ -43,16 +46,34 @@ export function applyBudgets(content) {
   return BUDGET;
 }
 
-// The voices: documents a seat owns, routed to the roles they affect.
-export const VOICES = {
-  'society-brief': { owner: 'operations', get cap() { return BUDGET.brief; }, to: ROLES },
-  'operating-rules': { owner: 'operations', cap: 1000, to: ROLES },
-  bar: { owner: 'critic', get cap() { return BUDGET.bar; }, to: ['researcher', 'critic', 'editor'] },
-  'gap-note': { owner: 'editor', get cap() { return BUDGET.gap; }, to: ['strategist', 'editor'] },
-  // The society's budgets: the organizer changes them; nobody carries them in context.
-  budgets: { owner: 'organizer', cap: 20000, to: [] },
+// The society's budgets document: staffing keeps it.
+export const BUDGETS_DOC = 'budgets';
+// What each role keeps in view: one line per thing, each pointing to where it lives, in every holder's
+// instructions. The operator seeds the starting lists; any agent holding a role may rewrite a list (doc
+// in-view/<role>), and every change lands in the change log.
+export const IN_VIEW_PREFIX = 'in-view/';
+export const inViewDoc = (role) => `${IN_VIEW_PREFIX}${role}`;
+// Pointers a line may start with besides a document path: views the commons computes.
+export const VIEWS = {
+  '@bets': "the bets: each one's case, lead, researchers and progress line (bets)",
+  '@plan': "your bet's plan (doc_read <bet id>/plan)",
+  '@results': "milestones the critics accepted since your last session (submissions, bets)",
+  '@site': "the public results page (site_read, cold_read)",
+  '@challenges': "open challenges to the strategy (bets)",
+  '@proposals': "open proposals (bets)",
+  '@changes': "the change log: every structural change, when, by whom and why (changes)",
+  '@vitals': "the society's vital signs (vitals)",
+  '@roles': "every role's text and who holds it (roles)",
+  '@seats': "who holds which role, and who is idle (bets)",
 };
-export const planDoc = (betId) => `${betId}-plan`;
+// A list line: "- <pointer>: what it is". The pointer is a view above or a document path (a folder ends in /).
+export function parseInView(text) {
+  return String(text ?? '').split('\n').map((l) => l.trim()).filter((l) => /^[-*] /.test(l)).map((l) => {
+    const body = l.slice(2).trim(), m = body.match(/^(@[a-z]+|[a-z0-9][a-z0-9/-]*)(?::\s*|\s+[—-]\s+|$)(.*)$/);
+    return m ? { pointer: m[1], note: m[2].trim() } : { pointer: null, note: body };
+  });
+}
+export const planDoc = (betId) => `${betId}/plan`;
 
 export const BET_ID = /^b-[a-z0-9][a-z0-9-]{1,40}$/;
 export const PROPOSAL_TYPES = ['portfolio', 'appointment', 'roles'];
@@ -60,12 +81,14 @@ export const PROPOSAL_TYPES = ['portfolio', 'appointment', 'roles'];
 const str = (s, n) => typeof s === 'string' && s.trim().length > 0 && s.length <= n;
 export const clip = (s, n) => { const t = String(s ?? '').trim(); return t.length <= n ? t : t.slice(0, n - 1).replace(/\s+\S*$/, '') + '…'; };
 
-// A bet's case: why it matters, what counts as done, what would kill it, and a judge outside the society.
+// A bet's case: why it matters, the action its result should lead to and who would take it, what counts as
+// done, what would kill it, and a judge outside the society.
 export function checkBet(b, { creating = false } = {}) {
   const E = [];
   if (creating && !/^[a-z0-9][a-z0-9-]{1,40}$/.test(b.slug ?? '')) E.push('slug: lowercase letters, digits and hyphens');
   if (creating || b.title != null) if (!str(b.title, BUDGET.betTitle)) E.push(`title: up to ${BUDGET.betTitle} characters`);
   if (creating || b.why != null) if (!str(b.why, BUDGET.betWhy)) E.push(`why: why it matters and to whom, up to ${BUDGET.betWhy} characters`);
+  if (creating || b.action != null) if (!str(b.action, BUDGET.betAction)) E.push(`action: the action the result should lead to and who would take it, up to ${BUDGET.betAction} characters`);
   if (creating || b.done != null) if (!str(b.done, BUDGET.betDone)) E.push(`done: its milestones, what counts as done, up to ${BUDGET.betDone} characters`);
   if (creating || b.kill != null) if (!str(b.kill, BUDGET.betKill)) E.push(`kill: what result would end it, up to ${BUDGET.betKill} characters`);
   if (creating || b.judge != null) if (!str(b.judge, BUDGET.betJudge)) E.push(`judge: the outside judge (a forecast that resolves, a held-out test, a replication), up to ${BUDGET.betJudge} characters`);
